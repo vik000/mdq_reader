@@ -1,0 +1,33 @@
+---
+title: Portfolio check
+sources:
+  quotes:
+    kind: http
+    url: https://quotes.example.invalid/v1/{symbol}
+    format: json
+    select: /price
+variables:
+  account: ./data/account.yaml
+  shares: 120
+  bought_at: 140 USD
+  quarter:
+    type: string
+  price:
+    type: number
+    unit: USD
+    source: quotes
+    arguments: {symbol: ACME}
+---
+# {{document.title}}, {{quarter}}
+
+Held by {{account.holder}} at {{account.broker}}.
+
+```calc
+value = price * shares
+cost = bought_at * shares
+gain = value - cost
+```
+
+ACME trades at {{price}}. {{shares}} shares are worth {{calc.value}}, against {{calc.cost}} paid: a gain of {{calc.gain}}.
+
+The price comes from a recorded snapshot. Compiling never touches the network.

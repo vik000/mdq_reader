@@ -1,0 +1,70 @@
+---
+title: Lisbon team trip
+owner: Victor
+variables:
+  travellers: 6
+  nights: 3
+  hotel_rate: 95 EUR
+  flight_fare: 180 EUR
+  audience: team
+  stops: [Alfama, Belem, LX Factory, Sintra]
+  rooms:
+    - {name: Ada, floor: 2}
+    - {name: Grace, floor: 3}
+---
+# {{document.title}}
+
+Planned by {{document.owner}} for {{travellers}} people, {{nights}} nights.
+
+## Budget
+
+```calc
+hotel = hotel_rate * nights * travellers
+flights = flight_fare * travellers
+food = 45 EUR * nights * travellers
+subtotal = hotel + flights + food
+contingency = subtotal * 10%
+total = subtotal + contingency
+per_person = total / travellers
+```
+
+| Item | Cost |
+|---|---:|
+| Hotel | {{calc.hotel}} |
+| Flights | {{calc.flights}} |
+| Food | {{calc.food}} |
+| Contingency (10%) | {{calc.contingency}} |
+| **Total** | **{{calc.total}}** |
+
+That is {{calc.per_person}} per person.
+
+## Getting around
+
+```calc
+walk = 6.5 miles
+walk_km = walk to km
+oven = 428 degF
+oven_c = oven to degC
+```
+
+The old-town walk is {{calc.walk_km}} ({{calc.walk}}). Pastéis de nata bake at {{calc.oven_c}}.
+
+## Stops
+
+:::for {each="stops" as="stop"}
+- [ ] Visit {{stop}}
+:::
+
+## Rooms
+
+:::for {each="rooms" as="r"}
+- {{r.name}}: floor {{r.floor}}
+:::
+
+:::if {var="audience" equals="finance"}
+## For finance
+
+Receipts go to the shared folder within 14 days. This section only appears with `--input audience=finance`.
+:::
+
+~~Porto~~ was the first idea; Lisbon won the vote.

@@ -22,6 +22,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R1.0 Scaffold: uv project, mdq pinned as git dependency, docs | done | | 0 |
 | R1.1 mdq adapter: `compile_file(root, path) -> Outcome(markdown, diagnostics)` | done | | 0 |
+| Samples: 4 documents showcasing the library (`samples/`) | done | | 0 |
 | R1.2 Render adapter: markdown-it-py (gfm-like + tasklists) + nh3 | todo | | 1 |
 | R1.3 Locked-down FastAPI server: 127.0.0.1, token, Host check, CSP | todo | | 1.5 |
 | R1.4 Frontend: index.html, api.js, main.js, problems list | todo | | 1 |

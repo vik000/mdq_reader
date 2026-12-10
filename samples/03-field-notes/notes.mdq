@@ -1,0 +1,36 @@
+---
+title: Field notes
+bibliography: refs.bib
+---
+# {{document.title}}
+
+> [!NOTE]
+> These notes show MDQ's rich constructs and how they fall back to plain Markdown.
+
+> [!WARNING]
+> Check the instruments before launch.
+
+This result is ==important==, and the energy is $E = mc^2$.[^einstein]
+
+Display maths:
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3}
+$$
+
+Compilers help, as shown by [@hopper52]; typesetting is covered in [@knuth84].
+
+:::details {title="Raw measurements"}
+Two readings: 3.1 and 3.2.
+:::
+
+:::columns
+::::column
+**Left:** what we expected.
+::::
+::::column
+**Right:** what we measured.
+::::
+:::
+
+[^einstein]: Einstein, 1905.

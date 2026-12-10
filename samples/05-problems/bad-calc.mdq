@@ -1,0 +1,9 @@
+# Bad calc
+
+```calc
+price = 10 EUR
+weight = 2 kg
+total = price + weight
+```
+
+{{calc.total}}

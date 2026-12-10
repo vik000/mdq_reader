@@ -12,7 +12,11 @@ dependencies = [
   "markdown-it-py>=3",
   "mdit-py-plugins>=0.4",
   "nh3>=0.2",
+  "linkify-it-py>=2.2.0",
 ]
+
+[project.scripts]
+mdq-reader = "mdq_reader.cli:main"
 
 [tool.uv.sources]
 # No mdq wheels are published yet: uv clones this commit and builds it with maturin (needs the Rust toolchain).

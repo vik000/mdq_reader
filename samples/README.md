@@ -1,6 +1,6 @@
 # Sample documents
 
-Four small projects that show what the mdq library can do. Each folder is a root: paths in a document are
+Four small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -9,6 +9,7 @@ relative to it, and nothing outside it can be read.
 | [02-team-handbook](02-team-handbook/) | `handbook/handbook.mdq` | metadata cascade (`.mdq.yaml` in the project and the folder, `.meta.yaml` sidecar), a YAML data file, imports of a whole file, one section and one block, `[[toc]]`, `[[...]]` references, a block anchor, image links rebased |
 | [03-field-notes](03-field-notes/) | `notes.mdq` | callouts, highlight, inline and display maths, footnotes, citations from a `.bib` file, details, columns, and how each falls back to plain Markdown |
 | [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile), a host-supplied input, a data file, calc on a sourced value |
+| [05-problems](05-problems/) | several | hostile HTML that must not run, and one file per kind of error |
 
 ## Build them by hand
 
@@ -33,5 +34,21 @@ uv run mdq build portfolio.mdq --root samples/04-portfolio --input quarter=Q4   
 `04-portfolio/snapshot.json` is recorded by `uv run python samples/04-portfolio/record_snapshot.py`, which uses a
 fake transport and never touches the network.
 
-In the reader: R1 compiles with no inputs or snapshot, so samples 01 to 03 render and 04 shows its
-MDQ_SOURCE_UNRESOLVED diagnostic. Inputs and snapshots arrive with sources and policy (R5).
+## See them as HTML in your browser
+
+`mdq-reader render` compiles a document, renders it to sanitised HTML and (with `--open`) opens it:
+
+```
+uv run mdq-reader render samples/01-trip-budget/trip.mdq --open
+uv run mdq-reader render samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook --open
+uv run mdq-reader render samples/03-field-notes/notes.mdq --open
+uv run mdq-reader render samples/05-problems/hostile.md --open        # nothing in it may run
+uv run mdq-reader render samples/05-problems/bad-calc.mdq --open      # a Problems box with the location
+uv run mdq-reader render samples/01-trip-budget/trip.mdq -o ~/Desktop/trip.html
+```
+
+`--root` is the folder the document may read from (default: the file's folder). The handbook needs the whole
+sample folder because it reads `../data/team.yaml`.
+
+The reader compiles with no inputs or snapshot until sources and policy arrive (R5), so 04-portfolio shows its
+MDQ_SOURCE_UNRESOLVED diagnostic in the reader.

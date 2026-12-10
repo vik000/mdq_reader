@@ -34,6 +34,7 @@ packages = ["src/mdq_reader"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = ["security: hostile-input tests"]
 
 [tool.ruff]
 line-length = 120

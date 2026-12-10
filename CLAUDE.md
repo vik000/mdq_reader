@@ -12,7 +12,7 @@ Roadmap: `docs/ROADMAP.md`. The owner is a Python developer learning Rust: expla
 - The reader never reimplements parsing, metadata, calc or anything else the library owns.
 
 ## Rules
-- One feature at a time (R<milestone>.<n>); the owner confirms tests pass locally and commits himself.
+- One feature at a time (R<milestone>.<n>): one branch, one commit, one PR. The owner reviews and merges.
 - Propose a commit message naming milestone and task, e.g. `R1 / R1.1: ...`. No co-author or session trailers.
 - All tests are Python (`tests/`), one file per feature (`test_r<milestone>_<n>_<name>.py`), never overwrite existing test files.
 - Decisions, sacrifices and open questions go in `docs/DECISIONS.md`, not in replies. Replies short.

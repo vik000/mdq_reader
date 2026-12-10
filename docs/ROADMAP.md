@@ -1,0 +1,30 @@
+# mdq_reader — Roadmap
+
+Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
+
+**Last update:** R1.0 scaffold.
+
+## Milestones
+
+| Milestone | Status | Needs from mdq |
+|---|---|---|
+| R1 Render one file | in progress | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
+| R2 Navigate a project | not started | F03-F07 |
+| R3 Rich content | not started | F09, F10 |
+| R4 Variables and calculations | not started | F08, F11-F15 |
+| R5 Sources and policy | not started | F16-F19 |
+| R6 Packages | not started | F20, F21 |
+| R7 Tauri app | not started | stable Rust crates |
+
+## R1 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R1.0 Scaffold: uv project, mdq pinned as git dependency, docs | done | | 0 |
+| R1.1 mdq adapter: `compile_file(root, path) -> Outcome(markdown, diagnostics)` | todo | | 1 |
+| R1.2 Render adapter: markdown-it-py (gfm-like + tasklists) + nh3 | todo | | 1 |
+| R1.3 Locked-down FastAPI server: 127.0.0.1, token, Host check, CSP | todo | | 1.5 |
+| R1.4 Frontend: index.html, api.js, main.js, problems list | todo | | 1 |
+| R1.5 Launcher: `mdq-reader FILE` | todo | | 0.5 |
+| R1.6 Gate: fixtures, Playwright in Chromium and WebKit | todo | | 1.5 |
+| **Total** | | | **about 6.5** |

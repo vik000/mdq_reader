@@ -1,0 +1,20 @@
+---
+title: Team handbook
+variables:
+  team: ../data/team.yaml
+---
+# {{document.title}}
+
+{{document.company}}, edition {{document.edition}} ({{document.status}}). Team lead: {{team.lead}}, {{team.size}} people.
+
+[[toc]]
+
+![[chapters/welcome.md]]
+
+![[chapters/process.md#On-call rota]]
+
+## The one rule
+
+![[chapters/process.md#^golden-rule]]
+
+See [[chapters/welcome.md#First week|your first week]] and the [[glossary.md#Terms]].

@@ -6,6 +6,7 @@ All tests are Python, one file per feature: `tests/test_r<milestone>_<n>_<name>.
 |---|---|---|
 | R1.0 | `test_r1_0_scaffold.py` | The package imports; mdq is installed from the pinned source, exposes the public API R1 uses and compiles a document |
 | R1.1 | `test_r1_1_adapter.py` | Good file, MDQ error, missing file, `../` escape, non-UTF-8 file |
+| Samples | `test_r1_samples.py` | Each sample in `samples/` compiles and shows the features it claims; 04 is unresolved without its snapshot |
 | R1.2 | `test_r1_2_render.py` | Hostile corpus comes out inert; tables and task lists survive |
 | R1.3 | `test_r1_3_server.py` | No token 401, wrong Host 400, escape gives a diagnostic, CSP present |
 | R1.6 | `test_r1_6_browser.py` | Playwright smoke test in Chromium and WebKit |

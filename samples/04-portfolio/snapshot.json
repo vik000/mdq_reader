@@ -1,0 +1,15 @@
+[
+  {
+    "name": "price",
+    "type": "number",
+    "value": 187.25,
+    "unit": "USD",
+    "retrieved_at": "2026-12-10T09:00:00Z",
+    "source": {
+      "kind": "http",
+      "named": "quotes",
+      "origin": "https://quotes.example.invalid:443",
+      "key": "28f44e2f838271275951c0a8e009ceb7f2d7425116e875321c3b70662b58accb"
+    }
+  }
+]

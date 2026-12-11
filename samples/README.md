@@ -40,23 +40,25 @@ fake transport and never touches the network.
 
 ```
 uv run mdq-reader render samples/01-trip-budget/trip.mdq --open
-uv run mdq-reader render samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook --open
+uv run mdq-reader render samples/02-team-handbook/handbook/handbook.mdq --open
 uv run mdq-reader render samples/03-field-notes/notes.mdq --open
 uv run mdq-reader render samples/05-problems/hostile.md --open        # nothing in it may run
 uv run mdq-reader render samples/05-problems/bad-calc.mdq --open      # a Problems box with the location
 uv run mdq-reader render samples/01-trip-budget/trip.mdq -o ~/Desktop/trip.html
 ```
 
-`--root` is the folder the document may read from (default: the file's folder). The handbook needs the whole
-sample folder because it reads `../data/team.yaml`.
+`--root` is the folder the document may read from. By default it is the document's project folder: the
+outermost folder above it with a `.mdq.yaml` (not above the git repository or your home folder), otherwise the
+file's own folder. That is why the handbook, which reads `../data/team.yaml`, needs no `--root`.
 
 ## In the reader page
 
 ```
-uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook
+uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq
 ```
 
-It prints an `open:` address with a one-time token: open it in your browser. Edit the document and press
+It prints an `open:` address with a one-time token: open it in your browser, or add `--open` and it opens
+by itself. Edit the document and press
 **Reload** (or `R`) to see the change. It also prints a ready-made `curl` command for the API. Add `-d '{"path": "handbook/glossary.md"}'`
 to render another document under the root.
 

@@ -15,6 +15,7 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .problems h2 { margin: 0 0 0.4rem; font-size: 1rem; color: var(--bad); }
 .problems ul { margin: 0; padding-left: 1.2rem; }
 .problems code { font-weight: 600; }
+.problems .hint { color: var(--muted); font-size: 0.9em; }
 .problems .where { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
 
 .document { max-width: 48rem; margin: 0 auto; padding: 1rem 1rem 4rem; }

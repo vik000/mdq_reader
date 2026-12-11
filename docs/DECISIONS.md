@@ -107,3 +107,33 @@ Per feature. Veto by editing or telling me.
 - Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
   is R2.
 - Clicking a problem does not jump to the source yet (R2).
+
+## R1.5 Dev launcher
+**Decisions**
+- `mdq-reader serve FILE [--root DIR] --open`: a background thread waits for uvicorn's `started` flag, then
+  opens `http://127.0.0.1:PORT/#t=TOKEN` in the default browser (10 s timeout, then it gives up quietly).
+- A flag on `serve` rather than a separate command: it stays inside the dev-only tool and Tauri replaces it.
+- Default root (render and serve, when `--root` is not given): walk up from the file's folder and take the
+  outermost folder holding a `.mdq.yaml`, never above the enclosing git repository or the home folder; with
+  none, the file's folder. A document may read anything in its project, so the project folder is the natural
+  root; the walk-up limits keep it from silently widening to a whole disk. `--root` always wins.
+- Hint: when mdq reports MDQ_SECURITY_DENIED because a `..` path "leaves the root", the diagnostic carries a
+  `hint` ("open its project folder instead (mdq-reader: --root DIR)"), shown in the page, the API and on stderr.
+  Absolute paths and symlinks out of the root get no hint: a wider root would not be the fix.
+- `Diagnostic` gains an optional `hint` field; the API's diagnostics now always include `"hint"` (null when
+  none), so the R1.3 contract test was updated for the new key.
+
+## R1.6 Gate (browser tests)
+**Decisions**
+- Playwright (Python, sync API) as a dev dependency; one test file runs every test in Chromium and WebKit.
+  Browsers are installed once with `uv run playwright install chromium webkit`. A browser that is not
+  installed is skipped with that hint; Chromium falls back to an installed Google Chrome.
+- Tests start a real uvicorn server on a loopback socket per test (the same code path as `serve`).
+- The page's CSP forbids `eval`, so tests wait with locators and `expect(...)`, never `wait_for_function`.
+- A test fails on any console error, dialog, or request to a host other than the server (the hostile sample
+  allows only the 404 of its `<img src="x">`).
+
+**Open**
+- WebKit was not run in the development container (its browser download is blocked there); the gate needs one
+  run on macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: table alignment
+  depends on CSP `style-src-attr`.

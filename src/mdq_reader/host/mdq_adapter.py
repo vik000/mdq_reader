@@ -55,5 +55,16 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath) -> Outcome:
     return Outcome(result.markdown)
 
 
+LEAVES_ROOT_HINT = (
+    "The document reads a file outside the folder it was opened with. "
+    "Open its project folder instead (mdq-reader: --root DIR)."
+)
+
+
 def _diagnostic(e: mdq.MdqError) -> Diagnostic:
-    return Diagnostic(code=e.code, message=str(e), path=e.path, line=e.line, column=e.column)
+    message = str(e)
+    hint = None
+    # A `..` path that leaves the root usually means the root is too narrow, not that the document is hostile.
+    if e.code == "MDQ_SECURITY_DENIED" and message.endswith("leaves the root") and e.path is not None:
+        hint = LEAVES_ROOT_HINT
+    return Diagnostic(code=e.code, message=message, path=e.path, line=e.line, column=e.column, hint=hint)

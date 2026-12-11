@@ -1,15 +1,25 @@
-"""The reader's HTTP API (R1.3). One contract: a document path in, `{html, diagnostics}` out.
+"""The reader's HTTP API and page (R1.3, R1.4). One contract: a document path in, `{html, diagnostics}` out.
 
-The frontend (R1.4) reaches it only through `api.js`, so the Tauri port (R7) swaps HTTP for `invoke` in one
+The frontend reaches it only through `static/api.js`, so the Tauri port (R7) swaps HTTP for `invoke` in one
 file and keeps this contract.
+
+Routes:
+- `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
+- `POST /api/render`, `GET /api/health` (token required).
+- `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
+  token header; see DECISIONS.md R1.4).
 """
 from __future__ import annotations
 
+import posixpath
 from dataclasses import asdict
+from importlib.resources import files
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from mdq_reader import __version__
@@ -17,7 +27,19 @@ from mdq_reader.api.security import Guard
 from mdq_reader.host.mdq_adapter import compile_file
 from mdq_reader.render.html import render
 
-__all__ = ["RenderRequest", "create_app"]
+__all__ = ["IMAGE_TYPES", "RenderRequest", "create_app"]
+
+STATIC_DIR = Path(str(files("mdq_reader") / "static"))
+
+# Only these are served from the document root, so /doc/ cannot be used to read documents, data or keys.
+IMAGE_TYPES = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml",
+}
+
+# A document's image is shown inside <img>, where scripts never run. If someone opens it directly (an SVG can
+# hold scripts), `sandbox` and `default-src 'none'` still stop anything from running or loading.
+_FILE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}
 
 
 class RenderRequest(BaseModel):
@@ -25,6 +47,12 @@ class RenderRequest(BaseModel):
 
     # Root-relative, `/`-separated. Omitted: the document the server was launched with.
     path: str | None = None
+
+
+def _image_base(doc_path: str) -> str:
+    """The /doc/ URL of the folder holding `doc_path`, ending in `/`."""
+    folder = posixpath.dirname(posixpath.normpath(doc_path)).strip("/")
+    return "/doc/" + (quote(folder) + "/" if folder and folder != "." else "")
 
 
 def create_app(root: Path, entry: str, guard: Guard) -> FastAPI:
@@ -36,10 +64,15 @@ def create_app(root: Path, entry: str, guard: Guard) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
     app.middleware("http")(guard.middleware)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-    @app.get("/", response_class=PlainTextResponse)
-    def index() -> str:
-        return "mdq-reader is running. The page arrives in R1.4; for now use POST /api/render.\n"
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        return Response(status_code=204)  # no icon yet; answers the browser's automatic request quietly
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
@@ -49,10 +82,16 @@ def create_app(root: Path, entry: str, guard: Guard) -> FastAPI:
     def render_document(req: RenderRequest) -> dict[str, object]:
         path = entry if req.path is None else req.path
         outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
-        return {
-            "path": path,
-            "html": render(outcome.markdown) if outcome.markdown is not None else "",
-            "diagnostics": [asdict(d) for d in outcome.diagnostics],
-        }
+        html = render(outcome.markdown, image_base=_image_base(path)) if outcome.markdown is not None else ""
+        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in outcome.diagnostics]}
+
+    @app.get("/doc/{path:path}", include_in_schema=False)
+    def document_file(path: str) -> FileResponse:
+        media_type = IMAGE_TYPES.get(Path(path).suffix.lower())
+        # resolve() follows symlinks and `..`, so the check below sees where the file really is.
+        target = (root / path).resolve()
+        if media_type is None or not target.is_relative_to(root) or not target.is_file():
+            raise HTTPException(status_code=404)
+        return FileResponse(target, media_type=media_type, headers=_FILE_HEADERS)
 
     return app

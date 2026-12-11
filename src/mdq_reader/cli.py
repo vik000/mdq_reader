@@ -123,7 +123,8 @@ def _serve(args: argparse.Namespace) -> int:
     base = f"http://127.0.0.1:{port}"
     print(
         f"mdq-reader serving {entry} from {root}\n"
-        f"  {base}  (127.0.0.1 only; Ctrl+C to stop)\n"
+        f"  open: {base}/#t={token}\n"
+        f"  (127.0.0.1 only; Ctrl+C to stop)\n"
         f"  token: {token}\n\n"
         f"Try:\n"
         f"  curl -s -X POST {base}/api/render -H '{TOKEN_HEADER}: {token}' -H 'Content-Type: application/json' -d '{{}}'\n",

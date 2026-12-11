@@ -1,0 +1,29 @@
+:root { --fg: #1f2328; --muted: #57606a; --line: #d0d7de; --bg-soft: #f6f8fa; --bad: #cf222e; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+.bar { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem;
+       background: #fff; border-bottom: 1px solid var(--line); z-index: 1; }
+.bar .app { font-weight: 600; }
+.bar .path { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+.bar .status { margin-left: auto; color: var(--muted); font-size: 0.9em; }
+.bar button { font: inherit; padding: 0.2rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
+              background: var(--bg-soft); cursor: pointer; }
+
+.problems { max-width: 48rem; margin: 1rem auto 0; padding: 0.6rem 1rem; border: 1px solid var(--bad);
+            border-radius: 6px; background: #fff5f5; }
+.problems h2 { margin: 0 0 0.4rem; font-size: 1rem; color: var(--bad); }
+.problems ul { margin: 0; padding-left: 1.2rem; }
+.problems code { font-weight: 600; }
+.problems .where { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+
+.document { max-width: 48rem; margin: 0 auto; padding: 1rem 1rem 4rem; }
+.document pre, .document code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
+.document pre { background: var(--bg-soft); padding: 0.8rem; overflow: auto; border-radius: 6px; }
+.document table { border-collapse: collapse; }
+.document th, .document td { border: 1px solid var(--line); padding: 0.3rem 0.7rem; }
+.document blockquote { margin: 0; padding: 0 1rem; border-left: 0.25rem solid var(--line); color: var(--muted); }
+.document img { max-width: 100%; }
+.document ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
+.document .footnotes { font-size: 0.9em; color: var(--muted); }
+.empty { color: var(--muted); font-style: italic; }

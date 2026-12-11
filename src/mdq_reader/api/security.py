@@ -23,9 +23,12 @@ __all__ = ["SECURITY_HEADERS", "TOKEN_HEADER", "Guard", "new_token"]
 TOKEN_HEADER = "X-MDQ-Token"
 
 # 'self' only: the page may load its own scripts, styles and images (R1.4) and nothing from anywhere else.
+# `style-src-attr 'unsafe-inline'` lets table cells keep `style="text-align:..."`; the sanitiser allows no other
+# style property, and inline <style> elements and scripts stay forbidden.
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; "
+        "connect-src 'self'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -71,7 +74,8 @@ class Guard:
 
     async def middleware(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         response = self.refusal(request) or await call_next(request)
-        response.headers.update(SECURITY_HEADERS)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)  # a route may set a stricter one (document files do)
         return response
 
 

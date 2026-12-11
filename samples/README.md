@@ -50,13 +50,14 @@ uv run mdq-reader render samples/01-trip-budget/trip.mdq -o ~/Desktop/trip.html
 `--root` is the folder the document may read from (default: the file's folder). The handbook needs the whole
 sample folder because it reads `../data/team.yaml`.
 
-## Through the local server
+## In the reader page
 
 ```
 uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook
 ```
 
-It prints the address, a one-time token and a ready-made `curl` command. Add `-d '{"path": "handbook/glossary.md"}'`
+It prints an `open:` address with a one-time token: open it in your browser. Edit the document and press
+**Reload** (or `R`) to see the change. It also prints a ready-made `curl` command for the API. Add `-d '{"path": "handbook/glossary.md"}'`
 to render another document under the root.
 
 The reader compiles with no inputs or snapshot until sources and policy arrive (R5), so 04-portfolio shows its

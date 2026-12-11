@@ -83,3 +83,27 @@ Per feature. Veto by editing or telling me.
   testing by hand and are labelled as such in the help text, README and CLAUDE.md.
 - R1.5 becomes a dev launcher (start the server, open the page); Tauri replaces it in R7.
 - Nothing in host/, render/, api/ or static/ may depend on `cli.py`.
+
+## R1.4 Browser page
+**Decisions**
+- Plain HTML, CSS and ES modules in `static/`: `index.html`, `app.css`, `api.js` (the only module that calls the
+  backend), `main.js` (view, problems list, Reload button and the `R` key; keeps the scroll position on reload).
+- The token reaches the page as `/#t=TOKEN` (a fragment is never sent to the server, so it stays out of logs).
+  `api.js` keeps it in `sessionStorage` for that tab and removes it from the address bar.
+- Document HTML is inserted with `innerHTML` (sanitised by nh3 on the server; the CSP forbids inline scripts
+  too). Diagnostics are inserted as text only. The page's own elements are looked up once, before any document
+  HTML exists, and use an `mdqr-` id prefix, so ids inside a document cannot shadow them.
+- Images: `render(markdown, image_base=...)` rewrites relative image sources to `/doc/<folder of the document>/...`.
+  `GET /doc/<path>` serves only image types (png, jpg, gif, webp, avif, svg) from under the root, resolving
+  symlinks and `..` first, with `CSP: default-src 'none'; sandbox` so an SVG opened directly cannot run scripts.
+  It needs no token because an `<img>` cannot send one; the Host check and `Cross-Origin-Resource-Policy:
+  same-origin` still apply, so other sites cannot embed or read them.
+- The CSP gains `style-src-attr 'unsafe-inline'` so table alignment (`style="text-align:..."`) shows; nh3 lets no
+  other style property through.
+- `serve` now prints the page address with the token (`open: http://127.0.0.1:PORT/#t=...`).
+- `GET /favicon.ico` answers 204.
+
+**Sacrifices**
+- Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
+  is R2.
+- Clicking a problem does not jump to the source yet (R2).

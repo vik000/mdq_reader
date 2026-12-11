@@ -36,7 +36,7 @@ fake transport and never touches the network.
 
 ## See them as HTML in your browser
 
-`mdq-reader render` compiles a document, renders it to sanitised HTML and (with `--open`) opens it:
+`mdq-reader render` (a development tool, not part of the reader app) compiles a document, renders it to sanitised HTML and (with `--open`) opens it:
 
 ```
 uv run mdq-reader render samples/01-trip-budget/trip.mdq --open

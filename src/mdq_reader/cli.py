@@ -1,4 +1,5 @@
-"""`mdq-reader` command line.
+"""`mdq-reader`: a DEVELOPMENT tool for checking documents and the server by hand. It is not the product:
+the reader is the browser page (R1.4), later the Tauri app (R7), and nothing in the app depends on this module.
 
 `mdq-reader render FILE [--root DIR] [-o OUT.html] [--open]` (R1.2) compiles one document with mdq, renders it
 to sanitised HTML and writes a standalone page.
@@ -25,7 +26,7 @@ __all__ = ["main"]
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mdq-reader", description="Read MDQ documents.")
+    p = argparse.ArgumentParser(prog="mdq-reader", description="mdq_reader development tool: render or serve one document for testing by hand.")
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("render", help="compile one document and write it as a standalone HTML page")
     r.add_argument("file", type=Path, help="the .md or .mdq file")

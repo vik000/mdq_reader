@@ -5,6 +5,11 @@ and shows the result as sanitised HTML: first as a local FastAPI server viewed i
 
 Status: milestone R1 (render one file) in progress. See `docs/ROADMAP.md`.
 
+## Development tool
+
+`uv run mdq-reader render FILE --open` and `uv run mdq-reader serve FILE` are for testing by hand during
+development (see `samples/README.md`). The reader itself is the browser page, later a Tauri app; it has no CLI.
+
 ## Setup
 
 Needs Python 3.11+, [uv](https://docs.astral.sh/uv/) and the Rust toolchain (`rustup`), because mdq is built from

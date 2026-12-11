@@ -77,3 +77,9 @@ Per feature. Veto by editing or telling me.
 **Open**
 - `[::1]` (IPv6 loopback) is not accepted as Host; the server only listens on IPv4 127.0.0.1.
 - Starlette warns that its TestClient's use of httpx is deprecated; harmless for now.
+
+## The `mdq-reader` command is a dev-only tool (decided 2026-12-11)
+- The reader has no CLI as a product. `mdq-reader render|serve` (R1.2, R1.3) stay as a development tool for
+  testing by hand and are labelled as such in the help text, README and CLAUDE.md.
+- R1.5 becomes a dev launcher (start the server, open the page); Tauri replaces it in R7.
+- Nothing in host/, render/, api/ or static/ may depend on `cli.py`.

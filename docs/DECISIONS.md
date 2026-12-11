@@ -113,3 +113,18 @@ Per feature. Veto by editing or telling me.
 - `mdq-reader serve FILE [--root DIR] --open`: a background thread waits for uvicorn's `started` flag, then
   opens `http://127.0.0.1:PORT/#t=TOKEN` in the default browser (10 s timeout, then it gives up quietly).
 - A flag on `serve` rather than a separate command: it stays inside the dev-only tool and Tauri replaces it.
+
+## R1.6 Gate (browser tests)
+**Decisions**
+- Playwright (Python, sync API) as a dev dependency; one test file runs every test in Chromium and WebKit.
+  Browsers are installed once with `uv run playwright install chromium webkit`. A browser that is not
+  installed is skipped with that hint; Chromium falls back to an installed Google Chrome.
+- Tests start a real uvicorn server on a loopback socket per test (the same code path as `serve`).
+- The page's CSP forbids `eval`, so tests wait with locators and `expect(...)`, never `wait_for_function`.
+- A test fails on any console error, dialog, or request to a host other than the server (the hostile sample
+  allows only the 404 of its `<img src="x">`).
+
+**Open**
+- WebKit was not run in the development container (its browser download is blocked there); the gate needs one
+  run on macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: table alignment
+  depends on CSP `style-src-attr`.

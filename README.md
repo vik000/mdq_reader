@@ -17,5 +17,8 @@ source until it publishes wheels.
 
 ```
 uv sync          # clones mdq at the pinned commit and builds it with maturin
+uv run playwright install chromium webkit   # once, for the browser tests
 uv run pytest -q
 ```
+
+`uv run pytest -q -m browser` runs only the real-browser tests; `-m "not browser"` skips them.

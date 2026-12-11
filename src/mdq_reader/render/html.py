@@ -8,6 +8,9 @@ Whatever the document contains, only step 2's output ever reaches a browser.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from urllib.parse import urljoin
+
 import nh3
 from markdown_it import MarkdownIt
 from mdit_py_plugins.anchors import anchors_plugin
@@ -50,18 +53,32 @@ _CLASSES = {
 _FORCED = {"input": {"type": "checkbox", "disabled": "disabled"}}
 
 
-def _attribute_filter(tag: str, attribute: str, value: str) -> str | None:
+def _is_local(src: str) -> bool:
+    v = src.strip().lower()
+    return not (v.startswith("//") or ":" in v.split("/", 1)[0])
+
+
+def _attribute_filter(image_base: str | None) -> Callable[[str, str, str], str | None]:
     """Images may only point at local files (relative paths): a remote `src` would be fetched when the page is
-    viewed, which leaks that the document was opened. Returning None drops the attribute."""
-    if tag == "img" and attribute == "src":
-        v = value.strip().lower()
-        if v.startswith("//") or ":" in v.split("/", 1)[0]:
-            return None
-    return value
+    viewed, which leaks that the document was opened. With `image_base`, relative sources are resolved against
+    it (the server's /doc/ URL of the document's folder). Returning None drops the attribute."""
+
+    def keep(tag: str, attribute: str, value: str) -> str | None:
+        if tag == "img" and attribute == "src":
+            if not _is_local(value):
+                return None
+            if image_base is not None:
+                return urljoin(image_base, value.strip())
+        return value
+
+    return keep
 
 
-def render(markdown: str) -> str:
-    """Render Markdown to HTML that is safe to insert into a page."""
+def render(markdown: str, image_base: str | None = None) -> str:
+    """Render Markdown to HTML that is safe to insert into a page.
+
+    `image_base`: a URL path ending in `/` that relative image sources are resolved against, e.g.
+    `/doc/handbook/`. None leaves them as written (the standalone page uses `<base href>` instead)."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
     raw = _md.render(markdown)
@@ -71,7 +88,7 @@ def render(markdown: str) -> str:
         attributes=_ATTRIBUTES,
         allowed_classes=_CLASSES,
         set_tag_attribute_values=_FORCED,
-        attribute_filter=_attribute_filter,
+        attribute_filter=_attribute_filter(image_base),
         filter_style_properties={"text-align"},
         link_rel="noopener noreferrer",
     )

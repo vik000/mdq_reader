@@ -1,0 +1,56 @@
+// The ONLY module that talks to the backend. Under Tauri (R7) these functions call `invoke` instead of `fetch`;
+// nothing else in the frontend changes.
+
+const TOKEN_HEADER = "X-MDQ-Token";
+const STORAGE_KEY = "mdq-reader-token";
+
+// The launcher opens http://127.0.0.1:PORT/#t=TOKEN. A URL fragment is never sent to the server, so the token
+// stays out of server logs. We keep it for this tab only and remove it from the address bar.
+function readToken() {
+  const match = /(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(window.location.hash);
+  if (match) {
+    sessionStorage.setItem(STORAGE_KEY, match[1]);
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    return match[1];
+  }
+  return sessionStorage.getItem(STORAGE_KEY);
+}
+
+const token = readToken();
+
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function call(method, path, body) {
+  if (!token) {
+    throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");
+  }
+  const response = await fetch(path, {
+    method,
+    headers: { [TOKEN_HEADER]: token, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const err = (data && data.error) || {};
+    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText);
+  }
+  return data;
+}
+
+/** Compile and render a document. `path` is root-relative; null = the document the server was launched with.
+ *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity}]}. */
+export function renderDocument(path = null) {
+  return call("POST", "/api/render", path === null ? {} : { path });
+}
+
+/** {ok, version, entry} */
+export function health() {
+  return call("GET", "/api/health");
+}

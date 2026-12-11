@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mdq-reader</title>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/main.js"></script>
+</head>
+<body>
+<header class="bar">
+  <span class="app">mdq-reader</span>
+  <span id="mdqr-path" class="path"></span>
+  <span id="mdqr-status" class="status" role="status"></span>
+  <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
+</header>
+<section id="mdqr-problems" class="problems" hidden>
+  <h2>Problems <span id="mdqr-problem-count"></span></h2>
+  <ul id="mdqr-problem-list"></ul>
+</section>
+<main id="mdqr-document" class="document"></main>
+</body>
+</html>

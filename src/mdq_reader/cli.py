@@ -3,7 +3,8 @@ the reader is the browser page (R1.4), later the Tauri app (R7), and nothing in 
 
 `mdq-reader render FILE [--root DIR] [-o OUT.html] [--open]` (R1.2) compiles one document with mdq, renders it
 to sanitised HTML and writes a standalone page.
-`mdq-reader serve FILE [--root DIR] [--port N]` (R1.3) starts the local API on 127.0.0.1 with a per-launch token.
+`mdq-reader serve FILE [--root DIR] [--port N] [--open]` (R1.3, R1.5) starts the local server on 127.0.0.1 with
+a per-launch token; `--open` also opens the page in the default browser once the server is ready.
 
 Exit codes for `render`: 0 rendered without problems, 1 the document has problems (shown on the page and on
 stderr), 2 usage error.
@@ -14,6 +15,8 @@ import argparse
 import socket
 import sys
 import tempfile
+import threading
+import time
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
@@ -37,6 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("file", type=Path, help="the .md or .mdq file")
     s.add_argument("--root", type=Path, help="folder the server may read from (default: the file's folder)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
+    s.add_argument("--open", action="store_true", help="open the page in the default browser once ready")
     return p
 
 
@@ -132,5 +136,25 @@ def _serve(args: argparse.Namespace) -> int:
         flush=True,
     )
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False))
+    if args.open:
+        open_when_started(server, f"{base}/#t={token}")
     server.run(sockets=[sock])
     return 0
+
+
+def open_when_started(server: object, url: str, timeout: float = 10.0) -> threading.Thread:
+    """Open `url` in the default browser as soon as `server.started` is true (uvicorn sets it once it accepts
+    connections), so the page never loads before the server can answer. Runs in a background thread because
+    `server.run()` blocks the main one; gives up quietly after `timeout` seconds."""
+
+    def wait_and_open() -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if getattr(server, "started", False):
+                webbrowser.open(url)
+                return
+            time.sleep(0.05)
+
+    thread = threading.Thread(target=wait_and_open, name="mdq-reader-open", daemon=True)
+    thread.start()
+    return thread

@@ -56,7 +56,8 @@ sample folder because it reads `../data/team.yaml`.
 uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook
 ```
 
-It prints an `open:` address with a one-time token: open it in your browser. Edit the document and press
+It prints an `open:` address with a one-time token: open it in your browser, or add `--open` and it opens
+by itself. Edit the document and press
 **Reload** (or `R`) to see the change. It also prints a ready-made `curl` command for the API. Add `-d '{"path": "handbook/glossary.md"}'`
 to render another document under the root.
 

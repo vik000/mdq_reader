@@ -107,3 +107,9 @@ Per feature. Veto by editing or telling me.
 - Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
   is R2.
 - Clicking a problem does not jump to the source yet (R2).
+
+## R1.5 Dev launcher
+**Decisions**
+- `mdq-reader serve FILE [--root DIR] --open`: a background thread waits for uvicorn's `started` flag, then
+  opens `http://127.0.0.1:PORT/#t=TOKEN` in the default browser (10 s timeout, then it gives up quietly).
+- A flag on `serve` rather than a separate command: it stays inside the dev-only tool and Tauri replaces it.

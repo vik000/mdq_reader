@@ -36,7 +36,7 @@ fake transport and never touches the network.
 
 ## See them as HTML in your browser
 
-`mdq-reader render` compiles a document, renders it to sanitised HTML and (with `--open`) opens it:
+`mdq-reader render` (a development tool, not part of the reader app) compiles a document, renders it to sanitised HTML and (with `--open`) opens it:
 
 ```
 uv run mdq-reader render samples/01-trip-budget/trip.mdq --open
@@ -49,6 +49,15 @@ uv run mdq-reader render samples/01-trip-budget/trip.mdq -o ~/Desktop/trip.html
 
 `--root` is the folder the document may read from (default: the file's folder). The handbook needs the whole
 sample folder because it reads `../data/team.yaml`.
+
+## Through the local server
+
+```
+uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq --root samples/02-team-handbook
+```
+
+It prints the address, a one-time token and a ready-made `curl` command. Add `-d '{"path": "handbook/glossary.md"}'`
+to render another document under the root.
 
 The reader compiles with no inputs or snapshot until sources and policy arrive (R5), so 04-portfolio shows its
 MDQ_SOURCE_UNRESOLVED diagnostic in the reader.

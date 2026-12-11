@@ -57,3 +57,29 @@ Per feature. Veto by editing or telling me.
 **Open**
 - Heading slugs come from mdit-py-plugins, not mdq. They agree on the samples; non-ASCII or duplicate headings
   may differ. Better: mdq exposes its heading ids (library follow-up).
+
+## R1.3 Locked-down local server and `mdq-reader serve`
+**Decisions**
+- Contract: `POST /api/render {"path": optional}` -> `{"path", "html", "diagnostics": [...]}`. Omitted path = the
+  launch document. Document problems are data (HTTP 200 with diagnostics), not HTTP errors. `GET /api/health`.
+- Any document under the launch root can be requested (R2 needs it); confinement stays mdq's `DirectoryFS`.
+- Checks on every request, in order: Host must be `127.0.0.1:<port>` or `localhost:<port>` (400, DNS
+  rebinding); an `Origin` header, if sent, must be this server's (403); `/api/*` needs `X-MDQ-Token` (401,
+  constant-time compare). Refusals are JSON `{"error": {code, message}}` with `MDQ_READER_*` codes.
+- Security headers on every response, refusals included: CSP `default-src 'none'` plus `'self'` for scripts,
+  styles, images and fetch; nosniff; no-referrer; no-store; CORP same-origin. No `Server` header.
+- No OpenAPI, /docs or /redoc routes.
+- `serve` binds its own socket on 127.0.0.1 (port 0 = any free port) before starting uvicorn, so the real port
+  is known for the Host check; there is no option to listen on other interfaces. The token (256 bits) is
+  printed to the terminal with a ready-made curl command.
+- `GET /` is a plain-text placeholder until the page lands in R1.4; it needs no token because it holds no data.
+
+**Open**
+- `[::1]` (IPv6 loopback) is not accepted as Host; the server only listens on IPv4 127.0.0.1.
+- Starlette warns that its TestClient's use of httpx is deprecated; harmless for now.
+
+## The `mdq-reader` command is a dev-only tool (decided 2026-12-11)
+- The reader has no CLI as a product. `mdq-reader render|serve` (R1.2, R1.3) stay as a development tool for
+  testing by hand and are labelled as such in the help text, README and CLAUDE.md.
+- R1.5 becomes a dev launcher (start the server, open the page); Tauri replaces it in R7.
+- Nothing in host/, render/, api/ or static/ may depend on `cli.py`.

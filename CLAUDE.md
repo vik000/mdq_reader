@@ -9,6 +9,8 @@ Roadmap: `docs/ROADMAP.md`. The owner is a Python developer learning Rust: expla
 - `render/` turns Markdown into safe HTML (markdown-it-py + nh3). Nothing else knows which renderer is used.
 - `api/` is the FastAPI app: `path -> {html, diagnostics}`. Bound to 127.0.0.1, per-launch token, Host check, CSP.
 - `static/`: plain HTML/CSS/JS. `api.js` is the only file that calls `fetch`. Nothing is loaded from the network.
+- `cli.py` (`mdq-reader render|serve`) is a dev-only tool for testing by hand, not a product surface. The app
+  must never depend on it.
 - The reader never reimplements parsing, metadata, calc or anything else the library owns.
 
 ## Rules

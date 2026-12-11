@@ -1,14 +1,17 @@
-"""`mdq-reader` command line.
+"""`mdq-reader`: a DEVELOPMENT tool for checking documents and the server by hand. It is not the product:
+the reader is the browser page (R1.4), later the Tauri app (R7), and nothing in the app depends on this module.
 
-R1.2: `mdq-reader render FILE [--root DIR] [-o OUT.html] [--open]` compiles one document with mdq, renders
-it to sanitised HTML and writes a standalone page. Later milestones add `serve` (R1.3) and the app (R1.5).
+`mdq-reader render FILE [--root DIR] [-o OUT.html] [--open]` (R1.2) compiles one document with mdq, renders it
+to sanitised HTML and writes a standalone page.
+`mdq-reader serve FILE [--root DIR] [--port N]` (R1.3) starts the local API on 127.0.0.1 with a per-launch token.
 
-Exit codes: 0 rendered without problems, 1 the document has problems (shown on the page and on stderr),
-2 usage error.
+Exit codes for `render`: 0 rendered without problems, 1 the document has problems (shown on the page and on
+stderr), 2 usage error.
 """
 from __future__ import annotations
 
 import argparse
+import socket
 import sys
 import tempfile
 import webbrowser
@@ -23,32 +26,46 @@ __all__ = ["main"]
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mdq-reader", description="Read MDQ documents.")
+    p = argparse.ArgumentParser(prog="mdq-reader", description="mdq_reader development tool: render or serve one document for testing by hand.")
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("render", help="compile one document and write it as a standalone HTML page")
     r.add_argument("file", type=Path, help="the .md or .mdq file")
     r.add_argument("--root", type=Path, help="folder the document may read from (default: the file's folder)")
     r.add_argument("-o", "--output", type=Path, help="write the page here (default: stdout, or a temp file with --open)")
     r.add_argument("--open", action="store_true", help="open the page in the default browser")
+    s = sub.add_parser("serve", help="serve one document through the local API (127.0.0.1 only)")
+    s.add_argument("file", type=Path, help="the .md or .mdq file")
+    s.add_argument("--root", type=Path, help="folder the server may read from (default: the file's folder)")
+    s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
     return p
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    return _render(args)
+    return _serve(args) if args.command == "serve" else _render(args)
+
+
+def _locate(file_arg: Path, root_arg: Path | None) -> tuple[Path, str] | None:
+    """(root, entry relative to root), or None after printing a usage error."""
+    file = file_arg.resolve()
+    root = (root_arg or file.parent).resolve()
+    if not root.is_dir():
+        print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
+        return None
+    if not file.is_relative_to(root):
+        print(f"mdq-reader: {file_arg} is not inside --root {root}", file=sys.stderr)
+        return None
+    return root, file.relative_to(root).as_posix()
 
 
 def _render(args: argparse.Namespace) -> int:
-    file: Path = args.file.resolve()
-    root: Path = (args.root or file.parent).resolve()
-    if not root.is_dir():
-        print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
+    located = _locate(args.file, args.root)
+    if located is None:
         return 2
-    if not file.is_relative_to(root):
-        print(f"mdq-reader: {args.file} is not inside --root {root}", file=sys.stderr)
-        return 2
+    root, entry = located
+    file = root / entry
 
-    outcome = compile_file(root, file.relative_to(root).as_posix())
+    outcome = compile_file(root, entry)
     for d in outcome.diagnostics:
         print(format_diagnostic(d), file=sys.stderr)
     body = render(outcome.markdown) if outcome.markdown is not None else ""
@@ -71,3 +88,48 @@ def _render(args: argparse.Namespace) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def bind_loopback(port: int = 0) -> socket.socket:
+    """A listening socket on 127.0.0.1 only (port 0: the OS picks a free one). Binding it here, before the
+    server starts, tells us the real port, which the Host check needs."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", port))
+    sock.listen()
+    return sock
+
+
+def _serve(args: argparse.Namespace) -> int:
+    # Imported here so `render` doesn't pay for loading the web stack.
+    import uvicorn
+
+    from mdq_reader.api.app import create_app
+    from mdq_reader.api.security import TOKEN_HEADER, Guard, new_token
+
+    located = _locate(args.file, args.root)
+    if located is None:
+        return 2
+    root, entry = located
+    try:
+        sock = bind_loopback(args.port)
+    except OSError as e:
+        print(f"mdq-reader: cannot listen on 127.0.0.1:{args.port}: {e.strerror}", file=sys.stderr)
+        return 2
+    port = sock.getsockname()[1]
+    token = new_token()
+    app = create_app(root, entry, Guard(port, token))
+
+    base = f"http://127.0.0.1:{port}"
+    print(
+        f"mdq-reader serving {entry} from {root}\n"
+        f"  {base}  (127.0.0.1 only; Ctrl+C to stop)\n"
+        f"  token: {token}\n\n"
+        f"Try:\n"
+        f"  curl -s -X POST {base}/api/render -H '{TOKEN_HEADER}: {token}' -H 'Content-Type: application/json' -d '{{}}'\n",
+        file=sys.stderr,
+        flush=True,
+    )
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False))
+    server.run(sockets=[sock])
+    return 0

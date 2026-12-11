@@ -78,3 +78,59 @@ def test_serve_without_open_does_not_open(opened, monkeypatch):
     assert cli.main(["serve", str(SAMPLES / "01-trip-budget" / "trip.mdq")]) == 0
     time.sleep(0.1)
     assert opened == []
+
+
+# --- default root and the "leaves the root" hint ---------------------------------------------------------
+
+from mdq_reader.cli import default_root
+from mdq_reader.host.mdq_adapter import LEAVES_ROOT_HINT, compile_file
+
+
+def tree(tmp_path: Path, *files: str) -> Path:
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("# x\n")
+    return tmp_path
+
+
+def test_default_root_is_the_outermost_project_folder(tmp_path):
+    t = tree(tmp_path, ".git/HEAD", "proj/.mdq.yaml", "proj/book/.mdq.yaml", "proj/book/ch/a.md")
+    assert default_root(t / "proj/book/ch/a.md") == (t / "proj").resolve()
+
+
+def test_default_root_without_metadata_is_the_file_folder(tmp_path):
+    t = tree(tmp_path, ".git/HEAD", "notes/a.md")
+    assert default_root(t / "notes/a.md") == (t / "notes").resolve()
+
+
+def test_default_root_never_climbs_above_the_git_repository(tmp_path):
+    t = tree(tmp_path, ".mdq.yaml", "repo/.git/HEAD", "repo/doc/a.md")
+    assert default_root(t / "repo/doc/a.md") == (t / "repo/doc").resolve()
+
+
+def test_default_root_never_climbs_above_home(tmp_path, monkeypatch):
+    t = tree(tmp_path, ".mdq.yaml", "home/me/doc/a.md")
+    monkeypatch.setattr(Path, "home", lambda: t / "home/me")
+    assert default_root(t / "home/me/doc/a.md") == (t / "home/me/doc").resolve()
+
+
+def test_handbook_renders_without_root(tmp_path, capsys):
+    out = tmp_path / "h.html"
+    assert cli.main(["render", str(SAMPLES / "02-team-handbook/handbook/handbook.mdq"), "-o", str(out)]) == 0
+    assert "Team lead: Ada, 7 people" in out.read_text()
+
+
+def test_explicit_root_still_wins(tmp_path, capsys):
+    root = SAMPLES / "02-team-handbook" / "handbook"
+    assert cli.main(["render", str(root / "handbook.mdq"), "--root", str(root), "-o", str(tmp_path / "h.html")]) == 1
+    err = capsys.readouterr().err
+    assert "MDQ_SECURITY_DENIED" in err and f"hint: {LEAVES_ROOT_HINT}" in err
+    assert LEAVES_ROOT_HINT in (tmp_path / "h.html").read_text()
+
+
+def test_hint_only_for_paths_that_leave_the_root():
+    root = SAMPLES / "05-problems"
+    (escape,) = compile_file(root, "escape.mdq").diagnostics  # imports ../../../etc/hosts
+    assert escape.hint == LEAVES_ROOT_HINT
+    assert compile_file(root, "/etc/passwd").diagnostics[0].hint is None  # absolute: no wider root would help
+    assert compile_file(root, "bad-calc.mdq").diagnostics[0].hint is None

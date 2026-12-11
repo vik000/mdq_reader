@@ -33,12 +33,12 @@ def _parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("render", help="compile one document and write it as a standalone HTML page")
     r.add_argument("file", type=Path, help="the .md or .mdq file")
-    r.add_argument("--root", type=Path, help="folder the document may read from (default: the file's folder)")
+    r.add_argument("--root", type=Path, help="folder the document may read from (default: its project folder, see default_root)")
     r.add_argument("-o", "--output", type=Path, help="write the page here (default: stdout, or a temp file with --open)")
     r.add_argument("--open", action="store_true", help="open the page in the default browser")
     s = sub.add_parser("serve", help="serve one document through the local API (127.0.0.1 only)")
     s.add_argument("file", type=Path, help="the .md or .mdq file")
-    s.add_argument("--root", type=Path, help="folder the server may read from (default: the file's folder)")
+    s.add_argument("--root", type=Path, help="folder the server may read from (default: its project folder, see default_root)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
     s.add_argument("--open", action="store_true", help="open the page in the default browser once ready")
     return p
@@ -49,10 +49,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     return _serve(args) if args.command == "serve" else _render(args)
 
 
+def default_root(file: Path) -> Path:
+    """The folder a document may read from when no --root is given: its project folder.
+
+    Walks up from the file's folder and keeps the OUTERMOST folder that holds a `.mdq.yaml` (mdq's project and
+    directory metadata), because a document may read anything under its project. It never climbs above the
+    enclosing git repository or the home folder. Without any `.mdq.yaml` it is the file's own folder."""
+    start = file.resolve().parent
+    home = Path.home().resolve()
+    chosen = start
+    for folder in (start, *start.parents):
+        if (folder / ".mdq.yaml").is_file():
+            chosen = folder
+        if (folder / ".git").exists() or folder == home:
+            break
+    return chosen
+
+
 def _locate(file_arg: Path, root_arg: Path | None) -> tuple[Path, str] | None:
     """(root, entry relative to root), or None after printing a usage error."""
     file = file_arg.resolve()
-    root = (root_arg or file.parent).resolve()
+    root = (root_arg.resolve() if root_arg else default_root(file))
     if not root.is_dir():
         print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
         return None
@@ -72,6 +89,8 @@ def _render(args: argparse.Namespace) -> int:
     outcome = compile_file(root, entry)
     for d in outcome.diagnostics:
         print(format_diagnostic(d), file=sys.stderr)
+        if d.hint:
+            print(f"  hint: {d.hint}", file=sys.stderr)
     body = render(outcome.markdown) if outcome.markdown is not None else ""
     # <base> makes relative image links resolve against the document root, wherever the page is written.
     html = page(file.name, body, outcome.diagnostics, base_href=root.as_uri() + "/")

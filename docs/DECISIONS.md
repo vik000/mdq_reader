@@ -29,3 +29,31 @@ Per feature. Veto by editing or telling me.
 
 **Open**
 - Missing files and confinement errors carry no line/column; the problems list shows them file-only.
+
+## R1.2 Render adapter and `mdq-reader render`
+**Decisions**
+- `render(markdown) -> str`: markdown-it-py `gfm-like` (tables, strikethrough, autolinks via linkify-it-py) plus the
+  tasklists, footnote and anchors plugins from mdit-py-plugins, then nh3 with an explicit allowlist (nh3's
+  defaults plus `input`, `section`, `id` on headings/`a`/`li`/`sup`, `text-align` on table cells, and the
+  plugins' classes only).
+- Raw HTML is enabled in markdown-it (CommonMark allows it) because nh3 runs on every render; nothing reaches a
+  browser without it.
+- Every `<input>` is forced to a disabled checkbox (only task lists need inputs).
+- `<img src>` must be a relative path: remote, protocol-relative and `data:` sources are dropped, so viewing a
+  document never fetches anything.
+- Heading ids are not prefixed, so mdq's `[[toc]]` links (`#first-week`) work. The page runs no scripts of its
+  own yet, so DOM clobbering through ids is not a risk; revisit in R1.4.
+- `mdq-reader render FILE [--root DIR] [-o OUT] [--open]` writes a standalone page: CSP meta tag with no scripts
+  and images only from `file:`; `<base href>` = the root, so relative images work wherever the page is written;
+  a Problems box; diagnostics also on stderr as `path:line:col: CODE: message`. Exit 0 ok, 1 problems, 2 usage.
+- The `mdq-reader` console script is introduced here instead of R1.5, so documents can be checked by hand early.
+- `samples/05-problems/`: hostile HTML plus one file per error class (undefined variable, calc, missing import,
+  escape, bad UTF-8).
+
+**Sacrifices**
+- Maths stays as `$...$` text and callouts as bold labels (mdq's fallbacks) until R3.
+- A password input in a document becomes a disabled checkbox rather than disappearing.
+
+**Open**
+- Heading slugs come from mdit-py-plugins, not mdq. They agree on the samples; non-ASCII or duplicate headings
+  may differ. Better: mdq exposes its heading ids (library follow-up).

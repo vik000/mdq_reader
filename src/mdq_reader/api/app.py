@@ -136,6 +136,8 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         data = {
             "data": None if outcome.data is None else asdict(outcome.data),
             "inputs": [asdict(i) for i in outcome.inputs],
+            # R4.8: inputs the document still needs before it can be shown (not a failure of the document)
+            "needs_inputs": list(outcome.needs_inputs),
             "valuation": {"value": valuation.value, "default": valuation.is_default, "choices": list(valuation.choices),
                           "observations": len(rates.observations)},
             "unit_catalogue": unit_catalogue_version(),

@@ -64,8 +64,9 @@ def test_inputs_form_fills_host_supplied_variables(serve, open_page):
     page = w.page
     panel = page.locator("#mdqr-data")
     problems = page.locator("#mdqr-problem-list")
-    expect(problems).to_contain_text("MDQ_SOURCE_UNRESOLVED")
-    expect(problems).to_contain_text("fill it in under Inputs")
+    # R4.8: a document waiting for inputs asks for them instead of reporting a problem
+    expect(page.locator("#mdqr-document .mdqr-needs-inputs")).to_be_visible()
+    expect(page.locator("#mdqr-problems")).to_be_hidden()
     expect(panel.get_by_label("client")).to_be_visible()
 
     # typing in a field does not trigger the page's keyboard shortcuts

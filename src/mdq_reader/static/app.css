@@ -124,3 +124,11 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-valuation-other button { font: inherit; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 6px;
                                background: var(--bg-soft); cursor: pointer; }
 .mdqr-valuation .note { margin: 0.3rem 0 0; }
+/* R4.8: a document waiting for the user's inputs */
+.mdqr-needs-inputs { margin: 2rem 0; padding: 1rem 1.2rem; border: 1px solid var(--accent); border-radius: 6px;
+                     background: #ddf4ff; }
+.mdqr-needs-inputs .title { margin: 0 0 0.4rem; font-weight: 600; }
+.mdqr-needs-inputs p { margin: 0.2rem 0; }
+.mdqr-inputs input.missing, .mdqr-inputs select.missing { border-color: var(--accent); box-shadow: 0 0 0 2px #b6e3ff; }
+.mdqr-inputs label.missing::after { content: " needed"; color: var(--accent); font-family: system-ui, sans-serif;
+                                    font-size: 0.85em; }

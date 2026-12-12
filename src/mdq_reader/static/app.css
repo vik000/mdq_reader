@@ -1,14 +1,35 @@
-:root { --fg: #1f2328; --muted: #57606a; --line: #d0d7de; --bg-soft: #f6f8fa; --bad: #cf222e; }
+:root { --fg: #1f2328; --muted: #57606a; --line: #d0d7de; --bg-soft: #f6f8fa; --bad: #cf222e; --accent: #0969da;
+        --bar-height: 2.6rem; }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
 
-.bar { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem;
-       background: #fff; border-bottom: 1px solid var(--line); z-index: 1; }
+.bar { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; height: var(--bar-height);
+       padding: 0 1rem; background: #fff; border-bottom: 1px solid var(--line); z-index: 2; }
 .bar .app { font-weight: 600; }
-.bar .path { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
-.bar .status { margin-left: auto; color: var(--muted); font-size: 0.9em; }
+.bar .path { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); overflow: hidden;
+             text-overflow: ellipsis; white-space: nowrap; }
+.bar .status { margin-left: auto; color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 .bar button { font: inherit; padding: 0.2rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
               background: var(--bg-soft); cursor: pointer; }
+
+.layout { display: flex; align-items: flex-start; }
+.sidebar { position: sticky; top: var(--bar-height); flex: 0 0 16rem; max-height: calc(100vh - var(--bar-height));
+           overflow: auto; padding: 0.8rem 0.6rem 2rem; border-right: 1px solid var(--line); background: var(--bg-soft);
+           font-size: 0.9em; min-height: calc(100vh - var(--bar-height)); }
+.sidebar h2 { margin: 0 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
+              color: var(--muted); }
+.sidebar .note { color: var(--muted); font-style: italic; }
+.content { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 50rem) { .layout { display: block; } .sidebar { position: static; max-height: none; } }
+
+.tree, .tree ul { list-style: none; margin: 0; padding-left: 0; }
+.tree ul { padding-left: 0.9rem; }
+.tree summary { cursor: pointer; padding: 0.1rem 0.3rem; color: var(--muted); }
+.tree .file { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none;
+              border: 0; border-radius: 4px; padding: 0.1rem 0.3rem 0.1rem 1.1rem; cursor: pointer;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree .file:hover { background: #eaeef2; }
+.tree .file[aria-current="page"] { background: #ddf4ff; color: var(--accent); font-weight: 600; }
 
 .problems { max-width: 48rem; margin: 1rem auto 0; padding: 0.6rem 1rem; border: 1px solid var(--bad);
             border-radius: 6px; background: #fff5f5; }

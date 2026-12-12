@@ -14,10 +14,21 @@
   <span id="mdqr-status" class="status" role="status"></span>
   <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
 </header>
-<section id="mdqr-problems" class="problems" hidden>
-  <h2>Problems <span id="mdqr-problem-count"></span></h2>
-  <ul id="mdqr-problem-list"></ul>
-</section>
-<main id="mdqr-document" class="document"></main>
+<div class="layout">
+  <aside class="sidebar">
+    <nav id="mdqr-files" class="files" aria-label="Files">
+      <h2 id="mdqr-root" class="root">Files</h2>
+      <ul id="mdqr-tree" class="tree"></ul>
+      <p id="mdqr-tree-note" class="note" hidden></p>
+    </nav>
+  </aside>
+  <div class="content">
+    <section id="mdqr-problems" class="problems" hidden>
+      <h2>Problems <span id="mdqr-problem-count"></span></h2>
+      <ul id="mdqr-problem-list"></ul>
+    </section>
+    <main id="mdqr-document" class="document"></main>
+  </div>
+</div>
 </body>
 </html>

@@ -147,7 +147,8 @@ def test_multi_file_project_with_image_and_toc(serve, open_page):
     w = open_page(serve(SAMPLES / "02-team-handbook", "handbook/handbook.mdq"))
     p = w.page
     assert p.inner_text("#mdqr-document h1") == "Team handbook"
-    assert p.eval_on_selector("#mdqr-document img", "i => i.complete && i.naturalWidth") == 120
+    # The image loads after the status says "Rendered": wait for it (fixed in R2.1, it was flaky).
+    expect(p.locator("#mdqr-document img")).to_have_js_property("naturalWidth", 120)
     p.click("#mdqr-document a[href='#the-one-rule']")
     expect(p).to_have_url(re.compile(r"#the-one-rule$"))
     assert p.locator("#the-one-rule").is_visible()

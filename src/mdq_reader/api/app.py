@@ -5,7 +5,7 @@ file and keeps this contract.
 
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
-- `POST /api/render`, `GET /api/health` (token required).
+- `POST /api/render`, `GET /api/tree`, `GET /api/health` (token required).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.host.mdq_adapter import compile_file
+from mdq_reader.host.project import list_documents
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "create_app"]
@@ -45,7 +46,7 @@ _FILE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsa
 class RenderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Root-relative, `/`-separated. Omitted: the document the server was launched with.
+    # Root-relative, `/`-separated. Omitted: the document the server was launched with (if any).
     path: str | None = None
 
 
@@ -55,8 +56,9 @@ def _image_base(doc_path: str) -> str:
     return "/doc/" + (quote(folder) + "/" if folder and folder != "." else "")
 
 
-def create_app(root: Path, entry: str, guard: Guard) -> FastAPI:
-    """An app serving documents under `root`; `entry` is the launch document (root-relative)."""
+def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
+    """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
+    folder was opened that has no index document (the page then asks the user to pick one)."""
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
@@ -81,9 +83,20 @@ def create_app(root: Path, entry: str, guard: Guard) -> FastAPI:
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:
         path = entry if req.path is None else req.path
+        if path is None:
+            return {"path": None, "html": "", "diagnostics": []}
         outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
         html = render(outcome.markdown, image_base=_image_base(path)) if outcome.markdown is not None else ""
         return {"path": path, "html": html, "diagnostics": [asdict(d) for d in outcome.diagnostics]}
+
+    @app.get("/api/tree")
+    def tree() -> dict[str, object]:
+        listing = list_documents(root)
+        return {
+            "root": root.name,
+            "entries": [asdict(e) for e in listing.entries],
+            "truncated": listing.truncated,
+        }
 
     @app.get("/doc/{path:path}", include_in_schema=False)
     def document_file(path: str) -> FileResponse:

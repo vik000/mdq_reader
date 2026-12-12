@@ -3,8 +3,9 @@ the reader is the browser page (R1.4), later the Tauri app (R7), and nothing in 
 
 `mdq-reader render FILE [--root DIR] [-o OUT.html] [--open]` (R1.2) compiles one document with mdq, renders it
 to sanitised HTML and writes a standalone page.
-`mdq-reader serve FILE [--root DIR] [--port N] [--open]` (R1.3, R1.5) starts the local server on 127.0.0.1 with
-a per-launch token; `--open` also opens the page in the default browser once the server is ready.
+`mdq-reader serve FILE|FOLDER [--root DIR] [--port N] [--open]` (R1.3, R1.5, R2.1) starts the local server on
+127.0.0.1 with a per-launch token; `--open` also opens the page in the default browser once the server is ready.
+A FOLDER is opened as the project root and shows its index document (index.mdq, index.md, README...), if any.
 
 Exit codes for `render`: 0 rendered without problems, 1 the document has problems (shown on the page and on
 stderr), 2 usage error.
@@ -22,6 +23,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mdq_reader.host.mdq_adapter import compile_file
+from mdq_reader.host.project import default_entry
 from mdq_reader.render.html import render
 from mdq_reader.render.page import format_diagnostic, page
 
@@ -36,8 +38,8 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--root", type=Path, help="folder the document may read from (default: its project folder, see default_root)")
     r.add_argument("-o", "--output", type=Path, help="write the page here (default: stdout, or a temp file with --open)")
     r.add_argument("--open", action="store_true", help="open the page in the default browser")
-    s = sub.add_parser("serve", help="serve one document through the local API (127.0.0.1 only)")
-    s.add_argument("file", type=Path, help="the .md or .mdq file")
+    s = sub.add_parser("serve", help="serve a document or a project folder through the local API (127.0.0.1 only)")
+    s.add_argument("file", type=Path, help="the .md or .mdq file, or a project folder")
     s.add_argument("--root", type=Path, help="folder the server may read from (default: its project folder, see default_root)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
     s.add_argument("--open", action="store_true", help="open the page in the default browser once ready")
@@ -77,6 +79,21 @@ def _locate(file_arg: Path, root_arg: Path | None) -> tuple[Path, str] | None:
         print(f"mdq-reader: {file_arg} is not inside --root {root}", file=sys.stderr)
         return None
     return root, file.relative_to(root).as_posix()
+
+
+def _locate_folder(folder_arg: Path, root_arg: Path | None) -> tuple[Path, str | None] | None:
+    """(root, its index document or None) for `serve FOLDER`. The folder is the root unless --root says
+    otherwise; then the folder must be inside it."""
+    folder = folder_arg.resolve()
+    root = root_arg.resolve() if root_arg else folder
+    if not root.is_dir():
+        print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
+        return None
+    if not folder.is_relative_to(root):
+        print(f"mdq-reader: {folder_arg} is not inside --root {root}", file=sys.stderr)
+        return None
+    rel = folder.relative_to(root).as_posix()
+    return root, default_entry(root, "" if rel == "." else rel)
 
 
 def _render(args: argparse.Namespace) -> int:
@@ -130,7 +147,7 @@ def _serve(args: argparse.Namespace) -> int:
     from mdq_reader.api.app import create_app
     from mdq_reader.api.security import TOKEN_HEADER, Guard, new_token
 
-    located = _locate(args.file, args.root)
+    located = _locate_folder(args.file, args.root) if args.file.is_dir() else _locate(args.file, args.root)
     if located is None:
         return 2
     root, entry = located
@@ -145,7 +162,7 @@ def _serve(args: argparse.Namespace) -> int:
 
     base = f"http://127.0.0.1:{port}"
     print(
-        f"mdq-reader serving {entry} from {root}\n"
+        f"mdq-reader serving {entry or 'a folder with no index document'} from {root}\n"
         f"  open: {base}/#t={token}\n"
         f"  (127.0.0.1 only; Ctrl+C to stop)\n"
         f"  token: {token}\n\n"

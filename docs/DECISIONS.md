@@ -122,3 +122,18 @@ Per feature. Veto by editing or telling me.
   Absolute paths and symlinks out of the root get no hint: a wider root would not be the fix.
 - `Diagnostic` gains an optional `hint` field; the API's diagnostics now always include `"hint"` (null when
   none), so the R1.3 contract test was updated for the new key.
+
+## R1.6 Gate (browser tests)
+**Decisions**
+- Playwright (Python, sync API) as a dev dependency; one test file runs every test in Chromium and WebKit.
+  Browsers are installed once with `uv run playwright install chromium webkit`. A browser that is not
+  installed is skipped with that hint; Chromium falls back to an installed Google Chrome.
+- Tests start a real uvicorn server on a loopback socket per test (the same code path as `serve`).
+- The page's CSP forbids `eval`, so tests wait with locators and `expect(...)`, never `wait_for_function`.
+- A test fails on any console error, dialog, or request to a host other than the server (the hostile sample
+  allows only the 404 of its `<img src="x">`).
+
+**Open**
+- WebKit was not run in the development container (its browser download is blocked there); the gate needs one
+  run on macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: table alignment
+  depends on CSP `style-src-attr`.

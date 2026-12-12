@@ -2,13 +2,13 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R1.5 dev launcher (`serve --open`).
+**Last update:** R1.6 gate: browser tests in Chromium and WebKit. R1 complete once WebKit is confirmed on macOS.
 
 ## Milestones
 
 | Milestone | Status | Needs from mdq |
 |---|---|---|
-| R1 Render one file | in progress | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
+| R1 Render one file | done (gate: WebKit run on macOS pending) | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
 | R2 Navigate a project | not started | F03-F07 |
 | R3 Rich content | not started | F09, F10 |
 | R4 Variables and calculations | not started | F08, F11-F15 |
@@ -27,5 +27,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.3 Locked-down FastAPI server: 127.0.0.1, token, Host and Origin checks, CSP; `mdq-reader serve` | done | | 0 |
 | R1.4 Frontend: index.html, api.js, main.js, problems list, reload; document images via `/doc/` | done | | 0 |
 | R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
-| R1.6 Gate: fixtures, Playwright in Chromium and WebKit | todo | | 1.5 |
-| **Total** | | | **about 1.5** |
+| R1.6 Gate: Playwright tests in Chromium and WebKit (GFM, multi-file + image + TOC, problems, hostile HTML, reload, token) | done | | 0 |
+| **Total** | | | **0** |

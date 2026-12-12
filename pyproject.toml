@@ -26,7 +26,12 @@ mdq = { git = "https://github.com/vik000/mdq", rev = "0b20746" }
 # mdq = { path = "../mdq", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.7"]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.7",
+    "playwright>=1.48",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,7 +43,7 @@ packages = ["src/mdq_reader"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["security: hostile-input tests"]
+markers = ["security: hostile-input tests", "browser: real-browser tests (Playwright; skipped if a browser is not installed)"]
 
 [tool.ruff]
 line-length = 120

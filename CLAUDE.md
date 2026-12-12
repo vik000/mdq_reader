@@ -24,7 +24,8 @@ Roadmap: `docs/ROADMAP.md`. The owner is a Python developer learning Rust: expla
 ## Commands
 ```
 uv sync
-uv run pytest -q
+uv run playwright install chromium webkit   # once
+uv run pytest -q                            # -m "not browser" to skip the real-browser tests
 uv run ruff check
 ```
 After changing Rust in a local `../mdq` (path override in pyproject): `uv sync --reinstall-package mdq`.

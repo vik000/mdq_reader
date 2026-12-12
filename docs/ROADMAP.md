@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R4.2 variables panel with inputs. R4 in progress on branch `r4`.
+**Last update:** R4.3 calc results with units. R4 in progress on branch `r4`.
 
 ## Milestones
 
@@ -64,8 +64,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R4.1 Document data in the API: variables, inputs, calc results, exchange rates; numbers as text | done | | 0 |
 | R4.2 Variables panel with inputs | done | | 0 |
-| R4.3 Calc results with units and the catalogue version | not started | | 1 |
+| R4.3 Calc results with units and the catalogue version | done | | 0 |
 | R4.4 Valuation-time picker | not started | | 1 |
 | R4.5 Calc source toggle | not started | | 1 |
 | R4.6 Gate: library vectors, no binary float, units with catalogue version; browser tests | not started | | 1 |
-| **Total** | | | **4** |
+| **Total** | | | **3** |

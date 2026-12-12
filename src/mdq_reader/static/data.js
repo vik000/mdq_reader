@@ -1,4 +1,4 @@
-// The data panel (R4): the document's inputs, variables and declared values. Text only: nothing in here is ever
+// The data panel (R4): the document's inputs, variables, declared values and calc results. Text only: nothing in here is ever
 // parsed as HTML, and numbers stay the exact decimal text the server sent (no parseFloat, no arithmetic).
 
 /** Create an element with a class and text content. */
@@ -95,6 +95,58 @@ function inputsForm(inputs, values, onApply) {
   return form;
 }
 
+/** "rate 1.0912 EUR→USD · ECB reference · observed 2026-12-11T16:00:00+01:00 · ecb-2026-12-11" */
+function provenance(o) {
+  const parts = [`rate ${o.rate} ${o.from_currency}→${o.to_currency}`, [o.provider, o.market].filter(Boolean).join(" "),
+    `observed ${o.observed_at}`];
+  if (o.id) parts.push(o.id);
+  return el("div", "fx", parts.join(" · "));
+}
+
+/** One calc result: name, exact value and unit (with its catalogue name), FX provenance if it converted money. */
+function resultRow(r, catalogue) {
+  const tr = el("tr", `calc-${r.type}`);
+  const name = el("th", "", r.name);
+  name.scope = "row";
+  const value = el("td");
+  const symbol = r.unit || r.currency;
+  if (symbol && r.display === `${r.value} ${symbol}`) {
+    value.append(el("span", "num", r.value), " ");
+    const unit = el("abbr", "unit", symbol);
+    unit.title = r.unit
+      ? `${r.unit_name || r.unit} (MDQ unit catalogue ${catalogue})`
+      : `${r.currency} (ISO 4217 currency)`;
+    value.append(unit);
+  } else {
+    value.append(el("span", "num", r.display)); // mdq's own rendering when it is not "value unit"
+  }
+  if (r.unit_name) value.append(el("div", "unit-name", r.unit_name));
+  for (const o of r.observations) value.append(provenance(o));
+  value.title = r.type === "decimal" ? "number" : r.type;
+  tr.append(name, value);
+  return tr;
+}
+
+/** Calc blocks (F11-F15) with their results, and the unit catalogue version mdq evaluated with. */
+function calcBlocks(blocks, catalogue, onOpenSource) {
+  const parts = blocks.map((b) => {
+    const box = el("div", "mdqr-calc-block");
+    const where = el("button", "where", `${b.path}:${b.line}`);
+    where.type = "button";
+    where.title = "Show this calc block in the source";
+    where.addEventListener("click", () => onOpenSource(b.path, b.line));
+    const table = el("table", "mdqr-rows mdqr-calc");
+    table.setAttribute("aria-label", `Calc block at ${b.path} line ${b.line}`);
+    const body = el("tbody");
+    for (const r of b.results) body.append(resultRow(r, catalogue));
+    table.append(body);
+    box.append(where, table);
+    return box;
+  });
+  const version = el("p", "mdqr-catalogue", `Units: MDQ unit catalogue ${catalogue}`);
+  return [...parts, version];
+}
+
 function section(title, ...children) {
   const s = el("section", "mdqr-data-section");
   s.append(el("h2", "", title), ...children);
@@ -103,7 +155,7 @@ function section(title, ...children) {
 
 /** Fill `panel` from a render answer. Returns true if there is anything to show.
  *  `inputValues`: what the user typed for this document; `onApply(values)`: re-render with new inputs. */
-export function showData(panel, result, { inputValues = {}, onApply = () => {} } = {}) {
+export function showData(panel, result, { inputValues = {}, onApply = () => {}, onOpenSource = () => {} } = {}) {
   const sections = [];
   const inputs = result.inputs || [];
   if (inputs.length) sections.push(section("Inputs", inputsForm(inputs, inputValues, onApply)));
@@ -116,6 +168,9 @@ export function showData(panel, result, { inputValues = {}, onApply = () => {} }
       sections.push(section("Variables", ...parts));
     }
     if (data.declared.length) sections.push(section("Declared values", declaredTable(data.declared)));
+    if (data.calc.length) {
+      sections.push(section("Calculations", ...calcBlocks(data.calc, data.unit_catalogue, onOpenSource)));
+    }
   }
   panel.replaceChildren(...sections);
   return sections.length > 0;

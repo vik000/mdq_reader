@@ -1,4 +1,4 @@
-"""Fetch the browser libraries bundled with the reader (R3.5, R3.6) into src/mdq_reader/static/vendor/.
+"""Fetch the browser libraries bundled with the reader (R3.5 KaTeX, R3.6 Mermaid) into src/mdq_reader/static/vendor/.
 
 Run from the repository root:   uv run python scripts/vendor_assets.py
 Downloads each package's tarball from the npm registry, checks it against the registry's sha512 `integrity`
@@ -27,6 +27,12 @@ PACKAGES = {
         # the woff2 fonts only: every browser the reader targets reads woff2, so the woff/ttf fallbacks named in
         # katex.min.css are never requested
         "files": ["LICENSE", "dist/katex.min.js", "dist/katex.min.css", "dist/fonts/*.woff2"],
+    },
+    "mermaid": {
+        "version": "12.4.1",
+        "integrity": "sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==",
+        # the single-file classic bundle (sets globalThis.mermaid); the ESM build is 200+ lazily loaded chunks
+        "files": ["LICENSE", "dist/mermaid.min.js"],
     },
 }
 

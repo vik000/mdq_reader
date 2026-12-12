@@ -1,0 +1,23 @@
+---
+mdq: "0.1"
+---
+# Diagrams
+
+```mermaid
+graph TD
+  A[Write] --> B{Compiles?}
+  B -->|yes| C[Read]
+  B -->|no| A
+```
+
+:::details {title="Sequence"}
+```mermaid
+sequenceDiagram
+  Reader->>mdq: compile(path)
+  mdq-->>Reader: Markdown
+```
+:::
+
+```python
+print("not a diagram")
+```

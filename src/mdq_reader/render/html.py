@@ -71,7 +71,8 @@ _CLASSES = {
             "mdq-math", "mdq-math-display"},  # R3.5
     "p": {"mdq-callout-title"},
     "details": {"mdq-details"},
-    "span": {"mdq-math", "mdq-math-display"},  # R3.5 maths (TeX as text; typeset in the browser)
+    "span": {"mdq-math", "mdq-math-display"},
+    "pre": {"mdq-mermaid"},  # R3.6 diagrams (source as text; drawn in the browser)  # R3.5 maths (TeX as text; typeset in the browser)
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.

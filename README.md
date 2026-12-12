@@ -3,12 +3,19 @@
 A reader for MDQ documents. It compiles `.md` and `.mdq` files with the [mdq library](https://github.com/vik000/mdq)
 and shows the result as sanitised HTML: first as a local FastAPI server viewed in a browser, later as a Tauri app.
 
-Status: milestones R1-R3 done, R4 (variables and calculations) on branch `r4`. See `docs/ROADMAP.md`.
+Status: milestones R1-R4 done, R5 (sources and policy) on branch `r5`. See `docs/ROADMAP.md`.
 
 ## Development tool
 
 `uv run mdq-reader render FILE --open` and `uv run mdq-reader serve FILE|FOLDER` are for testing by hand during
 development (see `samples/README.md`). The reader itself is the browser page, later a Tauri app; it has no CLI.
+
+## Network (R5)
+
+The reader never fetches anything when it opens a document. A document's network values are replayed from the
+project's `.mdq-reader/snapshots/`; to record new ones, turn the network on in **Settings** (it is off by default),
+approve the document in its **Sources** section, and press **Refresh**. Settings, approvals and the audit log are
+yours, in `~/.mdq-reader/` (`MDQ_READER_HOME` to use another folder), never in a project.
 
 ## Setup
 

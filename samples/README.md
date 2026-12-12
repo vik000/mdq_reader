@@ -1,6 +1,6 @@
 # Sample documents
 
-Seven small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
+Eight small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -12,6 +12,7 @@ relative to it, and nothing outside it can be read.
 | [05-problems](05-problems/) | several | hostile HTML that must not run, hostile maths and diagrams (`hostile-rich.md`), one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
 | [06-wiki](06-wiki/) | `index.mdq` (open the folder) | a multi-file project: folders, wiki links, links with `..`, a section import, source-relative images, duplicate and accented headings, a block anchor |
 | [08-calc](08-calc/) | `solar.mdq` | R4: a variable file, two host-supplied inputs (`client`, `discount`), `calc` with units (kW, kWh, m2, degC, GiB, miles), money with percentages, currency conversion with exchange rates from `.mdq-reader/rates.json` |
+| [09-sources](09-sources/) | `index.mdq` (open the folder) | R5: values from the network (crates.io). Opening never fetches: the page says what it asks for; turn the network on in Settings, approve the document, press Refresh; reopen it offline and the same table comes back from `.mdq-reader/snapshots/` (git-ignored in this sample) |
 | [07-rich](07-rich/) | `index.mdq` (open the folder) | every rich construct in the reader: all five callouts, highlights, details, columns, an extension container, inline and display maths, two Mermaid diagrams, `:::if`/`:::for`, footnotes and citations |
 
 ## Build them by hand

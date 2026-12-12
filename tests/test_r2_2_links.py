@@ -59,7 +59,7 @@ def test_folder_of(document, folder):
     # images and other files
     ("img/a.svg", "guides", Target("image", "guides/img/a.svg", None, "/doc/guides/img/a.svg")),
     ("../assets/A.PNG", "reference", Target("image", "assets/A.PNG", None, "/doc/assets/A.PNG")),
-    ("data/team.yaml", "", Target("file", "data/team.yaml", None, None)),
+    ("data/team.yaml", "", Target("file", "data/team.yaml", None, "/source/data/team.yaml")),  # R2.4
     # external
     ("https://example.com/x", "", Target("external", url="https://example.com/x")),
     ("HTTP://example.com", "", Target("external", url="HTTP://example.com")),
@@ -94,9 +94,9 @@ def test_links_out_of_the_root_lose_their_href_but_keep_their_text():
     assert ">up</a>" in html
 
 
-def test_links_to_other_files_lose_their_href_for_now():
+def test_links_to_other_files_open_the_source_view():  # R2.4 (until then they lost their href)
     html = render("[data](data/team.yaml)\n", document="index.mdq")
-    assert hrefs(html) == [] and "data</a>" in html
+    assert hrefs(html) == ["/source/data/team.yaml"]
 
 
 def test_without_a_document_links_stay_as_written():

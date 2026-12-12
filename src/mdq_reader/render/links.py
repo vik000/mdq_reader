@@ -8,7 +8,7 @@ climbs above the root is dropped instead of guessed at.
     other.md#x, ../a.mdq     -> "document"  /view/<root-relative path>#x   (the page opens it in the reader)
     folder/                  -> "document"  /view/folder/                  (its index document)
     pic.png, ../img/a.svg    -> "image"     /doc/<root-relative path>      (served by GET /doc/, images only)
-    data.yaml, refs.bib      -> "file"      no URL yet (R2.4 shows them as source)
+    data.yaml, refs.bib      -> "file"      /source/<root-relative path>   (the page shows its text, R2.4)
     https:, mailto:          -> "external"  kept; the page opens them outside the reader
     ../../outside, javascript:, //host -> "invalid"  dropped
 A leading `/` means the project root (`/guides/setup.md`), as in most wikis.
@@ -21,10 +21,11 @@ from urllib.parse import quote, unquote
 
 from mdq_reader.host.project import is_document
 
-__all__ = ["DOC_PREFIX", "EXTERNAL_SCHEMES", "IMAGE_SUFFIXES", "VIEW_PREFIX", "Target", "folder_of", "resolve"]
+__all__ = ["DOC_PREFIX", "EXTERNAL_SCHEMES", "IMAGE_SUFFIXES", "SOURCE_PREFIX", "VIEW_PREFIX", "Target", "folder_of", "resolve"]
 
 VIEW_PREFIX = "/view/"
 DOC_PREFIX = "/doc/"
+SOURCE_PREFIX = "/source/"
 EXTERNAL_SCHEMES = ("http", "https", "mailto")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")
 
@@ -85,4 +86,4 @@ def resolve(href: str, folder: str) -> Target:
         return Target("document", path, fragment or None, f"{VIEW_PREFIX}{quote(path)}{frag}")
     if lower.endswith(IMAGE_SUFFIXES):
         return Target("image", path, fragment or None, f"{DOC_PREFIX}{quote(path)}")
-    return Target("file", path, fragment or None, None)
+    return Target("file", path, fragment or None, f"{SOURCE_PREFIX}{quote(path)}")

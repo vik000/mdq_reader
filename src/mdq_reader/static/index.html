@@ -12,6 +12,7 @@
   <span class="app">mdq-reader</span>
   <span id="mdqr-path" class="path"></span>
   <span id="mdqr-status" class="status" role="status"></span>
+  <button id="mdqr-view-source" type="button" title="Show the document's source (S)">Source</button>
   <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
 </header>
 <div class="layout">
@@ -32,6 +33,14 @@
       <ul id="mdqr-problem-list"></ul>
     </section>
     <main id="mdqr-document" class="document"></main>
+    <section id="mdqr-source" class="source" aria-label="Source" hidden>
+      <div class="source-bar">
+        <span id="mdqr-source-path" class="path"></span>
+        <span id="mdqr-source-note" class="note"></span>
+        <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
+      </div>
+      <pre id="mdqr-source-text" class="source-text"></pre>
+    </section>
   </div>
 </div>
 </body>

@@ -51,6 +51,12 @@ export function renderDocument(path = null) {
   return call("POST", "/api/render", path === null ? {} : { path });
 }
 
+/** The text of a document or data file under the root, for the source view.
+ *  Resolves to {path, text, truncated, diagnostics}; `text` is null (and diagnostics say why) if it can't be shown. */
+export function source(path) {
+  return call("POST", "/api/source", { path });
+}
+
 /** The project's documents: {root, entries: [{path, kind: "dir" | "doc"}], truncated}. Entries are depth-first,
  *  so a folder comes right before its contents. */
 export function tree() {

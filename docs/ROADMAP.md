@@ -29,6 +29,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
 | R1.6 Gate: Playwright tests in Chromium and WebKit (GFM, multi-file + image + TOC, problems, hostile HTML, reload, token) | done | | 0 |
 | R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
+| R3.8 Dev tool: Ctrl+C stops `serve` cleanly (fix after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R2 features
@@ -42,6 +43,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2.5 Broken-link check: missing documents, anchors and images become warnings; `mdq-reader check` | done | | 0 |
 | R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | done | | 0 |
 | R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
+| R3.8 Dev tool: Ctrl+C stops `serve` cleanly (fix after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R3 features
@@ -55,4 +57,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3.5 Maths: KaTeX bundled, typeset in the browser, untrusted | done | | 0 |
 | R3.6 Mermaid: bundled, diagrams shown as inert images | done | | 0 |
 | R3.7 Gate: shared fixtures pass in both renderers; browser tests; `samples/07-rich` | done | | 0 |
+| R3.8 Dev tool: Ctrl+C stops `serve` cleanly (fix after review) | done | | 0 |
 | **Total** | | | **0** |

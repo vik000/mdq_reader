@@ -205,10 +205,16 @@ def _serve(args: argparse.Namespace) -> int:
         file=sys.stderr,
         flush=True,
     )
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False))
+    # lifespan="off": the app has no startup/shutdown hooks, and with them on, Ctrl+C logged a CancelledError.
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False, lifespan="off"))
     if args.open:
         open_when_started(server, f"{base}/#t={token}")
-    server.run(sockets=[sock])
+    try:
+        server.run(sockets=[sock])
+    except KeyboardInterrupt:
+        # uvicorn stops on Ctrl+C, then re-raises it so the default handler runs; that is our normal way out.
+        pass
+    print("\nmdq-reader: stopped", file=sys.stderr)
     return 0
 
 

@@ -137,3 +137,37 @@ Per feature. Veto by editing or telling me.
 - WebKit was not run in the development container (its browser download is blocked there); the gate needs one
   run on macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: table alignment
   depends on CSP `style-src-attr`.
+
+## R2 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r2`: one PR per feature into `r2`, merged once its tests pass, then one
+  PR `r2` -> `main` for review.
+- Features: R2.1 open a folder, R2.2 links between documents, R2.3 anchors and outline, R2.4 source view and
+  jump-to-problem, R2.5 broken-link check, R2.6 gate. "Source-relative images" already work since R1.4 (mdq
+  rebases image links of imported files to the entry; the reader resolves them against the document's folder);
+  R2.2 tightens and tests them across folders.
+
+## R2.1 Open a folder
+**Decisions**
+- `host/project.py`: `list_documents(root) -> Tree(entries, truncated)`. Documents are `.md` and `.mdq` (any
+  case). Depth-first, folders first, case-insensitive order. Folders with no document are left out.
+- Skipped: hidden entries (`.git`, `.mdq.yaml`, `.draft.md`), symbolic links (files and folders, so the list
+  can neither leave the root nor loop), and `node_modules`, `__pycache__`, `target`, `venv`. Limits: 5,000
+  documents (then `truncated: true`), 32 folder levels.
+- `GET /api/tree` (token required) -> `{root: <folder name>, entries: [{path, kind: "dir" | "doc"}], truncated}`.
+  Only names are listed; contents are read only when a document is rendered.
+- `create_app(root, entry=None)`: a folder can be opened without a document. `POST /api/render {}` then answers
+  `{"path": null, "html": "", "diagnostics": []}` and the page says "Pick a document from the files list".
+- Index document, in order: `index.mdq`, `index.md`, `README.mdq`, `README.md`, `readme.md`.
+- Dev tool: `mdq-reader serve FOLDER` opens the folder as the root (or `--root` around it) and shows its index
+  document. `render` still takes one file.
+- Page: a files list on the left (folders as `<details>`, documents as buttons), the open document marked with
+  `aria-current`. Opening another document scrolls to the top; Reload keeps the position and refreshes the list.
+  When several renders overlap, only the newest answer is shown.
+- `samples/06-wiki`: a five-document project in three folders with wiki links, a section import, relative
+  links with `..`, source-relative images, duplicate and accented headings, a block anchor and an external link.
+
+**Sacrifices**
+- The list is read once per page load and on Reload; new files on disk need a Reload (no file watching yet).
+- Images, data files and other non-documents are not listed.
+- Fixed a flaky R1.6 test (`test_multi_file_project_with_image_and_toc`): it read the image's width right after
+  "Rendered" and failed about 1 run in 4 when the image had not loaded yet; it now waits for it.

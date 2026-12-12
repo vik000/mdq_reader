@@ -88,6 +88,12 @@ export function setPermission(path, allow) {
   return call("POST", "/api/permission", { path, allow });
 }
 
+/** Fetch and record an approved document's network values (R5.4): the only call that uses the network.
+ *  Resolves to {path, refreshed, snapshot, fetched: [{name, host, ok, code}], diagnostics, permission}. */
+export function refresh(path) {
+  return call("POST", "/api/refresh", { path });
+}
+
 /** Withdraw an approval listed in the settings (`grants[].key`). Resolves to {changed, settings}. */
 export function revoke(key) {
   return call("POST", "/api/revoke", { document: key });

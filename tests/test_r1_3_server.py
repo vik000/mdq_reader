@@ -67,6 +67,7 @@ def test_html_is_sanitised(tmp_path):
 def test_health(client):
     health = client.get("/api/health").json()
     assert health.pop("rich_profile") in (True, False)  # added in R3.1
+    assert health.pop("unit_catalogue") == "0.1.0-draft"  # added in R4.1
     assert health == {"ok": True, "version": "0.1.0", "entry": "handbook/handbook.mdq"}
 
 

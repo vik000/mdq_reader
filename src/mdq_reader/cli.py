@@ -17,6 +17,7 @@ stderr), 2 usage error.
 from __future__ import annotations
 
 import argparse
+import signal
 import socket
 import sys
 import tempfile
@@ -56,6 +57,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    args.in_process = argv is not None  # called from Python (tests) rather than as the `mdq-reader` command
     commands = {"serve": _serve, "render": _render, "check": _check}
     return commands[args.command](args)
 
@@ -209,12 +211,25 @@ def _serve(args: argparse.Namespace) -> int:
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False, lifespan="off"))
     if args.open:
         open_when_started(server, f"{base}/#t={token}")
+    # Ctrl+C is the normal way out, however many times it is pressed (R4.10). uvicorn handles SIGINT while it runs,
+    # then puts back the handler it found and re-sends every SIGINT it caught. With Python's default handler that
+    # raised KeyboardInterrupt, and a press arriving in that gap killed the process (exit -2 on macOS). Our own
+    # handler only asks the server to stop, and SIGINT is ignored once the server has stopped.
+    def stop(_signum: int, _frame: object) -> None:
+        server.should_exit = True
+
+    in_charge = threading.current_thread() is threading.main_thread()  # only the main thread may set handlers
+    previous = signal.signal(signal.SIGINT, stop) if in_charge else None
     try:
         server.run(sockets=[sock])
     except KeyboardInterrupt:
-        # uvicorn stops on Ctrl+C, then re-raises it so the default handler runs; that is our normal way out.
-        pass
+        pass  # only if another handler was in charge; still the normal way out
+    finally:
+        if in_charge:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
     print("\nmdq-reader: stopped", file=sys.stderr)
+    if in_charge and getattr(args, "in_process", False):
+        signal.signal(signal.SIGINT, previous)  # give Ctrl+C back to a Python caller; the command just exits
     return 0
 
 

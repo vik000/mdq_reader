@@ -77,3 +77,58 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .source-text .line.hit { background: #fff8c5; }
 .source-text mark { background: var(--bad); color: #fff; border-radius: 2px; }
 .problems li.warning code { color: #9a6700; }
+
+/* R4: the data panel (inputs, variables, calculations, valuation) */
+.data-panel { position: sticky; top: var(--bar-height); flex: 0 0 20rem; max-height: calc(100vh - var(--bar-height));
+              overflow: auto; padding: 0.8rem 0.8rem 2rem; border-left: 1px solid var(--line);
+              background: var(--bg-soft); font-size: 0.85em; min-height: calc(100vh - var(--bar-height)); }
+@media (max-width: 70rem) { .data-panel { flex-basis: 16rem; } }
+@media (max-width: 50rem) { .data-panel { position: static; max-height: none; border-left: 0;
+                                          border-top: 1px solid var(--line); } }
+.data-panel h2 { margin: 0 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
+                 color: var(--muted); }
+.mdqr-data-section + .mdqr-data-section { margin-top: 1.2rem; }
+.data-panel .note { color: var(--muted); font-style: italic; }
+.mdqr-rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.mdqr-rows th, .mdqr-rows td { padding: 0.15rem 0.3rem; vertical-align: top; text-align: left;
+                               border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.mdqr-rows th { width: 45%; font-weight: 500; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mdqr-rows td { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-rows .depth-1 th { padding-left: 0.9rem; } .mdqr-rows .depth-2 th { padding-left: 1.5rem; }
+.mdqr-rows .depth-3 th, .mdqr-rows .depth-4 th, .mdqr-rows .depth-5 th, .mdqr-rows .depth-6 th { padding-left: 2.1rem; }
+.mdqr-rows .kind-list td, .mdqr-rows .kind-map td, .mdqr-rows .kind-null td { color: var(--muted); font-style: italic; }
+.mdqr-rows .kind-number td { text-align: right; }
+.mdqr-rows .origin { color: var(--muted); font-size: 0.85em; font-family: system-ui, sans-serif; }
+.mdqr-inputs { display: grid; gap: 0.25rem; }
+.mdqr-inputs label { font-family: ui-monospace, "SF Mono", Menlo, monospace; margin-top: 0.3rem; }
+.mdqr-inputs label .type { font-family: system-ui, sans-serif; color: var(--muted); font-size: 0.9em; }
+.mdqr-inputs input, .mdqr-inputs select { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--line);
+                                          border-radius: 4px; background: #fff; }
+.mdqr-inputs button { justify-self: start; margin-top: 0.4rem; font: inherit; padding: 0.2rem 0.8rem;
+                      border: 1px solid var(--accent); border-radius: 6px; background: #ddf4ff; cursor: pointer; }
+.bar button:disabled { opacity: 0.5; cursor: default; }
+.mdqr-calc-block { margin-bottom: 0.8rem; }
+.mdqr-calc-block .where { font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent);
+                          background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.mdqr-calc td { text-align: right; }
+.mdqr-calc .unit { text-decoration: underline dotted; cursor: help; }
+.mdqr-calc .unit-name, .mdqr-calc .fx { color: var(--muted); font-size: 0.85em; font-family: system-ui, sans-serif; }
+.mdqr-calc .fx { text-align: left; }
+.mdqr-catalogue { color: var(--muted); font-size: 0.9em; margin: 0.2rem 0 0; }
+.mdqr-valuation select, .mdqr-valuation input { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--line);
+                                                 border-radius: 4px; background: #fff; max-width: 100%; }
+.mdqr-valuation select { width: 100%; }
+.mdqr-valuation-other { display: flex; gap: 0.3rem; align-items: center; margin-top: 0.4rem; flex-wrap: wrap; }
+.mdqr-valuation-other input { flex: 1 1 9rem; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-valuation-other button { font: inherit; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 6px;
+                               background: var(--bg-soft); cursor: pointer; }
+.mdqr-valuation .note { margin: 0.3rem 0 0; }
+/* R4.8: a document waiting for the user's inputs */
+.mdqr-needs-inputs { margin: 2rem 0; padding: 1rem 1.2rem; border: 1px solid var(--accent); border-radius: 6px;
+                     background: #ddf4ff; }
+.mdqr-needs-inputs .title { margin: 0 0 0.4rem; font-weight: 600; }
+.mdqr-needs-inputs p { margin: 0.2rem 0; }
+.mdqr-inputs input.missing, .mdqr-inputs select.missing { border-color: var(--accent); box-shadow: 0 0 0 2px #b6e3ff; }
+.mdqr-inputs label.missing::after { content: " needed"; color: var(--accent); font-family: system-ui, sans-serif;
+                                    font-size: 0.85em; }

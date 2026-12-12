@@ -52,3 +52,9 @@ pre.mdq-mermaid { white-space: pre-wrap; }
 pre.mdq-mermaid-error { border-left: 0.25rem solid #cf222e; }
 .mdq-mermaid-figure { margin: 1rem 0; text-align: center; }
 .mdq-mermaid-figure img { max-width: 100%; height: auto; }
+
+/* R4.5: a calc block's source with mdq's results, when the Calc toggle is on */
+.document pre.mdq-calc { position: relative; border-left: 0.25rem solid var(--accent, #0969da); padding-top: 1.4rem; }
+.document pre.mdq-calc::before { content: "calc"; position: absolute; top: 0.25rem; left: 0.8rem; font-size: 0.75em;
+                                 text-transform: uppercase; letter-spacing: 0.05em; color: #57606a; }
+.document .mdq-calc-result { color: #1a7f37; font-weight: 600; }

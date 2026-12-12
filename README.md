@@ -3,7 +3,7 @@
 A reader for MDQ documents. It compiles `.md` and `.mdq` files with the [mdq library](https://github.com/vik000/mdq)
 and shows the result as sanitised HTML: first as a local FastAPI server viewed in a browser, later as a Tauri app.
 
-Status: milestone R1 (render one file) in progress. See `docs/ROADMAP.md`.
+Status: milestones R1-R3 done, R4 (variables and calculations) on branch `r4`. See `docs/ROADMAP.md`.
 
 ## Development tool
 

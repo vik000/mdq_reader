@@ -15,20 +15,21 @@ import posixpath
 from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import RICH_PROFILE, compile_file, rich_profile_supported
+from mdq_reader.host.mdq_adapter import RICH_PROFILE, compile_file, rich_profile_supported, unit_catalogue_version
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
+from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SourceRequest", "create_app"]
@@ -59,6 +60,14 @@ class RenderRequest(BaseModel):
     path: str | None = None
     # "rich" (R3): MDQ's rich constructs rendered as such; "plain": mdq's plain-Markdown fallbacks.
     mode: Literal["rich", "plain"] = "rich"
+    # R4: values for the document's host-supplied variables, always as text (numbers are typed as exact decimals
+    # by the adapter, never parsed as floats); "" = not supplied.
+    inputs: dict[str, Annotated[str, StringConstraints(max_length=10_000)]] = Field(default_factory=dict,
+                                                                                    max_length=200)
+    # Valuation time for currency conversions; None = the latest observation in .mdq-reader/rates.json.
+    valuation: Annotated[str, StringConstraints(max_length=64)] | None = None
+    # Keep the ```calc blocks' source in the document (calc source toggle, R4.5).
+    show_calc: StrictBool = False
 
 
 def _image_base(doc_path: str) -> str:
@@ -94,7 +103,8 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
-        return {"ok": True, "version": __version__, "entry": entry, "rich_profile": rich_profile_supported()}
+        return {"ok": True, "version": __version__, "entry": entry, "rich_profile": rich_profile_supported(),
+                "unit_catalogue": unit_catalogue_version()}
 
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:
@@ -117,15 +127,32 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
             path = index
         if path is None:
             return {"path": None, "html": "", "diagnostics": []}
-        outcome = compile_file(root, path, rich=rich)  # confinement to `root` is enforced by mdq
+        # R4: exchange rates are read fresh for every render (the file may have changed), like the documents.
+        rates = load_rates(root)
+        valuation, valuation_problem = choose_valuation(rates, req.valuation)
+        notes = tuple(d for d in (rates.problem, valuation_problem) if d is not None)
+        outcome = compile_file(root, path, rich=rich, inputs=req.inputs, observations=rates.observations,
+                               valuation=valuation.value, show_calc=req.show_calc)  # mdq confines it to `root`
+        data = {
+            "data": None if outcome.data is None else asdict(outcome.data),
+            "inputs": [asdict(i) for i in outcome.inputs],
+            # R4.8: inputs the document still needs before it can be shown (not a failure of the document)
+            "needs_inputs": list(outcome.needs_inputs),
+            "valuation": {"value": valuation.value, "default": valuation.is_default, "choices": list(valuation.choices),
+                          "observations": len(rates.observations)},
+            "unit_catalogue": unit_catalogue_version(),
+            "show_calc": req.show_calc,
+        }
         if outcome.markdown is None:
-            return {"path": path, "html": "", "diagnostics": [asdict(d) for d in outcome.diagnostics],
-                    "profile": outcome.profile}
-        html = render(outcome.markdown, document=path, rich=rich)
+            return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
+                    "profile": outcome.profile, **data}
+        calc = outcome.data.calc if outcome.data is not None and req.show_calc else ()
+        html = render(outcome.markdown, document=path, rich=rich, calc=calc)
         # Links and images that go nowhere become warnings (R2.5). A new Checker per request: files change.
         warnings = Checker(root).check(path, outcome.markdown)
-        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *warnings)],
-                "profile": outcome.profile}
+        return {"path": path, "html": html,
+                "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes, *warnings)],
+                "profile": outcome.profile, **data}
 
     @app.post("/api/source")
     def source(req: SourceRequest) -> dict[str, object]:

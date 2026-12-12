@@ -1,6 +1,7 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
 import { renderDocument, source, tree } from "./api.js";
+import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
@@ -25,6 +26,9 @@ const ui = {
   sourceClose: document.getElementById("mdqr-source-close"),
   outline: document.getElementById("mdqr-outline"),
   outlineList: document.getElementById("mdqr-outline-list"),
+  data: document.getElementById("mdqr-data"),
+  dataToggle: document.getElementById("mdqr-data-toggle"),
+  calc: document.getElementById("mdqr-calc"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -33,6 +37,53 @@ let currentPath = null; // null = the launch document
 let mode = sessionStorage.getItem("mdq-reader-mode") === "plain" ? "plain" : "rich"; // R3.1
 let latest = 0; // number of the newest render request; answers to older ones are dropped
 const fileButtons = new Map(); // root-relative path -> its button in the files list
+
+// R4: what the user typed for each document's inputs ({path: {name: text}}), kept for this tab.
+const INPUTS_KEY = "mdq-reader-inputs";
+const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
+let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
+// R4.4: the valuation time for currency conversions, for every document in this tab; null = latest observation.
+let valuation = sessionStorage.getItem("mdq-reader-valuation");
+
+// R4.5: show the calc blocks' source (with their results) in the document; remembered for this tab.
+let showCalc = sessionStorage.getItem("mdq-reader-calc") === "shown";
+
+function toggleCalc() {
+  showCalc = !showCalc;
+  sessionStorage.setItem("mdq-reader-calc", showCalc ? "shown" : "hidden");
+  ui.calc.setAttribute("aria-pressed", String(showCalc));
+  return load({ keepScroll: true });
+}
+
+function setValuation(next) {
+  valuation = next;
+  if (next === null) sessionStorage.removeItem("mdq-reader-valuation");
+  else sessionStorage.setItem("mdq-reader-valuation", next);
+  return load({ keepScroll: true });
+}
+let dataAvailable = false;
+
+function inputsFor(path) {
+  return (path !== null && inputValues[path]) || {};
+}
+
+function applyInputs(path, values) {
+  inputValues[path] = values;
+  sessionStorage.setItem(INPUTS_KEY, JSON.stringify(inputValues));
+  return load({ keepScroll: true });
+}
+
+function updateDataPanel() {
+  ui.data.hidden = !(dataShown && dataAvailable);
+  ui.dataToggle.setAttribute("aria-pressed", String(dataShown));
+  ui.dataToggle.disabled = !dataAvailable;
+}
+
+function toggleData() {
+  dataShown = !dataShown;
+  sessionStorage.setItem("mdq-reader-data", dataShown ? "shown" : "hidden");
+  updateDataPanel();
+}
 
 function where(d) {
   return [d.path, d.line, d.column].filter((x) => x !== null && x !== undefined).join(":");
@@ -66,6 +117,30 @@ function showProblems(diagnostics) {
   );
   ui.problemCount.textContent = `(${diagnostics.length})`;
   ui.problems.hidden = diagnostics.length === 0;
+}
+
+/** The diagnostic mdq gives for a host-supplied variable without a value (R4.8). */
+function isMissingInput(d) {
+  return d.code === "MDQ_SOURCE_UNRESOLVED" && d.hint && d.hint.includes("under Inputs");
+}
+
+/** R4.8: a document that waits for the user's values says so, instead of showing an error and an empty page. */
+function showNeedsInputs(names) {
+  const box = document.createElement("div");
+  box.className = "mdqr-needs-inputs";
+  const title = document.createElement("p");
+  title.className = "title";
+  title.textContent = "This document needs a few values from you";
+  const what = document.createElement("p");
+  what.append("Fill in ");
+  names.forEach((n, i) => {
+    const code = document.createElement("code");
+    code.textContent = n;
+    what.append(i === 0 ? "" : i === names.length - 1 ? " and " : ", ", code);
+  });
+  what.append(" under Inputs on the right, then press Apply.");
+  box.append(title, what);
+  ui.doc.replaceChildren(box);
 }
 
 function showMessage(text) {
@@ -270,13 +345,36 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   ui.status.textContent = "Rendering…";
   const scrollY = window.scrollY;
   try {
-    const result = await renderDocument(currentPath, mode);
+    const asked = currentPath;
+    const result = await renderDocument(currentPath, mode, {
+      inputs: inputsFor(currentPath), valuation, showCalc,
+    });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
+    if (asked === null && result.path !== null && Object.keys(inputsFor(result.path)).length) {
+      // The launch document (asked for without a path, e.g. after reloading the tab) has inputs typed earlier
+      // in this tab: render it again with them.
+      return load({ keepScroll, anchor });
+    }
+    const shownPath = result.path;
+    dataAvailable = showData(ui.data, result, {
+      inputValues: inputsFor(shownPath),
+      onApply: (values) => applyInputs(shownPath, values),
+      onOpenSource: (path, line) => openSource(path, line),
+      onValuation: setValuation,
+    });
+    const needs = result.needs_inputs || [];
+    if (needs.length) {
+      // R4.8: the document only waits for values from the user. Not a failure: ask for them, panel open.
+      dataShown = true;
+    }
+    updateDataPanel();
+    if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
-    showProblems(result.diagnostics);
+    showProblems(needs.length ? result.diagnostics.filter((d) => !isMissingInput(d)) : result.diagnostics);
     if (result.path === null) showMessage("Pick a document from the files list.");
+    else if (needs.length) showNeedsInputs(needs);
     else showDocument(result.html);
     showOutline();
     markCurrentFile();
@@ -379,6 +477,9 @@ function toggleMode() {
 
 setMode(mode);
 ui.plain.addEventListener("click", toggleMode);
+ui.dataToggle.addEventListener("click", toggleData);
+ui.calc.setAttribute("aria-pressed", String(showCalc));
+ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
@@ -388,6 +489,12 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "p") {
     e.preventDefault();
     toggleMode();
+  } else if (e.key === "c") {
+    e.preventDefault();
+    toggleCalc();
+  } else if (e.key === "d") {
+    e.preventDefault();
+    toggleData();
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();

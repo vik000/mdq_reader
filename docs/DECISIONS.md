@@ -461,3 +461,182 @@ Per feature. Veto by editing or telling me.
   down (KeyboardInterrupt), and its lifespan task logged a CancelledError. `serve` now runs uvicorn with
   `lifespan="off"` (the app has no startup or shutdown hooks) and treats the interrupt as the normal way out:
   one line, "mdq-reader: stopped", exit 0. Tested with one, two and three presses.
+
+## R4 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r4` like R2/R3: one PR per feature into `r4`, then one PR `r4` -> `main`.
+- Features: R4.1 document data in the API, R4.2 variables panel with inputs, R4.3 calc results with units, R4.4
+  valuation-time picker, R4.5 calc source toggle, R4.6 gate.
+- **Library change (mdq PR 3, E8.1e)**: R4 needed two things mdq computed but did not expose publicly: which
+  exchange-rate observation a conversion applied (F15 provenance; `CalcValue.observations`) and the unit
+  catalogue with names and version (F14; `mdq.unit_catalogue()`). The reader may not use `mdq._internal`, so the
+  library got them (with tests). The reader pins mdq `7561059`, the head of that PR's branch
+  `claude/project-thread-mhgtl9`; once Victor merges it, pin the merge commit on master instead.
+
+## R4.1 Document data in the API
+**Decisions**
+- No number passes through binary floating point. mdq computes with exact decimals and gives `Decimal`; the
+  adapter turns each into its canonical decimal text at that boundary (`host/data.py: decimal_text`, never
+  exponent notation), so every value in the API is a JSON string. Inputs come in as strings too (the API
+  refuses JSON numbers, 422) and a number input becomes `Decimal(text)` after a strict pattern check (no
+  exponent, separators, NaN or infinity). The rates file is parsed with `parse_float=Decimal`.
+- `POST /api/render` adds `inputs: {name: text}`, `valuation`, `show_calc` to the request; the answer adds
+  `data` (`document` and `variables` rows, `declared` values, `calc` blocks with results, `unit_catalogue`),
+  `inputs` (the document's host-supplied variables, offered even when compiling fails), `valuation` (value,
+  default or not, the observation times to pick from, how many observations) and `unit_catalogue`.
+  `GET /api/health` adds `unit_catalogue`. R1.3's `test_health` was updated for the new key.
+- Variables are shown as rows, depth first in document order: `rooms[0].floor`, a list or map row says how many
+  items it has (they cannot be interpolated). At most 2,000 rows and 8 levels (then `truncated`).
+- Host-supplied variables (declared with `type` and no `source`, F16) are the reader's inputs: the user types
+  them. Only those names are accepted; a source variable cannot be overridden (mdq refuses it too) and an
+  unknown name is an error, not ignored. An empty field = not supplied. A missing input's MDQ_SOURCE_UNRESOLVED
+  gets a hint pointing at the Inputs panel.
+- **Where exchange rates come from (until R5):** `.mdq-reader/rates.json` in the project root,
+  `{"observations": [{id?, from, to, rate, observed_at, provider, market?}]}`, read fresh on every render.
+  The reader checks its shape; mdq checks the values. A broken file is one warning (`MDQ_READER_BAD_RATES`) and
+  documents render without rates rather than all failing. A rate mdq refuses gets a hint naming the file.
+  R5 (sources, refresh, snapshots) may replace the file with recorded observations.
+- **Default valuation time:** the latest observation time in the rates file, never the clock, so reopening the
+  same files gives the same numbers. A malformed requested time is a warning and the default is used.
+- `show_calc=true` compiles with mdq's `calc_blocks="keep"`.
+
+**Open**
+- Calc results of a document that fails to compile are not shown (mdq is fail-fast: no partial results).
+- Observations are passed to mdq for every document; mdq validates them all up front, so one bad rate stops
+  every document from compiling until it is fixed (the hint says where).
+
+## R4.2 Variables panel with inputs
+**Decisions**
+- A data panel on the right of the document (`<aside id="mdqr-data">`, `static/data.js`), shown when a document has
+  inputs, variables or declared values. The **Data** button (and `D`) hides or shows it, remembered per tab.
+  On a narrow window it moves under the document.
+- **Inputs**: one field per host-supplied variable (text; `date` fields for dates; true/false/not set for
+  booleans; numbers are typed as text with `inputmode=decimal`, never `type=number`, so the browser does not
+  reformat or round them). Apply (or Enter) re-renders with the values; problems show in the problems list.
+  The values are kept per document for this tab (`sessionStorage`) and survive Reload and a reload of the tab.
+- **Variables**: `document.*` metadata first, then `variables:`, as name/value rows; nested names are indented,
+  lists and maps show their size. Numbers are right-aligned and shown exactly as the server sent them.
+- **Declared values**: value and unit, and where it came from (`snapshot <time>` or `input`); the tooltip has the
+  type and source.
+- Everything is inserted as text. `data.js` contains no `innerHTML`, `parseFloat`, `Number(`, `Math.*` on values,
+  `toFixed` or eval (a test checks the source): the page never computes with a value.
+
+## R4.3 Calc results with units
+**Decisions**
+- A **Calculations** section in the data panel: one table per calc block, headed by its `path:line` (a button that
+  opens the source at the fence, like a problem), one row per result in evaluation order.
+- A result shows mdq's exact value text and its unit or currency code. A unit is an `<abbr>` whose tooltip is its
+  catalogue name and the catalogue version ("kilometre (MDQ unit catalogue 0.1.0-draft)"), with the name also
+  written under the value; a currency's tooltip says it is an ISO 4217 code (mdq has no currency names).
+  Names come from `mdq.unit_catalogue()` via the adapter (mdq E8.1e), never from a table of the reader's own.
+- Under the section: "Units: MDQ unit catalogue <version>" whenever a document has calc blocks.
+- A conversion to another currency shows the observation mdq applied (rate, pair, provider, market, observed
+  time, id), from `CalcValue.observations` (mdq E8.1e). Only the converting line has it: a later line that uses
+  the converted amount does not repeat it.
+- When mdq's `display` is not "value unit" the panel shows `display` as is rather than rebuilding it.
+
+**Sacrifices**
+- Results are not highlighted where they appear in the document: mdq interpolates them as plain text and gives
+  no output positions.
+
+## R4.4 Valuation-time picker
+**Decisions**
+- A **Valuation** section at the top of the data panel, shown when the project has exchange rates or a
+  conversion is unresolved for want of one. A list offers "Latest observation (<time>)" (the default) and every
+  observation time in the rates file, newest first; "Other time" takes any time in mdq's form
+  (`2026-12-01T16:00:00Z`, seconds and a zone required). The panel says which time is in use and how many
+  observations the rates file holds.
+- The choice applies to every document in the tab (a project is valued at one time) and survives reloads
+  (`sessionStorage`). "Latest observation" sends no time, so the server picks the newest observation again on
+  every render: adding a rate to the file moves the default forward.
+- mdq picks the observation (spec 8.8: the latest at or before the valuation time, same pair and market); the
+  reader only passes the time. A time before every observation is MDQ_SOURCE_UNRESOLVED (no stale or later rate
+  is substituted); a malformed time is a warning and the latest observation is used.
+- Times are shown exactly as written in the rates file (with their offset); the page never reads the clock or
+  converts zones.
+
+## R4.5 Calc source toggle
+**Decisions**
+- A **Calc** button (and `C`) compiles with mdq's `calc_blocks="keep"`, so each ```calc block stays in the
+  document where it was written. The reader renders it as `<pre class="mdq-calc">`: the source as text, and after
+  each assignment line `= <result>` (mdq's `display`), in green. Comments and blank lines keep their place.
+- Results are matched to a fence by its exact source text, in document order (two identical blocks take their
+  results in turn), and to a line by mdq's line numbers (`result.line - block.line - 1`). Nothing is evaluated
+  or re-parsed by the reader; a fence that matches no block shows its source only.
+- The toggle works in both renderers (it is the reader's own markup, not an MDQ rich construct) and is remembered
+  for the tab. The interpolated text in the document does not change.
+- The sanitiser allows exactly the classes `mdq-calc` (on `pre`) and `mdq-calc-result` (on `span`).
+
+**Sacrifices**
+- The standalone `mdq-reader render` page has no calc toggle (dev tool; not needed to check documents).
+
+## R4.6 Gate
+**Decisions**
+- "Results match library vectors" = every calc, unit and currency conformance case of the pinned mdq (86 cases,
+  rule families CALC, UCAT, UNIT, FX; spec 8.9's ten vectors included) runs through the reader's own API in both
+  renderers. An expected output must render to exactly the HTML of the library's expected Markdown (so every value
+  matches digit for digit); an expected diagnostic must have the same code, path and line. The cases are copied
+  by `scripts/sync_library_vectors.py` into `tests/fixtures/r4/library-vectors.json` with the mdq commit and the
+  source files' sha256; a test fails if that commit is not the pinned one. The two cases that give undeclared
+  `inputs` go in through a declaration and the Inputs API instead (the reader only asks for declared variables).
+- "Decimals never pass through binary float" = (1) no JSON number with a fraction in any API answer (all samples,
+  all vectors; the tests parse with a `parse_float` that fails); (2) no `float(` in the reader's Python and every
+  `json.loads` uses `parse_float=Decimal`; no `parseFloat`, `Number(`, `toFixed`, `toPrecision` or
+  `valueAsNumber` in the page's JavaScript, and no `<input type="number">`; (3) a 29-digit input and mdq's
+  28-digit results reach the variables, the panel and the document unchanged (browser test).
+- "Units shown with the catalogue version" = every unit in the Calculations section carries "(MDQ unit catalogue
+  <version>)" with the version of the pinned mdq, and the section ends with "Units: MDQ unit catalogue <version>".
+- Browser tour (`08-calc`): inputs, units, exact results, a different valuation time changing the converted
+  amounts in the document and the panel, calc source with results.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq PR 3 (E8.1e) must be merged before `r4` goes to main, then the pin moved to the merge commit and the
+  vectors re-synced (`uv run python scripts/sync_library_vectors.py ../mdq`). *Done in R4.7.*
+
+## R4.7 mdq pin moved to master (after mdq PR 3 merged)
+- mdq PR 3 (E8.1e) was merged; the reader now pins its merge commit `4e93132` on master instead of the PR branch
+  head `7561059`, and the library vectors were re-synced from it (same 86 cases). Resolves the R4.6 open point.
+
+## R4.8 A document waiting for inputs asks for them (fix after review)
+- Victor opened `solar.mdq` before filling its inputs and saw MDQ_SOURCE_UNRESOLVED and "Nothing to show", which
+  read as a failure. When the ONLY reason compiling stopped is a host-supplied variable without a value, the API
+  now says `needs_inputs: [names]` (every unfilled input, not just the first one mdq names), and the page shows
+  "This document needs a few values from you: fill in client and discount..." instead of the error. The data
+  panel opens (even if hidden), Inputs move to its top, the needed fields are marked and the first is focused.
+- Not chosen: defaults in the sample (MDQ declarations have no `default:`, and inventing one would hide the
+  inputs feature), or rendering with placeholders (mdq cannot compile without the values, and the reader may not
+  invent them: numbers would flow into calc results).
+- R4.2's browser test expected the problem in the problems list; it now expects the request card (updated).
+
+## R4.9 Mermaid no longer trips the CSP in WebKit (fix after review)
+- Victor's Mac run: 4 WebKit tests failed on "Refused to apply a stylesheet because its hash, its nonce, or
+  'unsafe-inline' does not appear in the style-src directive". It is R3.6 open point (1): Mermaid measures each
+  diagram in the page and puts the diagram's CSS in a `<style>` element there. The CSP refused it in both browsers;
+  R3's tests only allowed Chromium's wording of that refusal.
+- Fix, with the CSP unchanged (`style-src 'self'`, no nonce, no hash, no 'unsafe-inline'): while
+  `mermaid.render` runs, `document.createElement("style")` returns an inert `<mdqr-inert-style>` element instead.
+  No browser applies or checks an unknown element, so nothing is refused. Mermaid's sanitiser drops that element
+  and leaves its CSS as bare text in the SVG; `sized()` removes that text and puts the exact CSS Mermaid wrote
+  back into a real SVG `<style>`, first child of the image. Images are their own world: that CSS applies only
+  inside the image, which never runs scripts or loads anything. The original `createElement` is restored in a
+  `finally`; diagrams are drawn one at a time, so nothing else runs meanwhile.
+- Not chosen: a CSP hash (Mermaid's CSS changes per diagram id and theme), a nonce (any script on the page could
+  read and reuse it), 'unsafe-inline' for styles (lets document-controlled CSS through), or a sandboxed iframe
+  (bigger change; still the option for Tauri).
+- Result: diagram pages log no style refusals in Chromium (checked here) and should not in WebKit (Victor's run).
+  Layout is unchanged, since the CSS never applied in the page before either. `tests/test_r4_9_diagram_styles.py`
+  checks: no style refusals, one `<style>` at the top of each image SVG holding that diagram's CSS, no CSS left
+  as text, `createElement` restored, and the CSP strings unchanged. R3's tests still tolerate the old message;
+  they simply no longer see it.
+- R3.6 open point (2) (a hostile label's `onerror` refused by the CSP while measuring) is unchanged.
+
+## R4.10 Ctrl+C pressed many times always exits cleanly (fix after review)
+- Victor's Mac run: `test_ctrl_c_stops_serve_cleanly[3]` exited -2 (killed by SIGINT). uvicorn handles SIGINT while
+  it runs, then puts back the handler it found (Python's default, which raises KeyboardInterrupt) and re-sends the
+  presses it caught; a press landing in that window escaped as an uncaught KeyboardInterrupt, and Python then ends
+  the process with SIGINT. Reproduced here on Linux with 20 quick presses.
+- Fix: `serve` installs its own SIGINT handler that only asks the server to stop (never raises), and ignores SIGINT
+  once the server has stopped. Only the main thread sets handlers (tests run `serve` in threads); when `main()` is
+  called from Python, the previous handler is put back, while the `mdq-reader` command keeps ignoring it until it
+  exits. R3.8's test is unchanged; `tests/test_r4_10_ctrl_c_presses.py` adds 3 to 20 presses at several speeds.

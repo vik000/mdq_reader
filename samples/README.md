@@ -1,6 +1,6 @@
 # Sample documents
 
-Five small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
+Six small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -9,8 +9,9 @@ relative to it, and nothing outside it can be read.
 | [02-team-handbook](02-team-handbook/) | `handbook/handbook.mdq` | metadata cascade (`.mdq.yaml` in the project and the folder, `.meta.yaml` sidecar), a YAML data file, imports of a whole file, one section and one block, `[[toc]]`, `[[...]]` references, a block anchor, image links rebased |
 | [03-field-notes](03-field-notes/) | `notes.mdq` | callouts, highlight, inline and display maths, footnotes, citations from a `.bib` file, details, columns, and how each falls back to plain Markdown |
 | [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile), a host-supplied input, a data file, calc on a sourced value |
-| [05-problems](05-problems/) | several | hostile HTML that must not run, one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
+| [05-problems](05-problems/) | several | hostile HTML that must not run, hostile maths and diagrams (`hostile-rich.md`), one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
 | [06-wiki](06-wiki/) | `index.mdq` (open the folder) | a multi-file project: folders, wiki links, links with `..`, a section import, source-relative images, duplicate and accented headings, a block anchor |
+| [07-rich](07-rich/) | `index.mdq` (open the folder) | every rich construct in the reader: all five callouts, highlights, details, columns, an extension container, inline and display maths, two Mermaid diagrams, `:::if`/`:::for`, footnotes and citations |
 
 ## Build them by hand
 
@@ -69,6 +70,15 @@ Open a whole project folder to get its files list; its index document opens firs
 
 ```
 uv run mdq-reader serve samples/06-wiki --open
+```
+
+Rich content (R3): callouts, details, columns, maths and diagrams. Press **Plain** (or `P`) to switch to mdq's
+plain-Markdown fallbacks and back:
+
+```
+uv run mdq-reader serve samples/07-rich --open
+uv run mdq-reader serve samples/05-problems/hostile-rich.md --open   # nothing in it may run
+uv run mdq-reader render samples/07-rich/index.mdq --open           # standalone page: no scripts, so maths and diagrams stay as source
 ```
 
 It prints an `open:` address with a one-time token: open it in your browser, or add `--open` and it opens

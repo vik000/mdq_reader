@@ -17,6 +17,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
 from mdq_reader.host.mdq_adapter import compile_file, rich_profile_supported
@@ -24,7 +25,36 @@ from mdq_reader.render.html import render
 
 ROOT = Path(__file__).parent / "fixtures" / "r3"
 
-UNSAFE = re.compile(r"<script|<iframe|<object|<embed|<style|\son[a-z]+\s*=|javascript:|<foreignobject", re.IGNORECASE)
+_UNSAFE_TAGS = {"script", "iframe", "object", "embed", "style", "foreignobject", "svg", "math", "form", "link", "meta",
+                "base"}
+
+
+class _Markup(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.problems: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _UNSAFE_TAGS:
+            self.problems.append(f"<{tag}>")
+        for name, value in attrs:
+            v = (value or "").strip().lower()
+            alignment = name == "style" and tag in ("th", "td") and v.startswith("text-align:")
+            if (name.startswith("on") or name in ("style", "srcdoc", "formaction")) and not alignment:
+                self.problems.append(f"<{tag} {name}>")
+            if name in ("href", "src", "action") and ":" in v.split("/", 1)[0] and not v.startswith(
+                    ("http:", "https:", "mailto:")):
+                self.problems.append(f"<{tag} {name}={value}>")
+
+
+def unsafe_markup(html: str) -> list[str]:
+    """Anything executable or fetching in rendered HTML: dangerous tags, event handlers, styles (other than table
+    alignment), and URLs with a scheme other than http(s)/mailto. Text that merely *mentions* `<script>` or
+    `javascript:` (maths and diagram sources are text) is fine: only real markup counts."""
+    p = _Markup()
+    p.feed(html)
+    p.close()
+    return p.problems
 
 
 @dataclass(frozen=True)
@@ -63,7 +93,7 @@ def rendered(f: Fixture) -> tuple[str, str]:
 def check(f: Fixture) -> None:
     rich, plain = rendered(f)
     for html, name in ((rich, "rich"), (plain, "plain")):
-        assert not UNSAFE.search(html), (f.file, name, UNSAFE.search(html))
+        assert unsafe_markup(html) == [], (f.file, name)
         text = visible_text(html)
         for t in f.text:
             assert t in text, (f.file, name, "missing text", t)

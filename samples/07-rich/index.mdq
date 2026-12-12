@@ -1,0 +1,106 @@
+---
+title: Rich content tour
+bibliography: refs.json
+---
+# {{document.title}}
+
+Everything MDQ can show beyond plain Markdown, in one document. Press **Plain** (or `P`) to see how each construct
+falls back to plain Markdown, and **Source** (`S`) to see what was written.
+
+[[toc]]
+
+## Callouts
+
+> [!NOTE]
+> Release {{release}} is compiled offline: nothing is fetched when you open it.
+
+> [!TIP]
+> Highlights look ==like this==, and they work inside **==bold==** text too.
+
+> [!IMPORTANT]
+> Callouts can hold lists:
+>
+> - one
+> - two
+
+> [!WARNING]
+> Maths inside a callout: $a^2 + b^2 = c^2$.
+
+> [!CAUTION]
+> Diagrams and formulas come from the document, so the reader treats them as untrusted.
+
+## Details and columns
+
+:::details {title="What happens when you open a file"}
+1. mdq compiles the document (variables, conditions, loops, imports, citations).
+2. The reader renders the Markdown and sanitises the HTML.
+3. The page typesets maths and draws diagrams.
+:::
+
+:::columns
+::::column
+### Before
+
+Plain Markdown: headings, lists, tables, links.
+::::
+::::column
+### After
+
+Callouts, details, columns, highlights, maths, diagrams, citations.
+::::
+:::
+
+## Maths
+
+The quadratic formula is $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$, and prices such as $5 and $10 stay text.
+
+$$
+\sum_{k=1}^{n} k^2 = \frac{n(n+1)(2n+1)}{6}
+$$
+
+## Diagram
+
+```mermaid
+graph LR
+  A[.mdq file] --> B(mdq compile)
+  B --> C{rich profile?}
+  C -->|yes| D[rich renderer]
+  C -->|no| E[plain fallbacks]
+  D --> F[Page]
+  E --> F
+```
+
+```mermaid
+sequenceDiagram
+  participant Page
+  participant API
+  participant mdq
+  Page->>API: POST /api/render
+  API->>mdq: compile(path, profile="rich")
+  mdq-->>API: Markdown
+  API-->>Page: {html, diagnostics}
+```
+
+## Conditions and loops
+
+:::if {var="audience" equals="team"}
+This paragraph is only here because `audience` is `team` in `.mdq.yaml`.
+:::
+
+:::if {var="audience" equals="public"}
+This one is never shown (and nothing it imports is read).
+:::
+
+:::for {each="steps" as="step"}
+- [x] {{step}}
+:::
+
+## Footnotes and citations
+
+Markdown dates from 2004 [@gruber04]; maths typesetting goes back much further [@knuth84, p. 1].[^why]
+
+:::acme.chart {kind="bar" optional="true"}
+An extension container the reader does not know: its body is shown, its attributes are ignored.
+:::
+
+[^why]: Footnotes are numbered by the renderer; mdq renames them when files are imported.

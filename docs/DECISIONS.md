@@ -431,3 +431,27 @@ Per feature. Veto by editing or telling me.
   and the CSP refused to run it ("Executing inline event handler violates..."). The hostile-diagram browser test
   pins this down. Stronger option for later (or for Tauri): draw diagrams in a sandboxed iframe with no access
   to the page. The browser tests accept exactly those two console messages in diagram tests.
+
+## R3.7 Gate
+**Decisions**
+- mdq pinned to `9ae8575`, mdq master after its PR 1 (export profile `rich`) was merged; replaces R3.3's pin of
+  the PR branch.
+- "Rich renderer and plain fallback both pass the shared fixtures" = every document in `tests/fixtures/r3/`
+  (one or more per feature, R3.1-R3.6) passes `r3_fixtures.check` in both modes: its text survives in both, each
+  renderer produces its expected HTML, and neither output has executable or fetching markup (checked by parsing
+  the HTML, so maths or diagram source that merely mentions `<script>` is fine). Plain mode must also be plain:
+  no container fence, callout marker or highlight left in mdq's output. A test fails if a feature has no fixture,
+  and another if the pinned mdq lacks the `rich` profile.
+- "Maths and Mermaid never run as trusted code" = (1) the server sends their source only as text; (2) KaTeX runs
+  with `trust: false` and limits; Mermaid with `securityLevel: "strict"`, a locked `%%{init}%%`, and its output is
+  shown as an image; (3) the CSP forbids inline scripts, handlers and eval regardless. Browser tests feed
+  hostile maths and diagrams (`samples/05-problems/hostile-rich.md` and the R3.5/R3.6 tests): no dialog, no
+  link, no request to another host.
+- `samples/07-rich` (open the folder) tours every construct; `03-field-notes` also passes. Browser test: callouts,
+  highlights, columns side by side, details toggling, typeset maths, two diagram images, the extension box,
+  footnote and citations, then Plain shows the fallbacks and back.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on
+  macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: `color-mix()` and
+  `:has()` in rich.css (Safari 16.2+ / 15.4+), Mermaid's text measurement, KaTeX fonts.

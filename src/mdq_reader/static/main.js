@@ -3,6 +3,7 @@
 import { renderDocument, source, tree } from "./api.js";
 import { showData } from "./data.js";
 import { enhance } from "./rich.js";
+import { onSettingsSaved, showSettings } from "./settings.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -29,6 +30,9 @@ const ui = {
   data: document.getElementById("mdqr-data"),
   dataToggle: document.getElementById("mdqr-data-toggle"),
   calc: document.getElementById("mdqr-calc"),
+  settings: document.getElementById("mdqr-settings"),
+  settingsToggle: document.getElementById("mdqr-settings-toggle"),
+  settingsClose: document.getElementById("mdqr-settings-close"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -266,6 +270,7 @@ function sourceLine(text, number, line, column) {
 
 /** Show the source of root-relative `path`, scrolled to `line` (and `column`) if given. */
 async function openSource(path, line = null, column = null) {
+  closeSettings();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
   ui.sourcePath.textContent = path;
@@ -313,6 +318,33 @@ function toggleSource() {
 }
 
 ui.viewSource.addEventListener("click", toggleSource);
+
+// --- settings view (R5.1) -----------------------------------------------------------------------------------
+
+function openSettings() {
+  closeSource();
+  ui.doc.hidden = true;
+  ui.settings.hidden = false;
+  ui.settingsToggle.setAttribute("aria-pressed", "true");
+  window.scrollTo(0, 0);
+  return showSettings();
+}
+
+function closeSettings() {
+  if (ui.settings.hidden) return;
+  ui.settings.hidden = true;
+  ui.doc.hidden = false;
+  ui.settingsToggle.setAttribute("aria-pressed", "false");
+}
+
+function toggleSettings() {
+  if (ui.settings.hidden) openSettings();
+  else closeSettings();
+}
+
+ui.settingsToggle.addEventListener("click", toggleSettings);
+ui.settingsClose.addEventListener("click", closeSettings);
+onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
@@ -405,6 +437,7 @@ function remember(push, anchor) {
  *  document), optionally at `anchor`. */
 export async function openDocument(path, anchor = null) {
   closeSource();
+  closeSettings();
   currentPath = path;
   remember(true, anchor);
   await load({ anchor });
@@ -416,6 +449,7 @@ window.addEventListener("popstate", (e) => {
   if (!state || !("path" in state)) return;
   if (state.path !== currentPath) {
     closeSource();
+    closeSettings();
     currentPath = state.path;
     load({ anchor: state.anchor });
   } else if (state.anchor) {
@@ -498,8 +532,13 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();
+  } else if (e.key === ",") {
+    e.preventDefault();
+    toggleSettings();
   } else if (e.key === "Escape" && !ui.source.hidden) {
     closeSource();
+  } else if (e.key === "Escape" && !ui.settings.hidden) {
+    closeSettings();
   }
 });
 

@@ -129,7 +129,7 @@ def test_serve_accepts_a_folder(monkeypatch):
 
     seen = {}
 
-    def fake_create_app(root, entry, guard):
+    def fake_create_app(root, entry, guard, **options):  # R5.1: serve also passes the user policy
         seen.update(root=root, entry=entry)
         raise SystemExit(0)
 

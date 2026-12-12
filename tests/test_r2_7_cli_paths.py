@@ -14,7 +14,7 @@ SAMPLES = Path(__file__).parents[1] / "samples"
 def served(monkeypatch):
     seen: dict = {}
 
-    def fake_create_app(root, entry, guard):
+    def fake_create_app(root, entry, guard, **options):  # R5.1: serve also passes the user policy
         seen.update(root=root, entry=entry)
         raise SystemExit(0)
 

@@ -19,6 +19,7 @@
   <button id="mdqr-data-toggle" type="button" aria-pressed="true" title="Show or hide the document's inputs, variables and calculations (D)">Data</button>
   <button id="mdqr-view-source" type="button" title="Show the document's source (S)">Source</button>
   <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
+  <button id="mdqr-settings-toggle" type="button" aria-pressed="false" title="Network settings, approved documents and audit log (,)">Settings</button>
 </header>
 <div class="layout">
   <aside class="sidebar">
@@ -45,6 +46,30 @@
         <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
       </div>
       <pre id="mdqr-source-text" class="source-text"></pre>
+    </section>
+    <section id="mdqr-settings" class="settings" aria-label="Settings" hidden>
+      <div class="source-bar">
+        <h2>Settings</h2>
+        <button id="mdqr-settings-close" type="button" title="Back to the document (Esc)">Back to document</button>
+      </div>
+      <form id="mdqr-settings-form" class="settings-form">
+        <fieldset>
+          <legend>Network</legend>
+          <label><input type="radio" name="network" value="off"> <b>Off</b>: nothing is ever fetched (default)</label>
+          <label><input type="radio" name="network" value="on"> <b>On</b>: a document may ask for values from the
+            network; nothing is fetched before you approve the document, and nothing but Refresh ever fetches</label>
+        </fieldset>
+        <label for="mdqr-trusted-hosts">Trusted hosts: approved for every document (one per line; <code>*.example.org</code> for subdomains)</label>
+        <textarea id="mdqr-trusted-hosts" name="trusted_hosts" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <div class="limits">
+          <label>Time limit per request (seconds) <input name="timeout" inputmode="numeric" autocomplete="off"></label>
+          <label>Largest response (bytes) <input name="max_bytes" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <p id="mdqr-settings-note" class="note" role="status"></p>
+        <button type="submit">Save settings</button>
+      </form>
+      <section id="mdqr-grants" class="grants"></section>
+      <section id="mdqr-audit" class="audit"></section>
     </section>
   </div>
   <aside id="mdqr-data" class="data-panel" aria-label="Document data" hidden></aside>

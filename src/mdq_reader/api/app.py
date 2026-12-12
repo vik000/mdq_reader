@@ -6,13 +6,16 @@ file and keeps this contract.
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
 - `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
+- `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal
@@ -27,12 +30,19 @@ from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import RICH_PROFILE, compile_file, rich_profile_supported, unit_catalogue_version
+from mdq_reader.host.mdq_adapter import (
+    RICH_PROFILE,
+    check_policy_layer,
+    compile_file,
+    rich_profile_supported,
+    unit_catalogue_version,
+)
+from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.render.html import render
 
-__all__ = ["IMAGE_TYPES", "RenderRequest", "SourceRequest", "create_app"]
+__all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
 
 STATIC_DIR = Path(str(files("mdq_reader") / "static"))
 
@@ -70,6 +80,26 @@ class RenderRequest(BaseModel):
     show_calc: StrictBool = False
 
 
+Host = Annotated[str, StringConstraints(min_length=1, max_length=253)]
+
+
+class SettingsRequest(BaseModel):
+    """The user's network settings (R5.1), as the Settings view sends them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    network: Literal["off", "on"]
+    trusted_hosts: list[Host] = Field(default_factory=list, max_length=256)
+    timeout: Annotated[int, Field(strict=True, ge=1, le=3600)] = 10
+    max_bytes: Annotated[int, Field(strict=True, ge=1, le=1 << 30)] = 1 << 20
+
+
+def utc_now() -> str:
+    """The time a value is retrieved or a choice is made, as mdq wants it (`YYYY-MM-DDTHH:MM:SSZ`). The reader is
+    the host, so it may read the clock; mdq never does (F19)."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _image_base(doc_path: str) -> str:
     """The /doc/ URL of the folder holding `doc_path`, ending in `/`."""
     folder = posixpath.dirname(posixpath.normpath(doc_path)).strip("/")
@@ -81,9 +111,14 @@ def _inside(root: Path, rel: str) -> bool:
     return (root / rel).resolve().is_relative_to(root)
 
 
-def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
+def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
+               clock: Callable[[], str] = utc_now) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
-    folder was opened that has no index document (the page then asks the user to pick one)."""
+    folder was opened that has no index document (the page then asks the user to pick one).
+
+    `user` holds the user's network settings and approvals (R5); None keeps them in memory only, with the network
+    off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one)."""
+    user = UserPolicy(None) if user is None else user
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
@@ -172,6 +207,37 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
             "entries": [asdict(e) for e in listing.entries],
             "truncated": listing.truncated,
         }
+
+    def _settings_answer(problem: str | None = None) -> dict[str, object]:
+        settings, broken = user.load()
+        effective, _ = check_policy_layer(settings.layer(settings.trusted_hosts), READER_POLICY)
+        diagnostics = [asdict(d) for d in (broken,) if d is not None]
+        if problem is not None:
+            diagnostics.append(asdict(Diagnostic("MDQ_READER_BAD_SETTINGS", problem, severity="error",
+                                                 hint="Nothing was saved.")))
+        return {
+            "network": settings.network, "trusted_hosts": list(settings.trusted_hosts),
+            "timeout": settings.timeout, "max_bytes": settings.max_bytes,
+            # what mdq really applies (it clamps limits to its hard caps)
+            "limits": None if effective is None else {k: effective[k] for k in ("timeout", "max_bytes")},
+            "stored": user.folder is not None, "saved": problem is None, "diagnostics": diagnostics,
+        }
+
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, object]:
+        answer = _settings_answer()
+        answer["saved"] = False
+        return answer
+
+    @app.put("/api/settings")
+    def put_settings(req: SettingsRequest) -> dict[str, object]:
+        hosts = tuple(dict.fromkeys(h.strip().lower() for h in req.trusted_hosts if h.strip()))
+        settings = Settings(req.network, hosts, req.timeout, req.max_bytes)
+        # mdq judges host patterns and limits; a value it refuses is reported and nothing is saved.
+        _, problem = check_policy_layer(settings.layer(settings.trusted_hosts), READER_POLICY)
+        if problem is None:
+            user.save(settings)
+        return _settings_answer(problem)
 
     @app.get("/doc/{path:path}", include_in_schema=False)
     def document_file(path: str) -> FileResponse:

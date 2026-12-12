@@ -597,3 +597,14 @@ Per feature. Veto by editing or telling me.
 ## R4.7 mdq pin moved to master (after mdq PR 3 merged)
 - mdq PR 3 (E8.1e) was merged; the reader now pins its merge commit `4e93132` on master instead of the PR branch
   head `7561059`, and the library vectors were re-synced from it (same 86 cases). Resolves the R4.6 open point.
+
+## R4.8 A document waiting for inputs asks for them (fix after review)
+- Victor opened `solar.mdq` before filling its inputs and saw MDQ_SOURCE_UNRESOLVED and "Nothing to show", which
+  read as a failure. When the ONLY reason compiling stopped is a host-supplied variable without a value, the API
+  now says `needs_inputs: [names]` (every unfilled input, not just the first one mdq names), and the page shows
+  "This document needs a few values from you: fill in client and discount..." instead of the error. The data
+  panel opens (even if hidden), Inputs move to its top, the needed fields are marked and the first is focused.
+- Not chosen: defaults in the sample (MDQ declarations have no `default:`, and inventing one would hide the
+  inputs feature), or rendering with placeholders (mdq cannot compile without the values, and the reader may not
+  invent them: numbers would flow into calc results).
+- R4.2's browser test expected the problem in the problems list; it now expects the request card (updated).

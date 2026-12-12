@@ -53,7 +53,7 @@ function declaredTable(declared) {
 
 /** The form for host-supplied variables. `values`: what the user typed so far ({name: text}).
  *  `onApply(values)` is called with every field's text when the form is submitted. */
-function inputsForm(inputs, values, onApply) {
+function inputsForm(inputs, values, onApply, missing = []) {
   const form = el("form", "mdqr-inputs");
   form.noValidate = true; // the server checks the values and reports problems in the problems list
   for (const spec of inputs) {
@@ -83,6 +83,11 @@ function inputsForm(inputs, values, onApply) {
     field.id = id;
     field.name = spec.name;
     field.value = values[spec.name] ?? spec.value ?? "";
+    if (missing.includes(spec.name)) {
+      field.classList.add("missing"); // R4.8: the document waits for this one
+      field.setAttribute("aria-invalid", "true");
+      label.classList.add("missing");
+    }
     form.append(label, field);
   }
   const apply = el("button", "", "Apply");
@@ -216,9 +221,9 @@ export function showData(panel, result, {
   const v = result.valuation;
   const needsRates = (result.diagnostics || []).some((d) => d.code === "MDQ_SOURCE_UNRESOLVED"
     && d.hint && d.hint.includes("valuation time"));
-  if (v && (v.observations > 0 || needsRates)) sections.push(section("Valuation", valuationPicker(v, onValuation)));
   const inputs = result.inputs || [];
-  if (inputs.length) sections.push(section("Inputs", inputsForm(inputs, inputValues, onApply)));
+  if (inputs.length) sections.push(section("Inputs", inputsForm(inputs, inputValues, onApply, result.needs_inputs || [])));
+  if (v && (v.observations > 0 || needsRates)) sections.push(section("Valuation", valuationPicker(v, onValuation)));
   const data = result.data;
   if (data) {
     const rows = [...data.document.map((r) => ({ ...r, name: `document.${r.name}` })), ...data.variables];

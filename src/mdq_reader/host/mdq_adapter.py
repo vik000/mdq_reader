@@ -63,6 +63,14 @@ class Outcome:
     def ok(self) -> bool:
         return self.markdown is not None
 
+    @property
+    def needs_inputs(self) -> tuple[str, ...]:
+        """The host-supplied variables still to be filled in, when that is the only reason compiling stopped
+        (R4.8: the page then asks for them instead of reporting a failure). Empty otherwise."""
+        if self.ok or not any(d.hint == INPUT_HINT for d in self.diagnostics):
+            return ()
+        return tuple(i.name for i in self.inputs if i.value is None)
+
 
 def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bool = True,
                  inputs: Mapping[str, str] | None = None, observations: Sequence[Mapping[str, str]] = (),

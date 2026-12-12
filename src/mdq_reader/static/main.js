@@ -119,6 +119,30 @@ function showProblems(diagnostics) {
   ui.problems.hidden = diagnostics.length === 0;
 }
 
+/** The diagnostic mdq gives for a host-supplied variable without a value (R4.8). */
+function isMissingInput(d) {
+  return d.code === "MDQ_SOURCE_UNRESOLVED" && d.hint && d.hint.includes("under Inputs");
+}
+
+/** R4.8: a document that waits for the user's values says so, instead of showing an error and an empty page. */
+function showNeedsInputs(names) {
+  const box = document.createElement("div");
+  box.className = "mdqr-needs-inputs";
+  const title = document.createElement("p");
+  title.className = "title";
+  title.textContent = "This document needs a few values from you";
+  const what = document.createElement("p");
+  what.append("Fill in ");
+  names.forEach((n, i) => {
+    const code = document.createElement("code");
+    code.textContent = n;
+    what.append(i === 0 ? "" : i === names.length - 1 ? " and " : ", ", code);
+  });
+  what.append(" under Inputs on the right, then press Apply.");
+  box.append(title, what);
+  ui.doc.replaceChildren(box);
+}
+
 function showMessage(text) {
   const p = document.createElement("p");
   p.className = "empty";
@@ -339,11 +363,18 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       onOpenSource: (path, line) => openSource(path, line),
       onValuation: setValuation,
     });
+    const needs = result.needs_inputs || [];
+    if (needs.length) {
+      // R4.8: the document only waits for values from the user. Not a failure: ask for them, panel open.
+      dataShown = true;
+    }
     updateDataPanel();
+    if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
-    showProblems(result.diagnostics);
+    showProblems(needs.length ? result.diagnostics.filter((d) => !isMissingInput(d)) : result.diagnostics);
     if (result.path === null) showMessage("Pick a document from the files list.");
+    else if (needs.length) showNeedsInputs(needs);
     else showDocument(result.html);
     showOutline();
     markCurrentFile();

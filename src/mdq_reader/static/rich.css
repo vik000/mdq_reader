@@ -46,3 +46,9 @@
 div.mdq-math, span.mdq-math-display { display: block; margin: 1rem 0; overflow-x: auto; overflow-y: hidden;
                                       text-align: center; }
 .mdq-math .katex-error { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* R3.6 Mermaid: the source until it is drawn (always on the standalone page) */
+pre.mdq-mermaid { white-space: pre-wrap; }
+pre.mdq-mermaid-error { border-left: 0.25rem solid #cf222e; }
+.mdq-mermaid-figure { margin: 1rem 0; text-align: center; }
+.mdq-mermaid-figure img { max-width: 100%; height: auto; }

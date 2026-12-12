@@ -406,3 +406,28 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - In plain mode markdown-it reads `\,` in maths as an escaped comma (CommonMark), so plain mode can lose a
   backslash in TeX. Plain mode is the fallback; rich mode is exact.
+
+## R3.6 Mermaid
+**Decisions**
+- The server turns a fence whose info string starts with the word `mermaid` into `<pre class="mdq-mermaid">`
+  holding the source as text; any other fence stays code. Plain mode shows it as code.
+- Mermaid 12.4.1 is bundled (`static/vendor/mermaid/mermaid.min.js`, the single-file classic build, 5.7 MB;
+  the ESM build is 200+ chunk files). Same vendoring script, integrity check and `VENDOR.json` as KaTeX. It is
+  loaded with a `<script>` element (its top-level `var` must be global) and only when a document has a diagram.
+- Config: `securityLevel: "strict"` (no click handlers, sanitised labels), SVG text labels (`htmlLabels: false`),
+  `suppressErrorRendering`, `maxTextSize` 20,000, `maxEdges` 500, at most 50 diagrams per document, and a
+  `secure` list so a diagram's `%%{init}%%` cannot change the security level, theme or CSS.
+- The SVG is shown as an `<img>` made from a `blob:` URL: an image never runs scripts or fetches anything,
+  whatever the SVG holds. It gets its natural size from its viewBox (shrunk to the column when wider). The CSP
+  gains `img-src blob:`; documents still cannot use `blob:` (the sanitiser keeps relative sources only).
+  The page releases the previous document's blob URLs.
+- A diagram that does not parse keeps its source, marked with a red edge, with Mermaid's message as a tooltip.
+
+**Open**
+- Mermaid measures text by putting each SVG in the page for a moment. Two consequences, both contained by the
+  page's CSP rather than by Mermaid: (1) the SVG's `<style>` is refused there (console: "Applying inline style
+  violates..."), so its CSS only applies inside the image (layout is unaffected: the page and the diagrams use
+  the same font); (2) with a hostile label, strict mode still let an `onerror` attribute reach the page briefly,
+  and the CSP refused to run it ("Executing inline event handler violates..."). The hostile-diagram browser test
+  pins this down. Stronger option for later (or for Tauri): draw diagrams in a sandboxed iframe with no access
+  to the page. The browser tests accept exactly those two console messages in diagram tests.

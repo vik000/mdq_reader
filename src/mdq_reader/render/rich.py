@@ -9,9 +9,10 @@ keeps the constructs below as written, and these plugins turn them into HTML ele
 - `:::columns` / `::::column`     -> `<div class="mdq-columns">` / `<div class="mdq-column">` (R3.3)
 - `:::vendor.name {...}` optional -> `<div class="mdq-ext" data-mdq-ext="vendor.name">`, body shown (R3.3)
 - `$x$`, `$$x$$`                  -> `<span|div class="mdq-math">` holding the TeX as text (R3.5)
+- a ```mermaid fence              -> `<pre class="mdq-mermaid">` holding the source as text (R3.6)
 
-Maths leaves the server as text only. The page typesets it in the browser (static/rich.js) with KaTeX, bundled in
-static/vendor/; nothing in a document is ever executed.
+Maths and diagrams leave the server as text only. The page typesets them in the browser (static/rich.js) with
+KaTeX and Mermaid bundled in static/vendor/; nothing in a document is ever executed.
 """
 from __future__ import annotations
 
@@ -221,9 +222,22 @@ def _math_plugin(md: MarkdownIt) -> None:
     md.add_render_rule("math_block", display)
 
 
+def _mermaid_plugin(md: MarkdownIt) -> None:
+    default_fence = md.renderer.rules["fence"]
+
+    def fence(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict, env: EnvType) -> str:
+        t = tokens[idx]
+        if t.info.strip().split(maxsplit=1)[:1] == ["mermaid"]:
+            return f'<pre class="mdq-mermaid">{escape(t.content)}</pre>\n'
+        return default_fence(tokens, idx, options, env)
+
+    md.add_render_rule("fence", fence)
+
+
 def rich_plugins(md: MarkdownIt) -> None:
     """Every rich construct above, on one MarkdownIt instance."""
     _callout_plugin(md)
     _mark_plugin(md)
     _container_plugin(md)
     _math_plugin(md)
+    _mermaid_plugin(md)

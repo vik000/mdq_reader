@@ -151,5 +151,24 @@
     "absent": [
       "<span class=\"mdq-math\">5 and </span>"
     ]
+  },
+  {
+    "file": "r3_6_mermaid.mdq",
+    "notes": "A flowchart, a sequence diagram inside a details, and an ordinary code block.",
+    "text": [
+      "A[Write] --> B{Compiles?}",
+      "Reader->>mdq: compile(path)",
+      "print(\"not a diagram\")"
+    ],
+    "rich": [
+      "<pre class=\"mdq-mermaid\">graph TD\n  A[Write] --&gt; B{Compiles?}",
+      "<pre><code>print(\"not a diagram\")"
+    ],
+    "rich_profile": [
+      "<summary>Sequence</summary>\n<pre class=\"mdq-mermaid\">sequenceDiagram"
+    ],
+    "plain": [
+      "<pre><code>graph TD\n  A[Write] --&gt; B{Compiles?}"
+    ]
   }
 ]

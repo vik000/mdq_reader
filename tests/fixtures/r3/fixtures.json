@@ -2,8 +2,60 @@
   {
     "file": "r3_1_plain.md",
     "notes": "Plain CommonMark/GFM: both renderers agree.",
-    "text": ["Plain document", "A paragraph with emphasis and code.", "one", "two", "cell"],
-    "rich": ["<h1 id=\"plain-document\">Plain document</h1>", "<em>emphasis</em>", "<table>"],
-    "plain": ["<h1 id=\"plain-document\">Plain document</h1>", "<em>emphasis</em>", "<table>"]
+    "text": [
+      "Plain document",
+      "A paragraph with emphasis and code.",
+      "one",
+      "two",
+      "cell"
+    ],
+    "rich": [
+      "<h1 id=\"plain-document\">Plain document</h1>",
+      "<em>emphasis</em>",
+      "<table>"
+    ],
+    "plain": [
+      "<h1 id=\"plain-document\">Plain document</h1>",
+      "<em>emphasis</em>",
+      "<table>"
+    ]
+  },
+  {
+    "file": "r3_2_callouts.mdq",
+    "notes": "Every callout type, a variable inside one, an ordinary quote, highlights in a heading and with emphasis.",
+    "text": [
+      "Notes for Dana.",
+      "A tip with a link and bold.",
+      "Important.",
+      "Two paragraphs.",
+      "The second one.",
+      "Lower-case type.",
+      "An ordinary quote stays a quote.",
+      "marked text",
+      "lonely == stays"
+    ],
+    "rich": [
+      "<blockquote>\n<p>An ordinary quote stays a quote.</p>"
+    ],
+    "rich_profile": [
+      "<div class=\"mdq-callout mdq-callout-note\">\n<p class=\"mdq-callout-title\">Note</p>\n<p>Notes for Dana.</p>",
+      "<div class=\"mdq-callout mdq-callout-tip\">",
+      "<a href=\"/view/r3_1_plain.md\" rel=\"noopener noreferrer\">link</a>",
+      "<div class=\"mdq-callout mdq-callout-important\">",
+      "<div class=\"mdq-callout mdq-callout-warning\">",
+      "<div class=\"mdq-callout mdq-callout-caution\">\n<p class=\"mdq-callout-title\">Caution</p>",
+      "<mark>highlighted</mark>",
+      "<mark>marked <em>text</em></mark>"
+    ],
+    "plain": [
+      "<blockquote>\n<p><strong>Note</strong></p>\n<p>Notes for Dana.</p>",
+      "<strong>Caution</strong>",
+      "id=\"a-highlighted-heading\""
+    ],
+    "absent": [
+      "[!NOTE]",
+      "[!caution]",
+      "==highlighted=="
+    ]
   }
 ]

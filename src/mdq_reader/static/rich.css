@@ -1,0 +1,22 @@
+/* MDQ's rich constructs (R3). Used by the reader page and inlined into the standalone `mdq-reader render` page,
+   so everything here must work without scripts. */
+
+/* R3.2 highlights and callouts */
+.document mark, main mark { background: #fff8c5; color: inherit; padding: 0 0.1em; border-radius: 2px; }
+
+.mdq-callout { --c: #0969da; margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.25rem solid var(--c);
+               border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--c) 7%, transparent); }
+.mdq-callout > :first-child { margin-top: 0; }
+.mdq-callout > :last-child { margin-bottom: 0; }
+.mdq-callout-title { font-weight: 600; color: var(--c); }
+.mdq-callout-title::before { margin-right: 0.4em; }
+.mdq-callout-note { --c: #0969da; }
+.mdq-callout-note .mdq-callout-title::before { content: "ℹ"; }
+.mdq-callout-tip { --c: #1a7f37; }
+.mdq-callout-tip .mdq-callout-title::before { content: "✓"; }
+.mdq-callout-important { --c: #8250df; }
+.mdq-callout-important .mdq-callout-title::before { content: "★"; }
+.mdq-callout-warning { --c: #9a6700; }
+.mdq-callout-warning .mdq-callout-title::before { content: "⚠"; }
+.mdq-callout-caution { --c: #cf222e; }
+.mdq-callout-caution .mdq-callout-title::before { content: "⛔"; }

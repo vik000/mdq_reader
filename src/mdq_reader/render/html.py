@@ -19,7 +19,7 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 
 from mdq_reader.render.anchors import anchors
 from mdq_reader.render.links import folder_of, resolve
-from mdq_reader.render.rich import rich_plugins
+from mdq_reader.render.rich import CALLOUTS, rich_plugins
 
 __all__ = ["element_ids", "references", "render"]
 
@@ -64,6 +64,9 @@ _CLASSES = {
     "ol": {"footnotes-list"},
     "sup": {"footnote-ref"},
     "a": {"footnote-backref"},
+    # R3.2 callouts
+    "div": {"mdq-callout", *(f"mdq-callout-{kind}" for kind in CALLOUTS)},
+    "p": {"mdq-callout-title"},
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.

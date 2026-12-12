@@ -333,3 +333,17 @@ Per feature. Veto by editing or telling me.
   both renderers, HTML each renderer must produce, HTML that needs mdq's `rich` profile, and HTML neither may
   contain; both outputs are also checked for anything executable. Every R3 feature adds documents; R3.7 runs all.
 - The broken-link check (R2.5) compiles and renders in rich mode (links are the same in both).
+
+## R3.2 Callouts and highlights
+**Decisions**
+- Callouts use markdown-it-py's own GitHub-alert parser (`alerts` option, markdown-it-py >= 4.1), whose rules match
+  mdq's: `[!TYPE]` alone on the quote's first line, the five types, any letter case. The reader only renames the
+  output: `<div class="mdq-callout mdq-callout-<type>">` with a `<p class="mdq-callout-title">` label.
+- Highlights: a small inline rule (`render/rich.py`) with the same delimiter rules as `~~strikethrough~~` (left- and
+  right-flanking `==`, odd runs split), giving `<mark>`.
+- Styles in `static/rich.css`, a file of its own so the standalone `mdq-reader render` page inlines it too.
+- The sanitiser allows exactly these classes; a document's raw HTML can use them (harmless styling) but nothing
+  else.
+
+**Sacrifices**
+- Callout titles are the type's name (no custom titles: not in the MDQ spec).

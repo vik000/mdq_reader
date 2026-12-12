@@ -13,10 +13,10 @@ from urllib.parse import urljoin
 
 import nh3
 from markdown_it import MarkdownIt
-from mdit_py_plugins.anchors import anchors_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
+from mdq_reader.render.anchors import anchors
 from mdq_reader.render.links import folder_of, resolve
 
 __all__ = ["render"]
@@ -26,7 +26,7 @@ _md = (
     MarkdownIt("gfm-like", {"html": True})
     .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
     .use(footnote_plugin)  # "[^1]" references and definitions
-    .use(anchors_plugin, max_level=6)  # id="first-week" on headings, so mdq's [[toc]] links work
+    .use(anchors)  # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
 )
 
 _TAGS = nh3.ALLOWED_TAGS | {"input", "section", "tfoot"}

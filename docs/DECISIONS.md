@@ -608,3 +608,25 @@ Per feature. Veto by editing or telling me.
   inputs feature), or rendering with placeholders (mdq cannot compile without the values, and the reader may not
   invent them: numbers would flow into calc results).
 - R4.2's browser test expected the problem in the problems list; it now expects the request card (updated).
+
+## R4.9 Mermaid no longer trips the CSP in WebKit (fix after review)
+- Victor's Mac run: 4 WebKit tests failed on "Refused to apply a stylesheet because its hash, its nonce, or
+  'unsafe-inline' does not appear in the style-src directive". It is R3.6 open point (1): Mermaid measures each
+  diagram in the page and puts the diagram's CSS in a `<style>` element there. The CSP refused it in both browsers;
+  R3's tests only allowed Chromium's wording of that refusal.
+- Fix, with the CSP unchanged (`style-src 'self'`, no nonce, no hash, no 'unsafe-inline'): while
+  `mermaid.render` runs, `document.createElement("style")` returns an inert `<mdqr-inert-style>` element instead.
+  No browser applies or checks an unknown element, so nothing is refused. Mermaid's sanitiser drops that element
+  and leaves its CSS as bare text in the SVG; `sized()` removes that text and puts the exact CSS Mermaid wrote
+  back into a real SVG `<style>`, first child of the image. Images are their own world: that CSS applies only
+  inside the image, which never runs scripts or loads anything. The original `createElement` is restored in a
+  `finally`; diagrams are drawn one at a time, so nothing else runs meanwhile.
+- Not chosen: a CSP hash (Mermaid's CSS changes per diagram id and theme), a nonce (any script on the page could
+  read and reuse it), 'unsafe-inline' for styles (lets document-controlled CSS through), or a sandboxed iframe
+  (bigger change; still the option for Tauri).
+- Result: diagram pages log no style refusals in Chromium (checked here) and should not in WebKit (Victor's run).
+  Layout is unchanged, since the CSS never applied in the page before either. `tests/test_r4_9_diagram_styles.py`
+  checks: no style refusals, one `<style>` at the top of each image SVG holding that diagram's CSS, no CSS left
+  as text, `createElement` restored, and the CSP strings unchanged. R3's tests still tolerate the old message;
+  they simply no longer see it.
+- R3.6 open point (2) (a hostile label's `onerror` refused by the CSP while measuring) is unchanged.

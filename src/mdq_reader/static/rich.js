@@ -72,11 +72,51 @@ const MERMAID_CONFIG = Object.freeze({
     "htmlLabels", "flowchart", "theme", "themeCSS", "themeVariables", "fontFamily", "deterministicIds"],
 });
 
+// Mermaid puts each diagram in the page for a moment to measure its text, with the diagram's CSS in a <style>
+// element. The page's CSP (no 'unsafe-inline' styles) refuses that <style>: Chromium and WebKit log it as an error
+// ("Applying inline style violates..." / "Refused to apply a stylesheet..."), and WebKit fails the page's tests on it.
+// Instead of weakening the CSP, while Mermaid renders, `document.createElement("style")` gives an inert element of
+// our own that no browser applies or checks. Mermaid's sanitiser then drops that unknown element and leaves its CSS
+// as bare text in the SVG; `sized()` puts that exact CSS back into a real SVG <style> inside the image, where it
+// applies to the image only (R4.9).
+const INERT_STYLE = "mdqr-inert-style";
+
+/** Run `run()` with <style> creation made inert. Returns its result and the CSS Mermaid wrote into those
+ *  elements. */
+async function withInertStyles(run) {
+  const create = document.createElement;
+  const made = [];
+  document.createElement = function createElement(name, options) {
+    if (String(name).toLowerCase() !== "style") return create.call(this, name, options);
+    const inert = create.call(this, INERT_STYLE, options);
+    made.push(inert);
+    return inert;
+  };
+  try {
+    const result = await run();
+    return { result, css: made.map((el) => el.textContent).filter((css) => css.trim() !== "") };
+  } finally {
+    document.createElement = create; // only Mermaid runs meanwhile: diagrams are drawn one at a time
+  }
+}
+
 /** Mermaid's SVG says width="100%": as an image it would fill the column. Give it its natural size (from the
- *  viewBox), so small diagrams stay small; CSS still shrinks wide ones. DOMParser documents never run anything. */
-function sized(svg) {
+ *  viewBox), so small diagrams stay small; CSS still shrinks wide ones. Also turns the diagram's CSS back into an
+ *  SVG <style> (see `withInertStyles`). DOMParser documents never run anything. */
+function sized(svg, css = []) {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
+  const wanted = new Set(css.map((text) => text.trim()));
+  for (const node of [...root.childNodes]) {
+    const isText = node.nodeType === Node.TEXT_NODE;
+    if (isText && wanted.has(node.data.trim())) node.remove(); // the CSS left as bare text
+    else if (node.nodeType === Node.ELEMENT_NODE && node.localName === INERT_STYLE) node.remove();
+  }
+  for (const text of [...wanted].reverse()) {
+    const style = doc.createElementNS(root.namespaceURI, "style"); // the SVG namespace
+    style.textContent = text;
+    root.prepend(style);
+  }
   const box = (root.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
   if (root.localName === "svg" && box.length === 4 && box[2] > 0 && box[3] > 0) {
     root.setAttribute("width", String(Math.ceil(box[2])));
@@ -123,14 +163,15 @@ export async function drawDiagrams(root) {
       continue;
     }
     const id = `mdqr-mermaid-${++diagramCount}`;
-    const job = mermaidQueue.then(() => mermaid.render(id, source));
+    const job = mermaidQueue.then(() => withInertStyles(() => mermaid.render(id, source)));
     mermaidQueue = job.catch(() => {});
     try {
-      const { svg } = await job;
+      const { result, css } = await job;
+      const { svg } = result;
       const img = document.createElement("img");
       img.className = "mdq-diagram";
       img.alt = "Diagram: " + source.slice(0, 200);
-      img.src = URL.createObjectURL(new Blob([sized(svg)], { type: "image/svg+xml" }));
+      img.src = URL.createObjectURL(new Blob([sized(svg, css)], { type: "image/svg+xml" }));
       diagramUrls.push(img.src);
       const figure = document.createElement("figure");
       figure.className = "mdq-mermaid-figure";

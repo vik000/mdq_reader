@@ -29,8 +29,8 @@ from mdq_reader.host.data import (
 )
 from mdq_reader.host.diagnostics import Diagnostic
 
-__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "check_policy_layer", "compile_file", "rich_profile_supported",
-           "unit_catalogue_version"]
+__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "PolicyView", "RequestLayer", "check_policy_layer", "compile_file",
+           "declared_sources", "document_policy", "rich_profile_supported", "unit_catalogue_version"]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
 # (the `commonmark` profile turns maths into code spans). mdq applies its plain-Markdown fallbacks: details
@@ -153,6 +153,39 @@ def check_policy_layer(layer: Mapping[str, object], reader_layer: Mapping[str, o
     return dict(p.effective), None
 
 
+@dataclass(frozen=True)
+class RequestLayer:
+    """One metadata file's network request, as mdq reads it (defaults filled in)."""
+
+    file: str
+    network: str  # none | optional | required
+    hosts: tuple[str, ...] | None
+    security_network: str  # request | none
+
+
+@dataclass(frozen=True)
+class PolicyView:
+    """A document's network requests and the policy mdq would apply with the given trusted layers (R5.3)."""
+
+    requests: tuple[RequestLayer, ...]
+    requested_network: str  # none | optional | required, all files combined
+    requested_hosts: tuple[str, ...] | None  # None = no file lists hosts
+    effective: dict[str, object]  # network allow|deny, hosts, ports, limits, network_required
+
+
+def document_policy(root: str | os.PathLike[str], path: str, host_layer: Mapping[str, object],
+                    reader_layer: Mapping[str, object]) -> PolicyView | Diagnostic:
+    """What `path` asks for and what mdq would allow (offline: mdq.source_policy). A document whose requests are
+    malformed gives the diagnostic instead (compiling reports the same problem)."""
+    try:
+        p = mdq.source_policy(path, mdq.DirectoryFS(Path(root)), host_policy=dict(host_layer),
+                              library_policy=dict(reader_layer))
+    except mdq.MdqError as e:
+        return _diagnostic(e)
+    return PolicyView(tuple(RequestLayer(r.file, r.network, r.hosts, r.security_network) for r in p.requests),
+                      p.requested_network, p.requested_hosts, dict(p.effective))
+
+
 def unit_catalogue_version() -> str:
     """The version of the unit catalogue this mdq evaluates with, e.g. "0.1.0-draft"."""
     return _catalogue().version
@@ -198,6 +231,11 @@ def _sources(declarations: tuple[mdq.SourceDeclaration, ...], entries: tuple[Map
             d.source.get("named"), "missing" if e is None else "recorded",
             None if e is None else _value_text(e["value"]), None if e is None else str(e["retrieved_at"])))
     return tuple(out)
+
+
+def declared_sources(root: str | os.PathLike[str], path: str) -> tuple[SourceSpec, ...]:
+    """The document's sourced variables (offline, nothing recorded looked at): what an approval covers."""
+    return _sources(_declarations(path, mdq.DirectoryFS(Path(root))), ())
 
 
 def _changed(s: SourceSpec) -> SourceSpec:

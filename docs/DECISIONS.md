@@ -718,3 +718,27 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - mdq is fail-fast: with two sourced values missing, the document shows nothing until both are recorded (no
   partial results). The card lists every missing one.
+
+## R5.3 Per-document permission prompt
+**Decisions**
+- `host/permission.py: decide(...)` describes a document's situation for the page; mdq still enforces the policy
+  when Refresh runs. States, checked in this order: `unsupported` (a `reader:` source), `document_off` (one of its
+  files says `network: none`), `network_off` (the user's setting, the default), `not_requested` (a host its sources
+  use is missing from its own `requirements.hosts`: mdq would refuse it), `needs_approval`, `approved`.
+- An approval covers **the hosts the document's sources use** (their URLs' host names, from mdq's
+  `validate_sources`), computed by the server; the page cannot choose hosts (`POST /api/permission {path, allow}`,
+  extra keys 422). A document that later needs another host needs a new approval ("it now also asks...").
+- Approvals are stored in the user's `grants.json`, keyed by the document's real absolute path: approving one copy
+  of a project does not approve another, and a project cannot carry approvals.
+- `trusted_hosts` (R5.1) count as approved for every document. Approving is refused (`changed: false`) unless the
+  state is `needs_approval` or `approved`: with the network off or the document off, there is nothing to approve.
+- The user's layer passed to mdq is the settings with `hosts` = trusted hosts + this document's approved hosts;
+  `mdq.source_policy` (E8.1f) gives the requests per file and the effective policy, shown in the page.
+- API: `POST /api/render` adds `permission: {state, message, hosts, missing, trusted, network, grant, requested:
+  {network, hosts, files}, effective}` (null without sourced variables). `POST /api/permission`, `POST /api/revoke
+  {document}`; `GET /api/settings` adds `grants`.
+- Page: the Sources section shows the state's sentence, what each file requests, and buttons: **Allow for this
+  document**, **Withdraw approval**, or **Open settings** when the network is off. The Settings view lists approved
+  documents with **Withdraw**.
+- `host_matches` mirrors mdq's host pattern rule (exact or `*.suffix`, not the apex) for display only.
+- R5.1's `test_get_settings_defaults` now expects the new `grants` key.

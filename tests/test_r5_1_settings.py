@@ -72,7 +72,8 @@ def test_clock_format():
 def test_get_settings_defaults():
     a = client(SAMPLES / "01-trip-budget", "trip.mdq").get("/api/settings").json()
     assert a == {"network": "off", "trusted_hosts": [], "timeout": 10, "max_bytes": 1048576,
-                 "limits": {"timeout": 10, "max_bytes": 1048576}, "stored": False, "saved": False, "diagnostics": []}
+                 "limits": {"timeout": 10, "max_bytes": 1048576}, "stored": False, "saved": False, "diagnostics": [],
+                 "grants": []}  # grants: R5.3
 
 
 def test_put_settings_saves_in_the_user_folder_not_the_project(tmp_path):

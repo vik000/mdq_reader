@@ -154,3 +154,10 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-sources tr.source-missing .value, .mdqr-sources tr.source-changed .value { color: var(--accent); }
 .mdqr-source-controls { display: grid; gap: 0.4rem; margin-top: 0.5rem; }
 .mdqr-source-controls button { justify-self: start; font: inherit; padding: 0.15rem 0.7rem; }
+
+/* R5.3 permission */
+.mdqr-permission { border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; }
+.mdqr-permission.state-needs_approval, .mdqr-permission.state-approved { border-color: var(--accent); }
+.mdqr-permission .message { margin: 0 0 0.3rem; }
+.mdqr-permission .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.mdqr-permission .actions button { font: inherit; padding: 0.15rem 0.7rem; }

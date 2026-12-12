@@ -7,6 +7,7 @@ Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
 - `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
 - `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
+- `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -35,9 +36,12 @@ from mdq_reader.host.mdq_adapter import (
     Outcome,
     check_policy_layer,
     compile_file,
+    declared_sources,
+    document_policy,
     rich_profile_supported,
     unit_catalogue_version,
 )
+from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
@@ -94,6 +98,19 @@ class SettingsRequest(BaseModel):
     trusted_hosts: list[Host] = Field(default_factory=list, max_length=256)
     timeout: Annotated[int, Field(strict=True, ge=1, le=3600)] = 10
     max_bytes: Annotated[int, Field(strict=True, ge=1, le=1 << 30)] = 1 << 20
+
+
+class PermissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # root-relative document
+    allow: StrictBool  # True: approve the hosts the document's sources use; False: withdraw the approval
+
+
+class RevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: str  # as listed by GET /api/settings (`grants[].document`)
 
 
 def utc_now() -> str:
@@ -193,6 +210,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "unit_catalogue": unit_catalogue_version(),
             "show_calc": req.show_calc,
             "sources": _sources_answer(outcome, snapshot),
+            "permission": _permission(path, outcome.sources),
             # R5.2: sourced values not recorded yet, when that is why the document cannot be shown
             "needs_refresh": list(outcome.needs_refresh),
         }
@@ -226,6 +244,38 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "truncated": listing.truncated,
         }
 
+    def _document_key(path: str) -> str:
+        """The identity an approval is stored under: the document's real absolute path. Approving one copy of a
+        project does not approve another copy elsewhere."""
+        return str((root / path).resolve())
+
+    def _shown_document(key: str) -> str:
+        p = Path(key)
+        return p.relative_to(root).as_posix() if p.is_relative_to(root) else key
+
+    def _permission(path: str, sources: tuple) -> dict[str, object] | None:
+        """R5.3: what the document asks for, what the user approved, and whether Refresh may fetch."""
+        if not sources:
+            return None
+        settings, _ = user.load()
+        grant = user.grant_for(_document_key(path))
+        allowed = settings.trusted_hosts + (grant.hosts if grant else ())
+        view = document_policy(root, path, settings.layer(allowed), READER_POLICY)
+        if isinstance(view, Diagnostic):
+            return {"state": "invalid", "message": view.message, "hosts": [], "missing": [], "trusted": [],
+                    "network": settings.network, "grant": None, "requested": None, "effective": None}
+        off = tuple(r.file for r in view.requests if r.network == "none" or r.security_network == "none")
+        p = decide(sources, view.requested_network, view.requested_hosts, off, settings, grant)
+        return {
+            "state": p.state, "message": p.message, "hosts": list(p.hosts), "missing": list(p.missing),
+            "trusted": list(p.trusted), "network": settings.network,
+            "grant": None if grant is None else {"hosts": list(grant.hosts), "granted_at": grant.granted_at},
+            "requested": {"network": view.requested_network,
+                          "hosts": None if view.requested_hosts is None else list(view.requested_hosts),
+                          "files": [asdict(r) for r in view.requests]},
+            "effective": view.effective,
+        }
+
     def _settings_answer(problem: str | None = None) -> dict[str, object]:
         settings, broken = user.load()
         effective, _ = check_policy_layer(settings.layer(settings.trusted_hosts), READER_POLICY)
@@ -239,6 +289,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # what mdq really applies (it clamps limits to its hard caps)
             "limits": None if effective is None else {k: effective[k] for k in ("timeout", "max_bytes")},
             "stored": user.folder is not None, "saved": problem is None, "diagnostics": diagnostics,
+            "grants": [{"document": _shown_document(g.document), "key": g.document, "hosts": list(g.hosts),
+                        "granted_at": g.granted_at} for g in sorted(user.grants().values(), key=lambda g: g.document)],
         }
 
     @app.get("/api/settings")
@@ -256,6 +308,29 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         if problem is None:
             user.save(settings)
         return _settings_answer(problem)
+
+    @app.post("/api/permission")
+    def permission(req: PermissionRequest) -> dict[str, object]:
+        """Approve (or withdraw) the network request of one document. The hosts approved are the ones its sources
+        use, computed here from its declarations: the page never chooses them."""
+        if not _inside(root, req.path) or not (root / req.path).is_file():
+            raise HTTPException(status_code=404)
+        sources = declared_sources(root, req.path)
+        key = _document_key(req.path)
+        if not req.allow:
+            user.revoke(key)
+            return {"path": req.path, "changed": True, "permission": _permission(req.path, sources)}
+        current = _permission(req.path, sources)
+        if current is None or current["state"] not in ("needs_approval", "approved"):
+            # nothing to approve, or approving would change nothing (network off, document off, ...)
+            return {"path": req.path, "changed": False, "permission": current}
+        user.approve(key, tuple(current["hosts"]), clock())  # type: ignore[arg-type]
+        return {"path": req.path, "changed": True, "permission": _permission(req.path, sources)}
+
+    @app.post("/api/revoke")
+    def revoke(req: RevokeRequest) -> dict[str, object]:
+        """Withdraw an approval listed in the Settings view (by its stored key)."""
+        return {"changed": user.revoke(req.document), "settings": _settings_answer()}
 
     @app.get("/doc/{path:path}", include_in_schema=False)
     def document_file(path: str) -> FileResponse:

@@ -82,6 +82,17 @@ export function saveSettings({ network, trusted_hosts, timeout, max_bytes }) {
   return call("PUT", "/api/settings", { network, trusted_hosts, timeout, max_bytes });
 }
 
+/** Approve (`allow` true) or withdraw (false) a document's network request (R5.3). The server decides which hosts
+ *  an approval covers (the ones the document's sources use). Resolves to {path, changed, permission}. */
+export function setPermission(path, allow) {
+  return call("POST", "/api/permission", { path, allow });
+}
+
+/** Withdraw an approval listed in the settings (`grants[].key`). Resolves to {changed, settings}. */
+export function revoke(key) {
+  return call("POST", "/api/revoke", { document: key });
+}
+
 /** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");

@@ -32,6 +32,7 @@ from mdq_reader.check import Checker
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
+    Outcome,
     check_policy_layer,
     compile_file,
     rich_profile_supported,
@@ -40,6 +41,7 @@ from mdq_reader.host.mdq_adapter import (
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
+from mdq_reader.host.snapshots import Snapshot, load_snapshot
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -106,6 +108,16 @@ def _image_base(doc_path: str) -> str:
     return "/doc/" + (quote(folder) + "/" if folder and folder != "." else "")
 
 
+def _sources_answer(outcome: Outcome, snapshot: Snapshot | None) -> dict[str, object]:
+    """What the page's Sources section shows (R5.2): the sourced variables and the project's snapshot."""
+    return {
+        "declared": [asdict(s) for s in outcome.sources],
+        "snapshot": None if snapshot is None else {"path": snapshot.path, "exists": snapshot.exists,
+                                                   "refreshed_at": snapshot.refreshed_at},
+        "unused": list(outcome.unused),
+    }
+
+
 def _inside(root: Path, rel: str) -> bool:
     """True if root-relative `rel` resolves (symlinks and `..` followed) to a place under `root`."""
     return (root / rel).resolve().is_relative_to(root)
@@ -165,9 +177,12 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         # R4: exchange rates are read fresh for every render (the file may have changed), like the documents.
         rates = load_rates(root)
         valuation, valuation_problem = choose_valuation(rates, req.valuation)
-        notes = tuple(d for d in (rates.problem, valuation_problem) if d is not None)
+        # R5.2: recorded source values are replayed offline; opening a document never fetches anything.
+        snapshot = load_snapshot(root, path) if _inside(root, path) else None
+        notes = tuple(d for d in (rates.problem, valuation_problem, snapshot and snapshot.problem) if d is not None)
         outcome = compile_file(root, path, rich=rich, inputs=req.inputs, observations=rates.observations,
-                               valuation=valuation.value, show_calc=req.show_calc)  # mdq confines it to `root`
+                               valuation=valuation.value, show_calc=req.show_calc,
+                               snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
         data = {
             "data": None if outcome.data is None else asdict(outcome.data),
             "inputs": [asdict(i) for i in outcome.inputs],
@@ -177,6 +192,9 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                           "observations": len(rates.observations)},
             "unit_catalogue": unit_catalogue_version(),
             "show_calc": req.show_calc,
+            "sources": _sources_answer(outcome, snapshot),
+            # R5.2: sourced values not recorded yet, when that is why the document cannot be shown
+            "needs_refresh": list(outcome.needs_refresh),
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],

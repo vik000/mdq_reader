@@ -274,7 +274,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "linkify-it-py", specifier = ">=2.2.0" },
-    { name = "markdown-it-py", specifier = ">=3" },
+    { name = "markdown-it-py", specifier = ">=4.1" },
     { name = "mdit-py-plugins", specifier = ">=0.4" },
     { name = "mdq", git = "https://github.com/vik000/mdq?rev=0b20746" },
     { name = "nh3", specifier = ">=0.2" },

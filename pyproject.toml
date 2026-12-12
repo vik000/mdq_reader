@@ -9,7 +9,7 @@ dependencies = [
   "mdq",                      # the MDQ library (Rust core, Python API); source below
   "fastapi>=0.115",
   "uvicorn>=0.32",
-  "markdown-it-py>=3",
+  "markdown-it-py>=4.1",       # 4.1: GitHub alerts (callouts, R3.2)
   "mdit-py-plugins>=0.4",
   "nh3>=0.2",
   "linkify-it-py>=2.2.0",

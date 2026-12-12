@@ -49,10 +49,10 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R3.1 Two renderers: rich and plain (mdq fallbacks); `mode` in the API, Plain button (P), `render --plain`; shared fixtures | done | | 0 |
-| R3.2 Callouts and highlights | not started | | 1 |
+| R3.2 Callouts and highlights | done | | 0 |
 | R3.3 Details, columns, extension containers | not started | | 1 |
 | R3.4 Footnotes, citations, conditions and loops | not started | | 1 |
 | R3.5 Maths: KaTeX bundled, typeset in the browser, untrusted | not started | | 1 |
 | R3.6 Mermaid: bundled, diagrams shown as inert images | not started | | 1 |
 | R3.7 Gate: shared fixtures pass in both renderers; browser tests | not started | | 1 |
-| **Total** | | | **6** |
+| **Total** | | | **5** |

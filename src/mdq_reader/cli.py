@@ -79,6 +79,11 @@ def default_root(file: Path) -> Path:
 def _locate(file_arg: Path, root_arg: Path | None) -> tuple[Path, str] | None:
     """(root, entry relative to root), or None after printing a usage error."""
     file = file_arg.resolve()
+    if not file.is_file():
+        # Without this, a mistyped path (or a folder path on an older checkout) was served as a document
+        # named after the folder and showed only MDQ_MISSING_IMPORT.
+        print(f"mdq-reader: no such file or folder: {file_arg}", file=sys.stderr)
+        return None
     root = (root_arg.resolve() if root_arg else default_root(file))
     if not root.is_dir():
         print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)

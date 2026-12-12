@@ -293,3 +293,10 @@ Per feature. Veto by editing or telling me.
 - Fix found in the final review (R2.4): the source view inserted lines with `replaceChildren(...lines)`, which
   throws past the engine's argument limit on very long files; it now builds a fragment. Covered by a browser
   test with 300,000 lines.
+
+## R2.7 Dev tool paths (fix after review)
+- Victor's first try of `serve samples/06-wiki` showed the R1 page (no files list) with
+  `MDQ_MISSING_IMPORT 06-wiki`: the R1 code path, which serves any non-folder argument as a document. A fresh
+  clone of `r2` serves the folder correctly, so the run was most likely not on the `r2` code. Still, the R1 path
+  turned a mistyped or missing path into a confusing page: `render`, `serve` and `check` now refuse a path that
+  does not exist ("no such file or folder", exit 2) before starting anything.

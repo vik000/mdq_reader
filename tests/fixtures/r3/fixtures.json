@@ -57,5 +57,40 @@
       "[!caution]",
       "==highlighted=="
     ]
+  },
+  {
+    "file": "r3_3_containers.mdq",
+    "notes": "Details (a heading inside, a variable in its body), nested columns holding a code fence with ':::', an optional extension container, an untitled details.",
+    "text": [
+      "Plan details",
+      "For the Pro plan.",
+      "Hidden body with a link.",
+      "Inside details",
+      "item",
+      "Left column.",
+      "Right column.",
+      "Chart fallback text.",
+      "Untitled."
+    ],
+    "rich_profile": [
+      "<details class=\"mdq-details\">\n<summary>Plan details</summary>\n<p>For the Pro plan.</p>",
+      "<h3 id=\"inside-details\">Inside details</h3>",
+      "<div class=\"mdq-columns\">\n<div class=\"mdq-column\">\n<p>Left column.</p>\n</div>",
+      "<pre><code>:::\n</code></pre>",
+      "<div class=\"mdq-ext\" data-mdq-ext=\"acme.chart\">\n<p>Chart fallback text.</p>",
+      "<summary>Details</summary>"
+    ],
+    "plain": [
+      "<h2 id=\"plan-details\">Plan details</h2>",
+      "<h3 id=\"inside-details\">Inside details</h3>",
+      "<h4 id=\"details\">Details</h4>"
+    ],
+    "absent": [
+      ":::details",
+      ":::columns",
+      "::::column",
+      "acme.chart {",
+      "{{plan}}"
+    ]
   }
 ]

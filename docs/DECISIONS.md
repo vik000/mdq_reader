@@ -347,3 +347,22 @@ Per feature. Veto by editing or telling me.
 
 **Sacrifices**
 - Callout titles are the type's name (no custom titles: not in the MDQ spec).
+
+## R3.3 Details, columns, extension containers
+**Decisions**
+- mdq is pinned to `e65c4cd` (mdq PR 1, branch `claude/project-thread-7k0bgp`: 0b20746 + the `rich` profile).
+  Once that PR is merged, pin the merge commit on master instead.
+- A block rule recognises MDQ containers as mdq writes them: 3+ colons at column zero of the real line (not
+  indented, not inside a quote or list item), a name, optional `{attributes}`; the close fence has exactly the
+  same number of colons (a nested container uses more); `:::` lines inside code fences are code. mdq has already
+  validated them, so the rule recognises and never judges.
+- `:::details {title}` -> `<details class="mdq-details"><summary>` (closed). The title is text only (mdq treats it
+  as plain text too); empty -> "Details".
+- `:::columns` -> a CSS grid (`auto-fit`, 12rem minimum), so columns stack on a narrow window.
+- An optional extension container (`:::vendor.name {...} optional="true"`) shows its body in a dashed box labelled
+  with its name (`data-mdq-ext`). Its attributes are never rendered or acted on (spec: declarative only).
+- Jumping to an anchor inside a closed details (a link, the outline, Back/Forward) opens it first.
+
+**Open**
+- mdq does not interpolate variables in container attributes: `:::details {title="{{plan}}"}` fails with
+  MDQ_UNDEFINED_VARIABLE even when `plan` is defined (also for a `:::for` loop variable). Library follow-up.

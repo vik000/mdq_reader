@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R3 in progress on branch `r3` (reviewed as one PR, like R2).
+**Last update:** R3.7 gate. R3 complete on branch `r3` (gate: WebKit run on macOS pending), awaiting review.
 
 ## Milestones
 
@@ -10,7 +10,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|
 | R1 Render one file | done | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
-| R3 Rich content | in progress on branch `r3` | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq PR 1, pinned at e65c4cd |
+| R3 Rich content | done on branch `r3` (gate: WebKit run on macOS pending) | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
 | R4 Variables and calculations | not started | F08, F11-F15 |
 | R5 Sources and policy | not started | F16-F19 |
 | R6 Packages | not started | F20, F21 |
@@ -54,5 +54,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3.4 Footnotes, citations, conditions and loops | done | | 0 |
 | R3.5 Maths: KaTeX bundled, typeset in the browser, untrusted | done | | 0 |
 | R3.6 Mermaid: bundled, diagrams shown as inert images | done | | 0 |
-| R3.7 Gate: shared fixtures pass in both renderers; browser tests | not started | | 1 |
-| **Total** | | | **1** |
+| R3.7 Gate: shared fixtures pass in both renderers; browser tests; `samples/07-rich` | done | | 0 |
+| **Total** | | | **0** |

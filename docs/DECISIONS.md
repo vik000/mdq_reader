@@ -300,3 +300,36 @@ Per feature. Veto by editing or telling me.
   clone of `r2` serves the folder correctly, so the run was most likely not on the `r2` code. Still, the R1 path
   turned a mistyped or missing path into a confusing page: `render`, `serve` and `check` now refuse a path that
   does not exist ("no such file or folder", exit 2) before starting anything.
+
+## R3 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r3` like R2: one PR per feature into `r3`, then one PR `r3` -> `main`.
+- **Open question from the roadmap ("library fallbacks only, or markdown-it-py plugins?") — decided: plugins, fed by
+  a new mdq export profile.** `mdq.compile` applies every rich fallback before the reader sees the Markdown
+  (details become a heading, columns are linearised, callouts a bold label, `==` is removed, optional containers
+  lose their fences), so fallbacks-only would make details, columns, highlights and extension containers
+  impossible to render as such, and plugins alone would have nothing to parse. The library therefore gains
+  export profile `rich` (mdq E5.5: `gfm` without those five fallbacks; same validation, citations, footnotes,
+  TOC), and the reader renders the kept syntax with markdown-it-py plugins. The reader still never parses or
+  evaluates anything mdq owns: conditions, loops, variables, imports and citations arrive evaluated.
+- Until the pinned mdq has `rich` (it is detected once per process), rich mode compiles with `gfm`: maths,
+  Mermaid and footnotes still render richly; details, columns, callouts and highlights show mdq's fallbacks.
+- Features: R3.1 two renderers, R3.2 callouts and highlights, R3.3 details, columns and extension containers,
+  R3.4 footnotes, citations, conditions and loops, R3.5 maths, R3.6 Mermaid, R3.7 gate.
+
+## R3.1 Two renderers
+**Decisions**
+- "Rich renderer" = mdq profile `rich` + markdown-it with the rich plugins (`render(..., rich=True)`); "plain-Markdown
+  fallback" = mdq profile `gfm` + the R2 renderer unchanged (`rich=False`). Both go through the same nh3 pass.
+- `compile_file(root, path, rich=True)`; `Outcome.profile` says which profile was used.
+- API: `POST /api/render {path?, mode: "rich" | "plain"}` (default rich, anything else 422); the answer adds `mode`
+  and `rich_profile` (mdq kept the rich constructs). `GET /api/health` adds `rich_profile`. Two R1/R2 contract
+  tests were updated for the new keys (`test_health`, `test_a_folder_without_index_renders_nothing_until_a_document_is_picked`).
+- Page: a **Plain** button (and `P`) switches renderer and re-renders at the same position; remembered per tab.
+  In rich mode with an mdq that lacks the profile, the status tooltip says why callouts and details look plain.
+- `static/rich.js` typesets what needs a browser (maths, diagrams) after the document HTML is inserted; nothing
+  in plain mode.
+- Dev tool: `mdq-reader render --plain`.
+- Shared fixtures (`tests/fixtures/r3/`, `tests/r3_fixtures.py`): each document lists text that must survive in
+  both renderers, HTML each renderer must produce, HTML that needs mdq's `rich` profile, and HTML neither may
+  contain; both outputs are also checked for anything executable. Every R3 feature adds documents; R3.7 runs all.
+- The broken-link check (R2.5) compiles and renders in rich mode (links are the same in both).

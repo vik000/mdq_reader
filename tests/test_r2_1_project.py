@@ -159,7 +159,8 @@ def test_api_tree_needs_the_token():
 def test_a_folder_without_index_renders_nothing_until_a_document_is_picked(tmp_path):
     (tmp_path / "a.md").write_text("# A\n")
     c = client_for(tmp_path, None)
-    assert c.post("/api/render", json={}).json() == {"path": None, "html": "", "diagnostics": []}
+    assert c.post("/api/render", json={}).json() == {"path": None, "html": "", "diagnostics": [], "mode": "rich",
+                                                     "rich_profile": False}
     assert c.get("/api/health").json()["entry"] is None
     r = c.post("/api/render", json={"path": "a.md"}).json()
     assert r["path"] == "a.md" and "<h1" in r["html"]

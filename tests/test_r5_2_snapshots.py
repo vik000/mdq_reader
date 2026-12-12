@@ -173,7 +173,8 @@ def test_sample_portfolio_replays_its_snapshot():
     assert a["sources"] == {
         "declared": [{"name": "price", "type": "number", "unit": "USD", "url": "https://quotes.example.invalid/v1/ACME",
                       "host": "quotes.example.invalid", "kind": "http", "named": "quotes", "status": "recorded",
-                      "value": "187.25", "retrieved_at": "2026-12-10T09:00:00Z"}],
+                      "value": "187.25", "retrieved_at": "2026-12-10T09:00:00Z",
+                      "fetched_here": False}],  # fetched_here: R5.5
         "snapshot": {"path": ".mdq-reader/snapshots/portfolio.mdq.json", "exists": True,
                      "refreshed_at": "2026-12-10T09:00:00Z"},
         "unused": [],

@@ -12,7 +12,8 @@ export function addSourceControls(fn) {
 
 function statusText(s) {
   if (s.status === "recorded") {
-    return `${s.value}${s.unit ? ` ${s.unit}` : ""} · retrieved ${s.retrieved_at}`;
+    return `${s.value}${s.unit ? ` ${s.unit}` : ""} · retrieved ${s.retrieved_at}`
+      + (s.fetched_here ? " · fetched here" : " · came with the project");
   }
   if (s.status === "changed") return "declaration changed since it was recorded: refresh to record it again";
   return "not fetched yet";

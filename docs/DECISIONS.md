@@ -776,3 +776,19 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - No proxy support, no HTTP/2, no retries, no parallel fetches (one request at a time, by the reader's policy).
 - A refresh fetches every sourced value of the document, not a chosen one.
+
+## R5.5 Audit log
+**Decisions**
+- `host/audit.py: AuditLog`: `~/.mdq-reader/audit.jsonl` beside the settings (never in a project), one JSON object
+  per line, append-only, mode 0600; past 5 MiB it becomes `audit.1.jsonl`. A damaged line is skipped when reading.
+- Events: `settings` (the saved settings), `approve` / `withdraw` (document and hosts), `refresh` (the effective
+  policy mdq applied, and per value: name, host, ok or mdq's code, origin, mdq's declaration key, retrieval time;
+  whether anything was recorded and where), `refused` (Refresh asked for a document that is not approved).
+- **"Auditable without exposing secrets" (F18)**: no values, no full URLs (a path or query can name an account or
+  carry a token), no headers, no response text; hosts, origins and declaration keys identify the source. Documents
+  are stored by real path and shown root-relative when under the open root.
+- `GET /api/audit?limit=N` (1-2000, default 200), newest first. Settings view: an **Audit log** table.
+- Sources section: a recorded value says **fetched here** when a Refresh on this computer recorded exactly that value
+  (same declaration key and retrieval time in the audit log), otherwise **came with the project** (recorded
+  elsewhere, e.g. a committed snapshot). Both are replayed the same way; the mark is about trust, not freshness.
+- R5.2's `test_sample_portfolio_replays_its_snapshot` now expects the new `fetched_here` key.

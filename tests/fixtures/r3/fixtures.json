@@ -126,5 +126,30 @@
       ":::if",
       ":::for"
     ]
+  },
+  {
+    "file": "r3_5_maths.mdq",
+    "notes": "Inline, inline-display and display maths, dollar amounts that are not maths, maths inside a callout.",
+    "text": [
+      "E = mc^2",
+      "Prices like $5 and $6 stay text.",
+      "dx = \\frac{1}{3} < 1",
+      "\\sqrt{2}"
+    ],
+    "rich": [
+      "<span class=\"mdq-math\">E = mc^2</span>",
+      "<span class=\"mdq-math mdq-math-display\">\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}</span>",
+      "<div class=\"mdq-math mdq-math-display\">\\int_0^1 x^2 \\, dx = \\frac{1}{3} &lt; 1</div>"
+    ],
+    "rich_profile": [
+      "<span class=\"mdq-math\">\\sqrt{2}</span>"
+    ],
+    "plain": [
+      "$E = mc^2$",
+      "$$\\sum_{i=1}^{n}"
+    ],
+    "absent": [
+      "<span class=\"mdq-math\">5 and </span>"
+    ]
   }
 ]

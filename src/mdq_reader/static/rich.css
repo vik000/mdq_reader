@@ -39,3 +39,10 @@
 .document .footnote-ref a, main .footnote-ref a { text-decoration: none; }
 .document .footnotes, main .footnotes { font-size: 0.9em; color: #57606a; }
 #references + ul { list-style: none; padding-left: 1.5em; text-indent: -1.5em; }
+
+/* R3.5 maths: TeX source until KaTeX has typeset it (and always on the standalone page, which runs no scripts) */
+.mdq-math:not(:has(.katex)) { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
+                              color: #57606a; }
+div.mdq-math, span.mdq-math-display { display: block; margin: 1rem 0; overflow-x: auto; overflow-y: hidden;
+                                      text-align: center; }
+.mdq-math .katex-error { font-family: ui-monospace, "SF Mono", Menlo, monospace; }

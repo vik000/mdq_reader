@@ -1,0 +1,15 @@
+---
+mdq: "0.1"
+---
+# Maths
+
+Mass–energy: $E = mc^2$. Prices like $5 and $6 stay text.
+
+Inline display: $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$ inside a sentence.
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3} < 1
+$$
+
+> [!NOTE]
+> Maths in a callout: $\sqrt{2}$.

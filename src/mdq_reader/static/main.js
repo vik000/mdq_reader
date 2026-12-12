@@ -15,7 +15,11 @@ const ui = {
   problemCount: document.getElementById("mdqr-problem-count"),
   problemList: document.getElementById("mdqr-problem-list"),
   doc: document.getElementById("mdqr-document"),
+  outline: document.getElementById("mdqr-outline"),
+  outlineList: document.getElementById("mdqr-outline-list"),
 };
+
+const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
 
 let currentPath = null; // null = the launch document
 let latest = 0; // number of the newest render request; answers to older ones are dropped
@@ -62,6 +66,23 @@ function showDocument(html) {
   } else {
     showMessage("Nothing to show: see the problems above.");
   }
+}
+
+/** "On this page": the document's headings (levels 1-3) as links to their anchors. */
+function showOutline() {
+  const headings = [...ui.doc.querySelectorAll(OUTLINE_LEVELS)];
+  ui.outlineList.replaceChildren(
+    ...headings.map((h) => {
+      const li = document.createElement("li");
+      li.className = `level-${h.tagName.slice(1)}`;
+      const a = document.createElement("a");
+      a.href = `#${encodeURIComponent(h.id)}`;
+      a.textContent = h.textContent; // text only
+      li.append(a);
+      return li;
+    }),
+  );
+  ui.outline.hidden = headings.length < 2;
 }
 
 function markCurrentFile() {
@@ -156,6 +177,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     showProblems(result.diagnostics);
     if (result.path === null) showMessage("Pick a document from the files list.");
     else showDocument(result.html);
+    showOutline();
     markCurrentFile();
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
     ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";

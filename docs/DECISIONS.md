@@ -56,7 +56,7 @@ Per feature. Veto by editing or telling me.
 
 **Open**
 - Heading slugs come from mdit-py-plugins, not mdq. They agree on the samples; non-ASCII or duplicate headings
-  may differ. Better: mdq exposes its heading ids (library follow-up).
+  may differ. Better: mdq exposes its heading ids (library follow-up). *Resolved in R2.3.*
 
 ## R1.3 Locked-down local server and `mdq-reader serve`
 **Decisions**
@@ -199,3 +199,22 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - Links to non-document, non-image files (`data/team.yaml`, `refs.bib`) lose their href until R2.4 can show them.
 - Reloading the browser tab returns to the launch document (there are no URL routes to restore from).
+
+## R2.3 Anchors and outline
+**Decisions**
+- Heading ids follow the MDQ spec's portable slug (`render/anchors.py`, a markdown-it core rule replacing
+  mdit-py-plugins' anchors plugin): NFC, `str.casefold()`, keep letters/numbers/marks/`-`/`_`, runs of anything
+  else -> `-`, trim, empty -> `section`; duplicates `-2`, `-3`; author block ids (`<a id>` in the exported
+  Markdown) are reserved. This resolves the R1.2 open question: ids now match mdq's `[[toc]]` and
+  `[[file#Heading]]` links, including accents, `ß`, Greek final sigma, CJK, ligatures and duplicates.
+- Cross-checked, not assumed: a test compiles 17 awkward headings with mdq and compares its TOC links with the
+  rendered ids. mdq's own `slugify` is only in `mdq._internal`, which the reader must not import.
+- Heading text for the slug = text and code spans, image alt text, line breaks as spaces (what mdq strips to).
+- Ids keep Unicode (`id="café-open-questions"`); links stay percent-encoded as mdq writes them; the page decodes
+  before looking an id up.
+- "On this page" panel under the files list: the document's h1-h3 as links to their anchors, built from the
+  rendered headings (text only). Hidden when a document has fewer than two headings.
+
+**Open**
+- The slug uses Python's Unicode tables (`unicodedata`), mdq uses its own generated tables; a character new in
+  one Unicode version but not the other could differ. Better: mdq exposes `slugify` publicly (library follow-up).

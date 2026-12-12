@@ -8,7 +8,7 @@ Whatever the document contains, only step 2's output ever reaches a browser.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
@@ -17,7 +17,10 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
+from mdq_reader.host.data import CalcBlockData
 from mdq_reader.render.anchors import anchors
+from mdq_reader.render.calc import ENV_KEY as CALC_ENV
+from mdq_reader.render.calc import calc_plugin
 from mdq_reader.render.links import folder_of, resolve
 from mdq_reader.render.rich import CALLOUTS, rich_plugins
 
@@ -34,6 +37,7 @@ def _markdown_it(rich: bool) -> MarkdownIt:
     )
     if rich:
         md.use(rich_plugins)  # MDQ's rich constructs (R3): callouts, containers, maths, Mermaid...
+    md.use(calc_plugin)  # ```calc source with its results, when the calc source toggle is on (R4.5)
     # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
     return md.use(anchors)
 
@@ -71,8 +75,8 @@ _CLASSES = {
             "mdq-math", "mdq-math-display"},  # R3.5
     "p": {"mdq-callout-title"},
     "details": {"mdq-details"},
-    "span": {"mdq-math", "mdq-math-display"},
-    "pre": {"mdq-mermaid"},  # R3.6 diagrams (source as text; drawn in the browser)  # R3.5 maths (TeX as text; typeset in the browser)
+    "span": {"mdq-math", "mdq-math-display", "mdq-calc-result"},  # R3.5, R4.5
+    "pre": {"mdq-mermaid", "mdq-calc"},  # R3.6 diagrams (source as text; drawn in the browser)  # R3.5 maths (TeX as text; typeset in the browser)
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.
@@ -110,7 +114,8 @@ def _attribute_filter(image_base: str | None, document: str | None) -> Callable[
     return keep
 
 
-def render(markdown: str, image_base: str | None = None, document: str | None = None, *, rich: bool = False) -> str:
+def render(markdown: str, image_base: str | None = None, document: str | None = None, *, rich: bool = False,
+           calc: Sequence[CalcBlockData] = ()) -> str:
     """Render Markdown to HTML that is safe to insert into a page.
 
     `document`: the root-relative path of the document, for the reader page: links and images are resolved
@@ -119,10 +124,12 @@ def render(markdown: str, image_base: str | None = None, document: str | None = 
     images as written (the standalone page uses `<base href>` instead).
 
     `rich`: also render MDQ's rich constructs (R3; see `render.rich`). False is the plain-Markdown fallback
-    renderer: GFM only, for Markdown compiled with mdq's `gfm` profile."""
+    renderer: GFM only, for Markdown compiled with mdq's `gfm` profile.
+
+    `calc`: mdq's calc results, shown next to the lines of ```calc blocks kept in the Markdown (R4.5)."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
-    raw = (_rich if rich else _plain).render(markdown)
+    raw = (_rich if rich else _plain).render(markdown, {CALC_ENV: list(calc)})
     return nh3.clean(
         raw,
         tags=_TAGS,

@@ -553,3 +553,18 @@ Per feature. Veto by editing or telling me.
   is substituted); a malformed time is a warning and the latest observation is used.
 - Times are shown exactly as written in the rates file (with their offset); the page never reads the clock or
   converts zones.
+
+## R4.5 Calc source toggle
+**Decisions**
+- A **Calc** button (and `C`) compiles with mdq's `calc_blocks="keep"`, so each ```calc block stays in the
+  document where it was written. The reader renders it as `<pre class="mdq-calc">`: the source as text, and after
+  each assignment line `= <result>` (mdq's `display`), in green. Comments and blank lines keep their place.
+- Results are matched to a fence by its exact source text, in document order (two identical blocks take their
+  results in turn), and to a line by mdq's line numbers (`result.line - block.line - 1`). Nothing is evaluated
+  or re-parsed by the reader; a fence that matches no block shows its source only.
+- The toggle works in both renderers (it is the reader's own markup, not an MDQ rich construct) and is remembered
+  for the tab. The interpolated text in the document does not change.
+- The sanitiser allows exactly the classes `mdq-calc` (on `pre`) and `mdq-calc-result` (on `span`).
+
+**Sacrifices**
+- The standalone `mdq-reader render` page has no calc toggle (dev tool; not needed to check documents).

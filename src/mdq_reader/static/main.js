@@ -79,6 +79,7 @@ function showDocument(html) {
   if (html) {
     // `html` was sanitised by the server (nh3), and the page's CSP forbids inline scripts besides.
     ui.doc.innerHTML = html;
+    delete ui.doc.dataset.rich;
     if (mode === "rich") enhance(ui.doc); // maths and diagrams, typeset in the browser (R3.5, R3.6)
   } else {
     showMessage("Nothing to show: see the problems above.");

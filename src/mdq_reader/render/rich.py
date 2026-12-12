@@ -8,6 +8,10 @@ keeps the constructs below as written, and these plugins turn them into HTML ele
 - `:::details {title="..."}`      -> `<details class="mdq-details"><summary>` (R3.3)
 - `:::columns` / `::::column`     -> `<div class="mdq-columns">` / `<div class="mdq-column">` (R3.3)
 - `:::vendor.name {...}` optional -> `<div class="mdq-ext" data-mdq-ext="vendor.name">`, body shown (R3.3)
+- `$x$`, `$$x$$`                  -> `<span|div class="mdq-math">` holding the TeX as text (R3.5)
+
+Maths leaves the server as text only. The page typesets it in the browser (static/rich.js) with KaTeX, bundled in
+static/vendor/; nothing in a document is ever executed.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ from markdown_it.rules_inline import StateInline
 from markdown_it.rules_inline.state_inline import Delimiter
 from markdown_it.token import Token
 from markdown_it.utils import EnvType, OptionsDict
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 
 __all__ = ["CALLOUTS", "rich_plugins"]
 
@@ -187,8 +192,38 @@ def _container_plugin(md: MarkdownIt) -> None:
     md.add_render_rule("mdq_container_close", _container_close)
 
 
+# --- maths -----------------------------------------------------------------------------------------------------
+
+
+def _math_html(content: str, options: dict[str, object]) -> str:
+    return escape(content)  # the TeX source, as text; KaTeX typesets it in the browser
+
+
+def _math_plugin(md: MarkdownIt) -> None:
+    # The same inline rules as mdq's maths scan: no space just inside the `$`, no digit right after the closer
+    # (so "$5 and $6" stays text), `$$...$$` allowed inline.
+    dollarmath_plugin(md, allow_labels=False, allow_space=False, allow_digits=False, double_inline=True,
+                      renderer=_math_html)
+
+    def inline(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict, env: EnvType) -> str:
+        return f'<span class="mdq-math">{escape(tokens[idx].content)}</span>'
+
+    def display(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict, env: EnvType) -> str:
+        return f'<div class="mdq-math mdq-math-display">{escape(tokens[idx].content.strip())}</div>\n'
+
+    def inline_display(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict,
+                       env: EnvType) -> str:
+        # `$$x$$` inside a paragraph: display style, but a <span> (a <div> may not sit inside a <p>)
+        return f'<span class="mdq-math mdq-math-display">{escape(tokens[idx].content.strip())}</span>'
+
+    md.add_render_rule("math_inline", inline)
+    md.add_render_rule("math_inline_double", inline_display)
+    md.add_render_rule("math_block", display)
+
+
 def rich_plugins(md: MarkdownIt) -> None:
     """Every rich construct above, on one MarkdownIt instance."""
     _callout_plugin(md)
     _mark_plugin(md)
     _container_plugin(md)
+    _math_plugin(md)

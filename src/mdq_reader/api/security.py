@@ -24,10 +24,12 @@ TOKEN_HEADER = "X-MDQ-Token"
 
 # 'self' only: the page may load its own scripts, styles and images (R1.4) and nothing from anywhere else.
 # `style-src-attr 'unsafe-inline'` lets table cells keep `style="text-align:..."`; the sanitiser allows no other
-# style property, and inline <style> elements and scripts stay forbidden.
+# style property, and inline <style> elements and scripts stay forbidden. `font-src 'self'`: KaTeX's bundled fonts
+# (R3.5).
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; "
+        "font-src 'self'; "
         "connect-src 'self'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),

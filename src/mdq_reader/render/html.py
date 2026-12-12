@@ -67,9 +67,11 @@ _CLASSES = {
     "a": {"footnote-backref"},
     # R3.2 callouts
     "div": {"mdq-callout", *(f"mdq-callout-{kind}" for kind in CALLOUTS),
-            "mdq-columns", "mdq-column", "mdq-ext"},  # R3.3 containers
+            "mdq-columns", "mdq-column", "mdq-ext",  # R3.3 containers
+            "mdq-math", "mdq-math-display"},  # R3.5
     "p": {"mdq-callout-title"},
     "details": {"mdq-details"},
+    "span": {"mdq-math", "mdq-math-display"},  # R3.5 maths (TeX as text; typeset in the browser)
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.

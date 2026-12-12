@@ -380,3 +380,29 @@ Per feature. Veto by editing or telling me.
 
 **Sacrifices**
 - Citations are not links to their bibliography entry and have no hover preview: mdq emits plain text.
+
+## R3.5 Maths
+**Decisions**
+- The server marks maths up and sends the TeX as text: `$x$` -> `<span class="mdq-math">`, `$$x$$` on its own
+  lines -> `<div class="mdq-math mdq-math-display">`, `$$x$$` inside a paragraph -> a display-style `<span>`.
+  Inline rules follow mdq's maths scan (no space just inside the `$`, no digit right after the closer), so
+  "$5 and $6" stays text. Plugin: mdit-py-plugins' `dollarmath` with a custom renderer.
+- KaTeX 0.19.1 is bundled in `static/vendor/katex/` (min JS, CSS, the 20 woff2 fonts, licence: about 600 KB),
+  fetched by `scripts/vendor_assets.py`, which checks npm's sha512 integrity; `VENDOR.json` records each file's
+  sha256 and a test checks the files against it. Upgrading = change the version there and re-run it.
+- Typeset in the browser (`static/rich.js`), loaded only when a document has maths: `trust: false` (no `\href`,
+  `\url`, `\includegraphics`, `\html*`), `maxSize: 20em`, `maxExpand: 500`, `throwOnError: false` (a bad
+  formula shows KaTeX's error in place), at most 2,000 formulas of 10,000 characters each. MathML output too,
+  for screen readers.
+- "Never runs as trusted code": KaTeX parses TeX itself (no TeX engine), and the page's CSP still forbids inline
+  scripts, handlers and eval. CSP gains `font-src 'self'` for the fonts. A browser test feeds hostile maths
+  (`\href{javascript:...}`, `\includegraphics{http://...}`, a macro bomb, a huge `\rule`, `</span><img onerror>`):
+  no link, no image, no request, no dialog.
+- The page sets `data-rich="done"` on the document once typesetting has finished (tests wait for it).
+- The standalone `render` page runs no scripts, so maths stays as TeX text there (styled as code).
+- R1.4's "nothing is loaded from the network" test now skips the `vendor/` folder: bundled libraries contain
+  URLs in strings (docs links); the browser tests' "no request to another host" rule covers them instead.
+
+**Sacrifices**
+- In plain mode markdown-it reads `\,` in maths as an escaped comma (CommonMark), so plain mode can lose a
+  backslash in TeX. Plain mode is the fallback; rich mode is exact.

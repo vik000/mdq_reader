@@ -52,7 +52,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3.2 Callouts and highlights | done | | 0 |
 | R3.3 Details, columns, extension containers | done | | 0 |
 | R3.4 Footnotes, citations, conditions and loops | done | | 0 |
-| R3.5 Maths: KaTeX bundled, typeset in the browser, untrusted | not started | | 1 |
+| R3.5 Maths: KaTeX bundled, typeset in the browser, untrusted | done | | 0 |
 | R3.6 Mermaid: bundled, diagrams shown as inert images | not started | | 1 |
 | R3.7 Gate: shared fixtures pass in both renderers; browser tests | not started | | 1 |
-| **Total** | | | **3** |
+| **Total** | | | **2** |

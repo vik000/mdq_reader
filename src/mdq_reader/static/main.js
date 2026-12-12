@@ -125,14 +125,31 @@ async function loadTree() {
 
 // --- documents ----------------------------------------------------------------------------------------------
 
-/** Render `currentPath` again. `keepScroll`: stay at the same reading position (reload), else go to the top. */
-async function load(keepScroll) {
+/** Scroll to the element with id `anchor` (as written in a link: maybe percent-encoded) inside the document. */
+function scrollToAnchor(anchor) {
+  let id = anchor;
+  try {
+    id = decodeURIComponent(anchor);
+  } catch {
+    // not valid percent-encoding: use it as written
+  }
+  const target = document.getElementById(id);
+  if (target && ui.doc.contains(target)) {
+    target.scrollIntoView();
+    return true;
+  }
+  return false;
+}
+
+/** Render `currentPath` again. `keepScroll`: stay at the same reading position (reload); `anchor`: scroll to
+ *  it; neither: go to the top. Resolves to the rendered path. */
+async function load({ keepScroll = false, anchor = null } = {}) {
   const mine = ++latest;
   ui.status.textContent = "Rendering…";
   const scrollY = window.scrollY;
   try {
     const result = await renderDocument(currentPath);
-    if (mine !== latest) return; // the user has already asked for another document
+    if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
@@ -140,24 +157,73 @@ async function load(keepScroll) {
     if (result.path === null) showMessage("Pick a document from the files list.");
     else showDocument(result.html);
     markCurrentFile();
-    window.scrollTo(0, keepScroll ? scrollY : 0);
+    if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
     ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
   } catch (err) {
-    if (mine !== latest) return;
+    if (mine !== latest) return currentPath;
     showProblems([{ code: err.code || "MDQ_READER_ERROR", message: err.message, path: null, line: null, column: null }]);
     ui.status.textContent = "Failed";
   }
+  return currentPath;
 }
 
-/** Show another document of the project (root-relative path). */
-export function openDocument(path) {
-  currentPath = path;
-  return load(false);
+// Browser Back/Forward move between documents: every history entry carries {path, anchor}. The address bar
+// stays at "/" (plus "#anchor"): the reader has no URL routes, so Tauri (R7) can keep this as it is.
+function remember(push, anchor) {
+  const state = { path: currentPath, anchor: anchor || null };
+  const url = window.location.pathname + (anchor ? `#${anchor}` : "");
+  if (push) history.pushState(state, "", url);
+  else history.replaceState(state, "", url);
 }
+
+/** Show another document of the project (root-relative path; a folder path ending in "/" opens its index
+ *  document), optionally at `anchor`. */
+export async function openDocument(path, anchor = null) {
+  currentPath = path;
+  remember(true, anchor);
+  await load({ anchor });
+  remember(false, anchor); // a folder may have opened its index document: record the real path
+}
+
+window.addEventListener("popstate", (e) => {
+  const state = e.state;
+  if (!state || !("path" in state)) return;
+  if (state.path !== currentPath) {
+    currentPath = state.path;
+    load({ anchor: state.anchor });
+  } else if (state.anchor) {
+    scrollToAnchor(state.anchor);
+  }
+});
+
+// Following a link inside the document to an anchor (#first-week) is plain browser behaviour; record which
+// document that history entry belongs to.
+window.addEventListener("hashchange", () => remember(false, window.location.hash.slice(1)));
+
+// Links in a document were rewritten by the server (render/links.py): /view/... is another document of the
+// project, /doc/... an image file, #... a place in this document; anything else is an external http(s) or
+// mailto link, which opens outside the reader.
+function onDocumentLink(e) {
+  const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+  if (!link || !ui.doc.contains(link)) return;
+  const href = link.getAttribute("href");
+  if (href.startsWith("#")) return;
+  e.preventDefault();
+  if (e.type === "auxclick" && e.button !== 1) return;
+  if (href.startsWith("/view/")) {
+    const hash = href.indexOf("#");
+    const encoded = hash < 0 ? href.slice(6) : href.slice(6, hash);
+    openDocument(decodeURIComponent(encoded), hash < 0 ? null : href.slice(hash + 1));
+  } else {
+    window.open(link.href, "_blank", "noopener,noreferrer");
+  }
+}
+ui.doc.addEventListener("click", onDocumentLink);
+ui.doc.addEventListener("auxclick", onDocumentLink);
 
 function reload() {
   loadTree();
-  return load(true);
+  return load({ keepScroll: true });
 }
 
 ui.reload.addEventListener("click", reload);
@@ -170,4 +236,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 loadTree();
-load(true);
+load({ keepScroll: true }).then(() => remember(false, null));

@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R2.1 open a folder (file tree, multi-file sample). R2 is built on the `r2` branch and reviewed as one PR.
+**Last update:** R2.2 links between documents. R2 is built on the `r2` branch and reviewed as one PR.
 
 ## Milestones
 
@@ -35,9 +35,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R2.1 Open a folder: `GET /api/tree`, files list in the page, index document opens first; `samples/06-wiki` | done | | 0 |
-| R2.2 Links between documents open in the reader; external links in a new tab; images stay under the root | not started | | 1 |
+| R2.2 Links between documents open in the reader; external links in a new tab; images stay under the root | done | | 0 |
 | R2.3 Anchors: heading ids use mdq's portable slugs; in-page links and an outline (TOC) panel | not started | | 1 |
 | R2.4 Source view; clicking a problem opens the file at its line | not started | | 1 |
 | R2.5 Broken-link check: missing documents, anchors and images become warnings | not started | | 1 |
 | R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | not started | | 1 |
-| **Total** | | | **5** |
+| **Total** | | | **4** |

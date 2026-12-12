@@ -171,3 +171,31 @@ Per feature. Veto by editing or telling me.
 - Images, data files and other non-documents are not listed.
 - Fixed a flaky R1.6 test (`test_multi_file_project_with_image_and_toc`): it read the image's width right after
   "Rendered" and failed about 1 run in 4 when the image had not loaded yet; it now waits for it.
+- Feature branches are named `r2.<n>-<name>` (git cannot hold both a branch `r2` and branches `r2/...`).
+
+## R2.2 Links between documents
+**Decisions**
+- `render/links.py`: `resolve(href, folder) -> Target(kind, path, fragment, url)`. mdq exports links relative to
+  the compiled document (it rebases imported files' links), so relative links resolve against that document's
+  folder; the result is root-relative. A leading `/` means the project root. Kinds and page URLs:
+  `#x` kept; `.md`/`.mdq` -> `/view/<path>#x`; a folder (`guides/`) -> `/view/guides/` (its index document);
+  images -> `/doc/<path>`; `http`, `https`, `mailto` kept; anything climbing above the root, any other scheme
+  (`javascript:`, `file:`, `data:`), `//host`, backslashes and NUL -> href dropped (the text stays).
+- `render(markdown, document=PATH)` applies it to every `<a href>` and `<img src>`, raw HTML included (it runs
+  inside nh3's attribute filter, after sanitising). The API passes `document=path`. Without `document` (the
+  standalone `mdq-reader render` page) links stay as written.
+- Images now use the same resolver, so an image path climbing above the root is dropped instead of being turned
+  into a URL outside `/doc/`.
+- `/view/...` is not a server route: the page intercepts clicks on those links and renders the document through
+  the API. The address bar stays `/` (+ `#anchor`), keeping the roadmap's "no URL routes" rule for Tauri.
+- Browser Back/Forward move between documents: each history entry stores `{path, anchor}`
+  (`pushState`/`replaceState`); in-page `#anchor` jumps record their document on `hashchange`.
+- External links and `/doc/` images open in a new tab with `noopener,noreferrer`; middle-click on a document link
+  is swallowed instead of opening a 404 tab.
+- `POST /api/render {"path": "guides/"}` (or `""`) renders the folder's index document and answers with its real
+  path; a folder with none, or outside the root, gives `MDQ_READER_NO_INDEX`.
+- Sticky header: document elements with an id get `scroll-margin-top`, so a jump does not hide the heading.
+
+**Sacrifices**
+- Links to non-document, non-image files (`data/team.yaml`, `refs.bib`) lose their href until R2.4 can show them.
+- Reloading the browser tab returns to the launch document (there are no URL routes to restore from).

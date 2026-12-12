@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R3.7 gate. R3 complete on branch `r3` (gate: WebKit run on macOS pending), awaiting review.
+**Last update:** R4.1 document data in the API. R4 in progress on branch `r4`.
 
 ## Milestones
 
@@ -10,8 +10,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|
 | R1 Render one file | done | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
-| R3 Rich content | done on branch `r3` (gate: WebKit run on macOS pending) | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
-| R4 Variables and calculations | not started | F08, F11-F15 |
+| R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
+| R4 Variables and calculations | in progress on branch `r4` | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 7561059 |
 | R5 Sources and policy | not started | F16-F19 |
 | R6 Packages | not started | F20, F21 |
 | R7 Tauri app | not started | stable Rust crates |
@@ -57,3 +57,15 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3.7 Gate: shared fixtures pass in both renderers; browser tests; `samples/07-rich` | done | | 0 |
 | R3.8 Dev tool: Ctrl+C stops `serve` cleanly (fix after review) | done | | 0 |
 | **Total** | | | **0** |
+
+## R4 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R4.1 Document data in the API: variables, inputs, calc results, exchange rates; numbers as text | done | | 0 |
+| R4.2 Variables panel with inputs | not started | | 1 |
+| R4.3 Calc results with units and the catalogue version | not started | | 1 |
+| R4.4 Valuation-time picker | not started | | 1 |
+| R4.5 Calc source toggle | not started | | 1 |
+| R4.6 Gate: library vectors, no binary float, units with catalogue version; browser tests | not started | | 1 |
+| **Total** | | | **5** |

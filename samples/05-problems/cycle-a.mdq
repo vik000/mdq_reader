@@ -1,0 +1,5 @@
+# Import cycle, part A
+
+This file imports part B, which imports this file again.
+
+![[cycle-b.mdq]]

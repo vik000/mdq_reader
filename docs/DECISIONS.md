@@ -270,3 +270,23 @@ Per feature. Veto by editing or telling me.
   the reader maps output lines back to sources.
 - A link whose target exists only with a different letter case works on macOS/Windows but is reported missing
   on Linux only if the file system is case-sensitive; the check uses the real file system, as mdq does.
+
+## R2.6 Gate
+**Decisions**
+- "A multi-file project has no broken links" = `check_project` finds no compile error and no warning in any
+  document reachable from the index, for `06-wiki` (every one of its documents is reachable) and
+  `02-team-handbook`. The browser tests then click through the same links in Chromium and WebKit: files list,
+  `..` links, Back/Forward, a heading in another document, an imported section's rebased link, mdq's `[[toc]]`
+  link to an accented heading, the outline to a duplicate heading, a source-relative image in a subfolder.
+- "Import cycles and missing targets show diagnostics": new samples in `05-problems`: `cycle-a.mdq` <->
+  `cycle-b.mdq` (MDQ_IMPORT_CYCLE), `missing-heading.mdq` (MDQ_UNRESOLVED_REFERENCE), `missing-link-target.mdq`
+  (a `[[wiki link]]` to a missing file: MDQ_MISSING_IMPORT), plus R1's `missing-import.mdq` and R2.5's
+  `broken-links.md` (warnings). Each is checked for code, file, line and column, and a browser test clicks the
+  cycle's diagnostic and lands on the right line of the other file.
+- `tests/conftest.py` re-exports R1.6's browser fixtures, so later gates reuse them without copying.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on
+  macOS: `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq is fail-fast, so a document with two problems shows only the first (as in R1); a cycle shows on the file
+  that closes the loop.

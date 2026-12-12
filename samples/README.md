@@ -9,7 +9,7 @@ relative to it, and nothing outside it can be read.
 | [02-team-handbook](02-team-handbook/) | `handbook/handbook.mdq` | metadata cascade (`.mdq.yaml` in the project and the folder, `.meta.yaml` sidecar), a YAML data file, imports of a whole file, one section and one block, `[[toc]]`, `[[...]]` references, a block anchor, image links rebased |
 | [03-field-notes](03-field-notes/) | `notes.mdq` | callouts, highlight, inline and display maths, footnotes, citations from a `.bib` file, details, columns, and how each falls back to plain Markdown |
 | [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile), a host-supplied input, a data file, calc on a sourced value |
-| [05-problems](05-problems/) | several | hostile HTML that must not run, one file per kind of error, and broken links |
+| [05-problems](05-problems/) | several | hostile HTML that must not run, one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
 | [06-wiki](06-wiki/) | `index.mdq` (open the folder) | a multi-file project: folders, wiki links, links with `..`, a section import, source-relative images, duplicate and accented headings, a block anchor |
 
 ## Build them by hand

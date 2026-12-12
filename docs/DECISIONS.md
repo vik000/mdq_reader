@@ -537,3 +537,19 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - Results are not highlighted where they appear in the document: mdq interpolates them as plain text and gives
   no output positions.
+
+## R4.4 Valuation-time picker
+**Decisions**
+- A **Valuation** section at the top of the data panel, shown when the project has exchange rates or a
+  conversion is unresolved for want of one. A list offers "Latest observation (<time>)" (the default) and every
+  observation time in the rates file, newest first; "Other time" takes any time in mdq's form
+  (`2026-12-01T16:00:00Z`, seconds and a zone required). The panel says which time is in use and how many
+  observations the rates file holds.
+- The choice applies to every document in the tab (a project is valued at one time) and survives reloads
+  (`sessionStorage`). "Latest observation" sends no time, so the server picks the newest observation again on
+  every render: adding a rate to the file moves the default forward.
+- mdq picks the observation (spec 8.8: the latest at or before the valuation time, same pair and market); the
+  reader only passes the time. A time before every observation is MDQ_SOURCE_UNRESOLVED (no stale or later rate
+  is substituted); a malformed time is a warning and the latest observation is used.
+- Times are shown exactly as written in the rates file (with their offset); the page never reads the clock or
+  converts zones.

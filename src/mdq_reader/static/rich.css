@@ -34,3 +34,8 @@
 .mdq-ext { margin: 1rem 0; padding: 0.4rem 1rem; border: 1px dashed #d0d7de; border-radius: 6px; }
 .mdq-ext::before { content: attr(data-mdq-ext); display: block; font: 0.75rem ui-monospace, "SF Mono", Menlo, monospace;
                    color: #57606a; }
+
+/* R3.4 footnotes and citations (mdq resolves citations into text and a "References" list) */
+.document .footnote-ref a, main .footnote-ref a { text-decoration: none; }
+.document .footnotes, main .footnotes { font-size: 0.9em; color: #57606a; }
+#references + ul { list-style: none; padding-left: 1.5em; text-indent: -1.5em; }

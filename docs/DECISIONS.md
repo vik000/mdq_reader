@@ -366,3 +366,17 @@ Per feature. Veto by editing or telling me.
 **Open**
 - mdq does not interpolate variables in container attributes: `:::details {title="{{plan}}"}` fails with
   MDQ_UNDEFINED_VARIABLE even when `plan` is defined (also for a `:::for` loop variable). Library follow-up.
+
+## R3.4 Footnotes, citations, conditions and loops
+**Decisions**
+- All four are evaluated by mdq before the reader sees the Markdown, in both profiles: conditions and loops are
+  replaced by their result (an excluded branch's imports are never read), citations become `(Knuth 1984, p. 12)`
+  plus a `## References` list, footnotes are renamed on import. The reader adds nothing but styling: no
+  second evaluation, no citation formatting of its own.
+- Footnotes keep the R1.2 markdown-it plugin (both renderers). The References list gets a hanging indent
+  (`#references + ul`).
+- Fixture `r3_4_notes_logic.mdq` covers all four, including a kept and an excluded `:::if` (with an import) and a
+  `:::for` producing task-list items; a test nests a loop in a details and a condition around a callout.
+
+**Sacrifices**
+- Citations are not links to their bibliography entry and have no hover preview: mdq emits plain text.

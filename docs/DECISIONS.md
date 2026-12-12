@@ -568,3 +568,28 @@ Per feature. Veto by editing or telling me.
 
 **Sacrifices**
 - The standalone `mdq-reader render` page has no calc toggle (dev tool; not needed to check documents).
+
+## R4.6 Gate
+**Decisions**
+- "Results match library vectors" = every calc, unit and currency conformance case of the pinned mdq (86 cases,
+  rule families CALC, UCAT, UNIT, FX; spec 8.9's ten vectors included) runs through the reader's own API in both
+  renderers. An expected output must render to exactly the HTML of the library's expected Markdown (so every value
+  matches digit for digit); an expected diagnostic must have the same code, path and line. The cases are copied
+  by `scripts/sync_library_vectors.py` into `tests/fixtures/r4/library-vectors.json` with the mdq commit and the
+  source files' sha256; a test fails if that commit is not the pinned one. The two cases that give undeclared
+  `inputs` go in through a declaration and the Inputs API instead (the reader only asks for declared variables).
+- "Decimals never pass through binary float" = (1) no JSON number with a fraction in any API answer (all samples,
+  all vectors; the tests parse with a `parse_float` that fails); (2) no `float(` in the reader's Python and every
+  `json.loads` uses `parse_float=Decimal`; no `parseFloat`, `Number(`, `toFixed`, `toPrecision` or
+  `valueAsNumber` in the page's JavaScript, and no `<input type="number">`; (3) a 29-digit input and mdq's
+  28-digit results reach the variables, the panel and the document unchanged (browser test).
+- "Units shown with the catalogue version" = every unit in the Calculations section carries "(MDQ unit catalogue
+  <version>)" with the version of the pinned mdq, and the section ends with "Units: MDQ unit catalogue <version>".
+- Browser tour (`08-calc`): inputs, units, exact results, a different valuation time changing the converted
+  amounts in the document and the panel, calc source with results.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq PR 3 (E8.1e) must be merged before `r4` goes to main, then the pin moved to the merge commit and the
+  vectors re-synced (`uv run python scripts/sync_library_vectors.py ../mdq`).

@@ -82,10 +82,21 @@ uv run mdq-reader serve samples/05-problems/hostile-rich.md --open   # nothing i
 uv run mdq-reader render samples/07-rich/index.mdq --open           # standalone page: no scripts, so maths and diagrams stay as source
 ```
 
+Variables and calculations (R4): the **Data** panel (`D`) shows inputs, variables, calc results with their units
+and the exchange rate a conversion used; **Calc** (`C`) shows the calc blocks in the document with their results:
+
+```
+uv run mdq-reader serve samples/08-calc/solar.mdq --open   # type a client and a discount, Apply; then change Valuation
+uv run mdq-reader serve samples/01-trip-budget/trip.mdq --open
+```
+
+Exchange rates come from `samples/08-calc/.mdq-reader/rates.json` (add an observation and Reload to see the
+default valuation move); nothing is fetched.
+
 It prints an `open:` address with a one-time token: open it in your browser, or add `--open` and it opens
 by itself. Edit the document and press
 **Reload** (or `R`) to see the change. It also prints a ready-made `curl` command for the API. Add `-d '{"path": "handbook/glossary.md"}'`
 to render another document under the root.
 
-The reader compiles with no inputs or snapshot until sources and policy arrive (R5), so 04-portfolio shows its
-MDQ_SOURCE_UNRESOLVED diagnostic in the reader.
+The reader has no snapshots until sources and policy arrive (R5), so 04-portfolio shows MDQ_SOURCE_UNRESOLVED for
+its sourced `price` (its `quarter` input can be typed in the Data panel).

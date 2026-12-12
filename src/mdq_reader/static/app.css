@@ -92,7 +92,8 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .mdqr-rows th, .mdqr-rows td { padding: 0.15rem 0.3rem; vertical-align: top; text-align: left;
                                border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.mdqr-rows th { width: 45%; font-weight: 500; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-rows th { width: 45%; font-weight: 500; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mdqr-rows td { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .mdqr-rows .depth-1 th { padding-left: 0.9rem; } .mdqr-rows .depth-2 th { padding-left: 1.5rem; }
 .mdqr-rows .depth-3 th, .mdqr-rows .depth-4 th, .mdqr-rows .depth-5 th, .mdqr-rows .depth-6 th { padding-left: 2.1rem; }

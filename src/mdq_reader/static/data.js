@@ -19,6 +19,7 @@ function rowsTable(rows, label) {
     const tr = el("tr", `kind-${r.kind} depth-${depth}`);
     const name = el("th", "", r.name);
     name.scope = "row";
+    name.title = name.textContent; // long names are cut with an ellipsis
     const value = el("td", "", r.kind === "null" ? "null" : r.text);
     value.title = r.kind; // number, string, boolean, null, list or map
     tr.append(name, value);
@@ -37,6 +38,7 @@ function declaredTable(declared) {
     const tr = el("tr", `kind-${d.type}`);
     const name = el("th", "", d.name);
     name.scope = "row";
+    name.title = name.textContent; // long names are cut with an ellipsis
     const value = el("td", "", d.unit ? `${d.text} ${d.unit}` : d.text);
     const origin = d.source ? `${d.source}, retrieved ${d.retrieved_at}` : "typed in Inputs";
     value.title = `${d.type} · ${origin}`;
@@ -108,6 +110,7 @@ function resultRow(r, catalogue) {
   const tr = el("tr", `calc-${r.type}`);
   const name = el("th", "", r.name);
   name.scope = "row";
+  name.title = r.name;
   const value = el("td");
   const symbol = r.unit || r.currency;
   if (symbol && r.display === `${r.value} ${symbol}`) {

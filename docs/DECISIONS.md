@@ -630,3 +630,13 @@ Per feature. Veto by editing or telling me.
   as text, `createElement` restored, and the CSP strings unchanged. R3's tests still tolerate the old message;
   they simply no longer see it.
 - R3.6 open point (2) (a hostile label's `onerror` refused by the CSP while measuring) is unchanged.
+
+## R4.10 Ctrl+C pressed many times always exits cleanly (fix after review)
+- Victor's Mac run: `test_ctrl_c_stops_serve_cleanly[3]` exited -2 (killed by SIGINT). uvicorn handles SIGINT while
+  it runs, then puts back the handler it found (Python's default, which raises KeyboardInterrupt) and re-sends the
+  presses it caught; a press landing in that window escaped as an uncaught KeyboardInterrupt, and Python then ends
+  the process with SIGINT. Reproduced here on Linux with 20 quick presses.
+- Fix: `serve` installs its own SIGINT handler that only asks the server to stop (never raises), and ignores SIGINT
+  once the server has stopped. Only the main thread sets handlers (tests run `serve` in threads); when `main()` is
+  called from Python, the previous handler is put back, while the `mdq-reader` command keeps ignoring it until it
+  exits. R3.8's test is unchanged; `tests/test_r4_10_ctrl_c_presses.py` adds 3 to 20 presses at several speeds.

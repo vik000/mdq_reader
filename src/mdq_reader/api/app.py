@@ -5,7 +5,7 @@ file and keeps this contract.
 
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
-- `POST /api/render`, `GET /api/tree`, `GET /api/health` (token required).
+- `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -26,10 +26,10 @@ from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.mdq_adapter import compile_file
-from mdq_reader.host.project import default_entry, list_documents
+from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.render.html import render
 
-__all__ = ["IMAGE_TYPES", "RenderRequest", "create_app"]
+__all__ = ["IMAGE_TYPES", "RenderRequest", "SourceRequest", "create_app"]
 
 STATIC_DIR = Path(str(files("mdq_reader") / "static"))
 
@@ -42,6 +42,12 @@ IMAGE_TYPES = {
 # A document's image is shown inside <img>, where scripts never run. If someone opens it directly (an SVG can
 # hold scripts), `sandbox` and `default-src 'none'` still stop anything from running or loading.
 _FILE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}
+
+
+class SourceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # root-relative, `/`-separated
 
 
 class RenderRequest(BaseModel):
@@ -103,6 +109,16 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
         html = render(outcome.markdown, document=path) if outcome.markdown is not None else ""
         return {"path": path, "html": html, "diagnostics": [asdict(d) for d in outcome.diagnostics]}
+
+    @app.post("/api/source")
+    def source(req: SourceRequest) -> dict[str, object]:
+        """The text of a document or data file, for the source view. Problems are data, like /api/render."""
+        try:
+            src = read_source(root, req.path)
+        except SourceError as e:
+            return {"path": req.path, "text": None, "truncated": False,
+                    "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
+        return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
 
     @app.get("/api/tree")
     def tree() -> dict[str, object]:

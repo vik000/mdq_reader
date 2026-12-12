@@ -106,7 +106,7 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
   is R2.
-- Clicking a problem does not jump to the source yet (R2).
+- Clicking a problem does not jump to the source yet (R2). *Done in R2.4.*
 
 ## R1.5 Dev launcher
 **Decisions**
@@ -218,3 +218,24 @@ Per feature. Veto by editing or telling me.
 **Open**
 - The slug uses Python's Unicode tables (`unicodedata`), mdq uses its own generated tables; a character new in
   one Unicode version but not the other could differ. Better: mdq exposes `slugify` publicly (library follow-up).
+
+## R2.4 Source view and jump to a problem
+**Decisions**
+- `host/project.py: read_source(root, path) -> Source(path, text, truncated)`; `POST /api/source {"path"}` (token
+  required) -> `{path, text, truncated, diagnostics}`. Problems are data (HTTP 200, `text: null`):
+  `MDQ_READER_NOT_TEXT`, `MDQ_READER_NOT_FOUND`, `MDQ_READER_OUTSIDE_ROOT`.
+- Only text types are shown: `.md .mdq .yaml .yml .json .bib .csv .tsv .txt .toml`, hidden ones included
+  (`.mdq.yaml` problems must be viewable). Keys, archives and images are refused by suffix, before the disk is
+  touched. Symlinks and `..` are resolved before the root check. At most 2 MiB (then `truncated`). Invalid UTF-8
+  is shown with U+FFFD rather than refused, so a broken file can still be inspected.
+- The source view is for reading only; mdq still reads its own files through `DirectoryFS` when compiling.
+- Page: a "Source" button (and the `S` key) toggles the current document's source; a problem's `path:line:col`
+  is a button that opens that file with the line highlighted and the column's character marked, scrolled to the
+  middle. Columns count Unicode code points, as mdq does (`Array.from(line)` in JS); a test pins this down.
+  `Esc` or "Back to document" returns. File text is inserted as text nodes only.
+- The source view is an overlay, not a history entry: Back/Forward still move between documents.
+- Links to non-document files (`data/team.yaml`) now open in the source view (`/source/<path>`), replacing the
+  R2.2 sacrifice. The R2.2 test for that case was updated to the new behaviour.
+
+**Sacrifices**
+- No syntax highlighting, and mdq gives no end of span, so one character is marked rather than a range.

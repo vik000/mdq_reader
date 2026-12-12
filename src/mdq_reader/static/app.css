@@ -58,3 +58,21 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .outline a:hover { background: #eaeef2; }
 .outline .level-2 a { padding-left: 1rem; }
 .outline .level-3 a { padding-left: 1.8rem; color: var(--muted); }
+
+.problems button.where { font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent);
+                         background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.bar button[aria-pressed="true"] { background: #ddf4ff; border-color: var(--accent); }
+
+.source { max-width: 60rem; margin: 1rem auto 4rem; padding: 0 1rem; }
+.source-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 0.5rem; }
+.source-bar .path { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 600; }
+.source-bar .note { color: var(--muted); font-size: 0.9em; }
+.source-bar button { margin-left: auto; font: inherit; padding: 0.2rem 0.8rem; border: 1px solid var(--line);
+                     border-radius: 6px; background: var(--bg-soft); cursor: pointer; }
+.source-text { margin: 0; padding: 0.6rem 0; background: var(--bg-soft); border-radius: 6px; overflow: auto;
+               font: 0.85em/1.5 ui-monospace, "SF Mono", Menlo, monospace; counter-reset: line; }
+.source-text .line { display: block; padding: 0 1rem 0 0; white-space: pre; min-height: 1.5em; }
+.source-text .line::before { counter-increment: line; content: counter(line); display: inline-block; width: 3.5rem;
+                             padding-right: 1rem; text-align: right; color: var(--muted); user-select: none; }
+.source-text .line.hit { background: #fff8c5; }
+.source-text mark { background: var(--bad); color: #fff; border-radius: 2px; }

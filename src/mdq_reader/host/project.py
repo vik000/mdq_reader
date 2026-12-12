@@ -9,8 +9,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["DOCUMENT_SUFFIXES", "ENTRY_NAMES", "MAX_DEPTH", "MAX_ENTRIES", "Tree", "TreeEntry", "default_entry",
-           "is_document", "list_documents"]
+__all__ = ["DOCUMENT_SUFFIXES", "ENTRY_NAMES", "MAX_DEPTH", "MAX_ENTRIES", "MAX_SOURCE_BYTES", "SOURCE_SUFFIXES",
+           "Source", "SourceError", "Tree", "TreeEntry", "default_entry", "is_document", "list_documents",
+           "read_source"]
 
 DOCUMENT_SUFFIXES = (".md", ".mdq")
 # Opened first when a folder is opened without naming a document, in this order.
@@ -94,3 +95,48 @@ def default_entry(root: str | os.PathLike[str], folder: str = "") -> str | None:
         if candidate.is_file() and not candidate.is_symlink():
             return f"{folder.strip('/')}/{name}" if folder.strip("/") else name
     return None
+
+
+# --- source files (R2.4) -------------------------------------------------------------------------------------
+
+# Text files the source view may show: documents and what they read (metadata, data, bibliographies).
+SOURCE_SUFFIXES = (*DOCUMENT_SUFFIXES, ".yaml", ".yml", ".json", ".bib", ".csv", ".tsv", ".txt", ".toml")
+MAX_SOURCE_BYTES = 2 * 1024 * 1024  # a bigger file is shown in part
+
+
+class SourceError(Exception):
+    """The file cannot be shown; `code` is an MDQ_READER_* diagnostic code."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Source:
+    path: str
+    text: str
+    truncated: bool = False
+
+
+def read_source(root: str | os.PathLike[str], path: str) -> Source:
+    """The text of the root-relative file `path`, for showing it (never for compiling: mdq reads its own files).
+
+    Only text types in SOURCE_SUFFIXES, only under `root` (symlinks and `..` resolved first), at most
+    MAX_SOURCE_BYTES. Invalid UTF-8 shows as U+FFFD instead of failing, so a broken file can still be looked at.
+    """
+    root_path = Path(root).resolve()
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise SourceError("MDQ_READER_NOT_FOUND", "no such file")
+    if not path.lower().endswith(SOURCE_SUFFIXES):
+        raise SourceError("MDQ_READER_NOT_TEXT", "the source view shows documents, metadata and data files only")
+    target = (root_path / path.lstrip("/")).resolve()
+    if not target.is_relative_to(root_path):
+        raise SourceError("MDQ_READER_OUTSIDE_ROOT", "the file is outside the opened folder")
+    if not target.is_file():
+        raise SourceError("MDQ_READER_NOT_FOUND", "no such file")
+    with open(target, "rb") as f:
+        data = f.read(MAX_SOURCE_BYTES + 1)
+    truncated = len(data) > MAX_SOURCE_BYTES
+    return Source(target.relative_to(root_path).as_posix(), data[:MAX_SOURCE_BYTES].decode("utf-8", "replace"),
+                  truncated)

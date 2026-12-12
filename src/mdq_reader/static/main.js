@@ -205,7 +205,10 @@ async function openSource(path, line = null, column = null) {
     ui.sourcePath.textContent = result.path;
     const lines = result.text.replace(/\r\n?/g, "\n").split("\n");
     if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-    ui.sourceText.replaceChildren(...lines.map((text, i) => sourceLine(text, i + 1, line, column)));
+    // A fragment, not replaceChildren(...lines): spreading 100,000+ lines would exceed the argument limit.
+    const fragment = document.createDocumentFragment();
+    lines.forEach((text, i) => fragment.append(sourceLine(text, i + 1, line, column)));
+    ui.sourceText.replaceChildren(fragment);
     const where = line ? `line ${line}${column ? `, column ${column}` : ""}` : "";
     ui.sourceNote.textContent = [where, result.truncated ? "file too big: only its beginning is shown" : ""]
       .filter(Boolean).join(" · ");

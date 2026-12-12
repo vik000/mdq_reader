@@ -290,3 +290,6 @@ Per feature. Veto by editing or telling me.
   macOS: `uv run playwright install webkit && uv run pytest -q -m browser`.
 - mdq is fail-fast, so a document with two problems shows only the first (as in R1); a cycle shows on the file
   that closes the loop.
+- Fix found in the final review (R2.4): the source view inserted lines with `replaceChildren(...lines)`, which
+  throws past the engine's argument limit on very long files; it now builds a fragment. Covered by a browser
+  test with 300,000 lines.

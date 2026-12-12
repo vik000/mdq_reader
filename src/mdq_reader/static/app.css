@@ -148,3 +148,9 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .settings .note.bad { color: var(--bad); }
 .settings table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
 .settings th, .settings td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+/* R5.2 Sources section */
+.mdqr-sources .origin { color: var(--muted); font-size: 0.85em; }
+.mdqr-sources tr.source-missing .value, .mdqr-sources tr.source-changed .value { color: var(--accent); }
+.mdqr-source-controls { display: grid; gap: 0.4rem; margin-top: 0.5rem; }
+.mdqr-source-controls button { justify-self: start; font: inherit; padding: 0.15rem 0.7rem; }

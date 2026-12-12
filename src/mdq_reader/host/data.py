@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 __all__ = ["CalcBlockData", "CalcResult", "Declared", "DocumentData", "InputSpec", "ObservationData", "Row",
-           "decimal_text", "rows"]
+           "SourceSpec", "decimal_text", "rows"]
 
 # Limits for the variables panel: a variable file can be large, the panel is for reading, not for dumping data.
 MAX_ROWS = 2000
@@ -113,6 +113,23 @@ class InputSpec:
     type: str  # number | string | boolean | date
     unit: str | None
     value: str | None  # what the user supplied, as text; None = not supplied
+
+
+@dataclass(frozen=True)
+class SourceSpec:
+    """A variable the document declares with a network source (F16, R5): where it would come from, and what the
+    project's snapshot holds for it. Nothing here was fetched by opening the document."""
+
+    name: str
+    type: str  # number | string | boolean | date
+    unit: str | None
+    url: str | None  # the URL with its arguments filled in (http sources); None for other kinds
+    host: str | None  # the URL's host name, what the user approves
+    kind: str  # "http", or a `reader:` kind the reader does not support
+    named: str | None  # the named source under `sources:`, if any
+    status: str  # "recorded": the snapshot has a value; "missing": none yet; "changed": the declaration changed
+    value: str | None  # the recorded value as text (numbers exact), None if none
+    retrieved_at: str | None  # when it was retrieved
 
 
 @dataclass(frozen=True)

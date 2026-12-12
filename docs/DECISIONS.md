@@ -690,3 +690,31 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - Settings are global for the user, not per project (a per-project setting would have to live outside the project
   anyway, so it is the same as a per-document approval, R5.3).
+
+## R5.2 Snapshots and offline replay
+**Decisions**
+- `host/snapshots.py`: one file per document, `.mdq-reader/snapshots/<document path>.json` under the root:
+  `{version: 1, document, refreshed_at, entries: [mdq snapshot entries]}`. A number's value is written as decimal
+  text and read back as `Decimal` (never a JSON float). The file is checked strictly (keys, types, size 4 MiB,
+  1000 entries); a broken one is one warning (`MDQ_READER_BAD_SNAPSHOT`) and the document opens as if nothing were
+  recorded. mdq checks the values (key form, type, unit) and refuses an entry whose declaration changed.
+- The project is untrusted: reading and writing never go through a symbolic link anywhere under `.mdq-reader/`
+  (a link as the snapshot file is refused too, never written through), so a project cannot make Refresh write
+  outside it. Writes are atomic (temporary file + rename).
+- Every render replays the document's snapshot: `compile_file(..., snapshot=entries)`. Entries for variables the
+  document no longer declares are left out (mdq would refuse them) and listed as `unused`.
+- **Opening never fetches.** A sourced variable with no recorded value stops mdq (fail-fast). Like R4.8's inputs,
+  that is a request, not a failure: the API says `needs_refresh: [names]` and the page shows "This document gets
+  values from the network ... Nothing has been fetched" instead of an error. A recorded value whose declaration
+  changed since (mdq: "does not match its declaration") is marked `changed` and also needs a refresh.
+- API: `POST /api/render` adds `sources: {declared: [{name, type, unit, url, host, kind, named, status, value,
+  retrieved_at}], snapshot: {path, exists, refreshed_at}, unused}` and `needs_refresh`.
+- Page: a **Sources** section at the top of the data panel: each sourced value with its recorded value and time
+  (exact text), or "not fetched yet", and its host (URL in the tooltip); a line saying where the snapshot is.
+- The dev tool's `render` and `check` replay snapshots too.
+- `samples/04-portfolio` gets `.mdq-reader/snapshots/portfolio.mdq.json` (the same recorded price as its
+  `snapshot.json`, which stays for the library's own `mdq build --snapshot` example), so it opens with its value.
+
+**Sacrifices**
+- mdq is fail-fast: with two sourced values missing, the document shows nothing until both are recorded (no
+  partial results). The card lists every missing one.

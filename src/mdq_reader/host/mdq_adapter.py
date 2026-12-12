@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache
 from pathlib import Path, PurePath
+from urllib.parse import urlsplit
 
 import mdq
 
@@ -22,6 +23,7 @@ from mdq_reader.host.data import (
     DocumentData,
     InputSpec,
     ObservationData,
+    SourceSpec,
     decimal_text,
     rows,
 )
@@ -59,10 +61,20 @@ class Outcome:
     profile: str = PROFILE  # the mdq export profile used: "rich" keeps rich constructs as written
     data: DocumentData | None = None  # variables and calc results (R4); None if compiling failed
     inputs: tuple[InputSpec, ...] = ()  # host-supplied variables the user can fill in, even if compiling failed
+    sources: tuple[SourceSpec, ...] = ()  # variables with a network source (R5), even if compiling failed
+    unused: tuple[str, ...] = ()  # snapshot entries for variables the document no longer declares (not passed)
 
     @property
     def ok(self) -> bool:
         return self.markdown is not None
+
+    @property
+    def needs_refresh(self) -> tuple[str, ...]:
+        """The sourced variables with no usable recorded value, when that is why compiling stopped (R5.2: the page
+        then says nothing was fetched and how to refresh, instead of reporting a failure). Empty otherwise."""
+        if self.ok or not any(d.hint in (SNAPSHOT_HINT, CHANGED_HINT) for d in self.diagnostics):
+            return ()
+        return tuple(s.name for s in self.sources if s.status != "recorded")
 
     @property
     def needs_inputs(self) -> tuple[str, ...]:
@@ -75,7 +87,8 @@ class Outcome:
 
 def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bool = True,
                  inputs: Mapping[str, str] | None = None, observations: Sequence[Mapping[str, str]] = (),
-                 valuation: str | None = None, show_calc: bool = False) -> Outcome:
+                 valuation: str | None = None, show_calc: bool = False,
+                 snapshot: Sequence[Mapping[str, object]] = ()) -> Outcome:
     """Compile the document `path` (relative to `root`, `/`-separated) offline.
 
     `rich`: keep MDQ's rich constructs for the rich renderer (profile `rich`, when this mdq has it); False gives
@@ -84,6 +97,8 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
     from the declarations (a number becomes an exact Decimal). Unknown names and malformed values are reported.
     `observations` and `valuation`: exchange rates for `to <currency>` conversions (host/rates.py).
     `show_calc`: keep the ```calc blocks' source in the Markdown (the calc source toggle, R4.5).
+    `snapshot`: recorded values of the document's sourced variables (host/snapshots.py, R5.2). Compiling never
+    fetches: a sourced variable without an entry stops compiling (Outcome.needs_refresh says which).
 
     File access is confined to `root` by mdq itself: absolute paths, `..` escapes and symlinks leading out are
     reported as MDQ_SECURITY_DENIED. Problems in the document become diagnostics; only programming errors
@@ -99,18 +114,25 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
 
     profile = RICH_PROFILE if rich and rich_profile_supported() else PROFILE
     fs = mdq.DirectoryFS(root_path)
-    specs = _host_inputs(path, fs, inputs or {})
+    declarations = _declarations(path, fs)
+    specs = _host_inputs(declarations, inputs or {})
+    entries, unused = _usable_entries(declarations, snapshot)
+    sources = _sources(declarations, entries)
     typed, problems = _typed_inputs(specs, inputs or {})
     if problems:
-        return Outcome(None, problems, profile, inputs=specs)
+        return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused)
     try:
         result = mdq.compile(path, fs, profile=profile, inputs=typed or None,
                              calc_blocks="keep" if show_calc else "remove",
-                             observations=[dict(o) for o in observations] or None, valuation=valuation)
+                             observations=[dict(o) for o in observations] or None, valuation=valuation,
+                             snapshot=[dict(e) for e in entries] or None)
     except mdq.MdqError as e:
         # Only document problems are caught: any other exception is a bug and should surface as a traceback.
-        return Outcome(None, (_diagnostic(e, bool(observations)),), profile, inputs=specs)
-    return Outcome(result.markdown, (), profile, _data(result), specs)
+        d = _diagnostic(e, bool(observations), bool(entries))
+        if d.hint == CHANGED_HINT:
+            sources = tuple(_changed(s) if f"'{s.name}'" in d.message else s for s in sources)
+        return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused)
+    return Outcome(result.markdown, (), profile, _data(result), specs, sources, unused)
 
 
 @cache
@@ -136,15 +158,50 @@ def unit_catalogue_version() -> str:
     return _catalogue().version
 
 
-def _host_inputs(path: str, fs: mdq.DirectoryFS, given: Mapping[str, str]) -> tuple[InputSpec, ...]:
-    """The document's host-supplied variables (declared with a type and no source). If the declarations cannot
-    be read, compiling reports the same problem, so none are offered here."""
+def _declarations(path: str, fs: mdq.DirectoryFS) -> tuple[mdq.SourceDeclaration, ...]:
+    """The document's declared variables (offline). If they cannot be read, compiling reports the same problem, so
+    none are offered here."""
     try:
-        declarations = mdq.validate_sources(path, fs)
+        return mdq.validate_sources(path, fs)
     except mdq.MdqError:
         return ()
+
+
+def _host_inputs(declarations: tuple[mdq.SourceDeclaration, ...], given: Mapping[str, str]) -> tuple[InputSpec, ...]:
+    """The document's host-supplied variables (declared with a type and no source)."""
     return tuple(InputSpec(d.name, d.type, d.unit, given.get(d.name) or None)
                  for d in declarations if d.source is None)
+
+
+def _usable_entries(declarations: tuple[mdq.SourceDeclaration, ...], snapshot: Sequence[Mapping[str, object]]
+                    ) -> tuple[tuple[Mapping[str, object], ...], tuple[str, ...]]:
+    """Snapshot entries for variables the document still declares with a source, and the names of the others
+    (left over from an earlier version of the document: mdq would refuse them, so they are left out and shown)."""
+    sourced = {d.name for d in declarations if d.source is not None}
+    used = tuple(e for e in snapshot if e.get("name") in sourced)
+    unused = tuple(str(e.get("name")) for e in snapshot if e.get("name") not in sourced)
+    return used, unused
+
+
+def _sources(declarations: tuple[mdq.SourceDeclaration, ...], entries: tuple[Mapping[str, object], ...]
+             ) -> tuple[SourceSpec, ...]:
+    recorded = {e["name"]: e for e in entries}
+    out = []
+    for d in declarations:
+        if d.source is None:
+            continue
+        e = recorded.get(d.name)
+        host = urlsplit(d.url).hostname if d.url else None
+        kind = str(d.source.get("kind") or "")
+        out.append(SourceSpec(
+            d.name, d.type, d.unit, d.url, host, kind if kind == "http" else f"reader:{d.source.get('reader')}",
+            d.source.get("named"), "missing" if e is None else "recorded",
+            None if e is None else _value_text(e["value"]), None if e is None else str(e["retrieved_at"])))
+    return tuple(out)
+
+
+def _changed(s: SourceSpec) -> SourceSpec:
+    return SourceSpec(s.name, s.type, s.unit, s.url, s.host, s.kind, s.named, "changed", None, s.retrieved_at)
 
 
 # A plain decimal as typed by a person: no exponent, no thousands separators, no "NaN"/"inf".
@@ -224,15 +281,26 @@ LEAVES_ROOT_HINT = (
 
 INPUT_HINT = "The document asks the reader for this value: fill it in under Inputs."
 RATES_HINT = "Check the exchange rates in .mdq-reader/rates.json."
+SNAPSHOT_HINT = ("Nothing has been fetched: opening a document never uses the network. Approve the document and "
+                 "press Refresh under Sources to record its values.")
+CHANGED_HINT = ("The document's source declaration changed since its value was recorded: press Refresh under "
+                "Sources to record it again.")
+BAD_SNAPSHOT_HINT = "Check the document's snapshot in .mdq-reader/snapshots/, or press Refresh to record it again."
 CONVERSION_HINT = ("Currency conversions need an exchange rate observed at or before the valuation time: "
                    "add one to .mdq-reader/rates.json or pick another valuation time.")
 
 
-def _diagnostic(e: mdq.MdqError, with_rates: bool = False) -> Diagnostic:
+def _diagnostic(e: mdq.MdqError, with_rates: bool = False, with_snapshot: bool = False) -> Diagnostic:
     message = str(e)
     hint = None
     if e.code == "MDQ_SOURCE_INVALID" and e.path is None and with_rates:
         hint = RATES_HINT  # mdq checked the observations we passed and refused one
+    if e.code == "MDQ_SOURCE_INVALID" and e.path is None and with_snapshot and message.startswith("snapshot entry"):
+        hint = BAD_SNAPSHOT_HINT  # mdq refused a recorded entry
+    if e.code == "MDQ_SOURCE_UNRESOLVED" and message.startswith("no snapshot entry for"):
+        hint = SNAPSHOT_HINT
+    if e.code == "MDQ_SOURCE_UNRESOLVED" and message.endswith("does not match its declaration"):
+        hint = CHANGED_HINT
     if e.code == "MDQ_SOURCE_UNRESOLVED" and ("exchange-rate observation" in message
                                               or "valuation timestamp" in message):
         hint = CONVERSION_HINT

@@ -206,7 +206,7 @@ function valuationPicker(v, onValuation) {
   return box;
 }
 
-function section(title, ...children) {
+export function section(title, ...children) {
   const s = el("section", "mdqr-data-section");
   s.append(el("h2", "", title), ...children);
   return s;
@@ -215,9 +215,14 @@ function section(title, ...children) {
 /** Fill `panel` from a render answer. Returns true if there is anything to show.
  *  `inputValues`: what the user typed for this document; `onApply(values)`: re-render with new inputs. */
 export function showData(panel, result, {
-  inputValues = {}, onApply = () => {}, onOpenSource = () => {}, onValuation = () => {},
+  inputValues = {}, onApply = () => {}, onOpenSource = () => {}, onValuation = () => {}, extra = [],
 } = {}) {
   const sections = [];
+  // `extra`: functions (result) => section | null placed first (R5: the Sources section)
+  for (const make of extra) {
+    const s = make(result);
+    if (s) sections.push(s);
+  }
   const v = result.valuation;
   const needsRates = (result.diagnostics || []).some((d) => d.code === "MDQ_SOURCE_UNRESOLVED"
     && d.hint && d.hint.includes("valuation time"));

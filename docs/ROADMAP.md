@@ -2,14 +2,14 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R2.5 broken-link check. R2 is built on the `r2` branch and reviewed as one PR.
+**Last update:** R2.6 gate. R2 complete on branch `r2` (gate: WebKit run on macOS pending), awaiting review. R2 is built on the `r2` branch and reviewed as one PR.
 
 ## Milestones
 
 | Milestone | Status | Needs from mdq |
 |---|---|---|
 | R1 Render one file | done | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
-| R2 Navigate a project | in progress (branch `r2`) | F03-F07: done in mdq 0b20746 |
+| R2 Navigate a project | done on branch `r2` (gate: WebKit run on macOS pending) | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | not started | F09, F10 |
 | R4 Variables and calculations | not started | F08, F11-F15 |
 | R5 Sources and policy | not started | F16-F19 |
@@ -39,5 +39,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2.3 Anchors: heading ids use mdq's portable slugs; in-page links and an outline (TOC) panel | done | | 0 |
 | R2.4 Source view; clicking a problem opens the file at its line | done | | 0 |
 | R2.5 Broken-link check: missing documents, anchors and images become warnings; `mdq-reader check` | done | | 0 |
-| R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | not started | | 1 |
-| **Total** | | | **1** |
+| R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | done | | 0 |
+| **Total** | | | **0** |

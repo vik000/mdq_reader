@@ -1,4 +1,4 @@
-// The data panel (R4): the document's inputs, variables, declared values and calc results. Text only: nothing in here is ever
+// The data panel (R4): valuation time, the document's inputs, variables, declared values and calc results. Text only: nothing in here is ever
 // parsed as HTML, and numbers stay the exact decimal text the server sent (no parseFloat, no arithmetic).
 
 /** Create an element with a class and text content. */
@@ -147,6 +147,57 @@ function calcBlocks(blocks, catalogue, onOpenSource) {
   return [...parts, version];
 }
 
+/** The valuation-time picker (R4.4). Currency conversions use the latest exchange-rate observation at or before
+ *  this time. `onValuation(time | null)`: null = back to the default (the latest observation). */
+function valuationPicker(v, onValuation) {
+  const box = el("div", "mdqr-valuation");
+  const select = el("select");
+  select.setAttribute("aria-label", "Valuation time");
+  const latest = el("option", "", v.choices.length ? `Latest observation (${v.choices[v.choices.length - 1]})`
+    : "Latest observation (none)");
+  latest.value = "";
+  select.append(latest);
+  for (const t of [...v.choices].reverse()) {
+    const o = el("option", "", t);
+    o.value = t;
+    select.append(o);
+  }
+  const custom = !v.default && !v.choices.includes(v.value);
+  if (custom) {
+    const o = el("option", "", `${v.value} (typed)`);
+    o.value = v.value;
+    select.append(o);
+  }
+  select.value = v.default ? "" : v.value;
+  select.addEventListener("change", () => onValuation(select.value || null));
+
+  const form = el("form", "mdqr-valuation-other");
+  const label = el("label", "", "Other time");
+  label.htmlFor = "mdqr-valuation-time";
+  const field = el("input");
+  field.id = "mdqr-valuation-time";
+  field.type = "text";
+  field.placeholder = "2026-12-01T16:00:00Z";
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  if (custom) field.value = v.value;
+  const go = el("button", "", "Use");
+  go.type = "submit";
+  form.append(label, field, go);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    onValuation(field.value.trim() || null);
+  });
+
+  const used = el("p", "note", v.value
+    ? `Converting at ${v.value}${v.default ? " (latest observation)" : ""}.`
+    : "No exchange rates: currency conversions cannot be resolved.");
+  const count = el("p", "note", `${v.observations} exchange-rate observation${v.observations === 1 ? "" : "s"} `
+    + "in .mdq-reader/rates.json");
+  box.append(select, form, used, count);
+  return box;
+}
+
 function section(title, ...children) {
   const s = el("section", "mdqr-data-section");
   s.append(el("h2", "", title), ...children);
@@ -155,8 +206,14 @@ function section(title, ...children) {
 
 /** Fill `panel` from a render answer. Returns true if there is anything to show.
  *  `inputValues`: what the user typed for this document; `onApply(values)`: re-render with new inputs. */
-export function showData(panel, result, { inputValues = {}, onApply = () => {}, onOpenSource = () => {} } = {}) {
+export function showData(panel, result, {
+  inputValues = {}, onApply = () => {}, onOpenSource = () => {}, onValuation = () => {},
+} = {}) {
   const sections = [];
+  const v = result.valuation;
+  const needsRates = (result.diagnostics || []).some((d) => d.code === "MDQ_SOURCE_UNRESOLVED"
+    && d.hint && d.hint.includes("valuation time"));
+  if (v && (v.observations > 0 || needsRates)) sections.push(section("Valuation", valuationPicker(v, onValuation)));
   const inputs = result.inputs || [];
   if (inputs.length) sections.push(section("Inputs", inputsForm(inputs, inputValues, onApply)));
   const data = result.data;

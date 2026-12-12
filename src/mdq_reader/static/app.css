@@ -115,3 +115,11 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-calc .unit-name, .mdqr-calc .fx { color: var(--muted); font-size: 0.85em; font-family: system-ui, sans-serif; }
 .mdqr-calc .fx { text-align: left; }
 .mdqr-catalogue { color: var(--muted); font-size: 0.9em; margin: 0.2rem 0 0; }
+.mdqr-valuation select, .mdqr-valuation input { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--line);
+                                                 border-radius: 4px; background: #fff; max-width: 100%; }
+.mdqr-valuation select { width: 100%; }
+.mdqr-valuation-other { display: flex; gap: 0.3rem; align-items: center; margin-top: 0.4rem; flex-wrap: wrap; }
+.mdqr-valuation-other input { flex: 1 1 9rem; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-valuation-other button { font: inherit; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 6px;
+                               background: var(--bg-soft); cursor: pointer; }
+.mdqr-valuation .note { margin: 0.3rem 0 0; }

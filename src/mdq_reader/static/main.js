@@ -41,6 +41,15 @@ const fileButtons = new Map(); // root-relative path -> its button in the files 
 const INPUTS_KEY = "mdq-reader-inputs";
 const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
 let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
+// R4.4: the valuation time for currency conversions, for every document in this tab; null = latest observation.
+let valuation = sessionStorage.getItem("mdq-reader-valuation");
+
+function setValuation(next) {
+  valuation = next;
+  if (next === null) sessionStorage.removeItem("mdq-reader-valuation");
+  else sessionStorage.setItem("mdq-reader-valuation", next);
+  return load({ keepScroll: true });
+}
 let dataAvailable = false;
 
 function inputsFor(path) {
@@ -302,7 +311,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   const scrollY = window.scrollY;
   try {
     const asked = currentPath;
-    const result = await renderDocument(currentPath, mode, { inputs: inputsFor(currentPath) });
+    const result = await renderDocument(currentPath, mode, { inputs: inputsFor(currentPath), valuation });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
     if (asked === null && result.path !== null && Object.keys(inputsFor(result.path)).length) {
@@ -315,6 +324,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),
       onOpenSource: (path, line) => openSource(path, line),
+      onValuation: setValuation,
     });
     updateDataPanel();
     ui.path.textContent = result.path || "";

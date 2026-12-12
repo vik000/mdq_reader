@@ -53,7 +53,7 @@ def test_document_problems_are_data_not_http_errors(tmp_path):
     assert r.json()["html"] == ""
     assert r.json()["diagnostics"] == [
         {"code": "MDQ_CALC_ERROR", "message": "cannot add money (EUR) and a quantity in kg",
-         "path": "bad-calc.mdq", "line": 6, "column": 15, "severity": "error"}
+         "path": "bad-calc.mdq", "line": 6, "column": 15, "severity": "error", "hint": None}
     ]
 
 

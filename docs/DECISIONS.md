@@ -107,3 +107,18 @@ Per feature. Veto by editing or telling me.
 - Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
   is R2.
 - Clicking a problem does not jump to the source yet (R2).
+
+## R1.5 Dev launcher
+**Decisions**
+- `mdq-reader serve FILE [--root DIR] --open`: a background thread waits for uvicorn's `started` flag, then
+  opens `http://127.0.0.1:PORT/#t=TOKEN` in the default browser (10 s timeout, then it gives up quietly).
+- A flag on `serve` rather than a separate command: it stays inside the dev-only tool and Tauri replaces it.
+- Default root (render and serve, when `--root` is not given): walk up from the file's folder and take the
+  outermost folder holding a `.mdq.yaml`, never above the enclosing git repository or the home folder; with
+  none, the file's folder. A document may read anything in its project, so the project folder is the natural
+  root; the walk-up limits keep it from silently widening to a whole disk. `--root` always wins.
+- Hint: when mdq reports MDQ_SECURITY_DENIED because a `..` path "leaves the root", the diagnostic carries a
+  `hint` ("open its project folder instead (mdq-reader: --root DIR)"), shown in the page, the API and on stderr.
+  Absolute paths and symlinks out of the root get no hint: a wider root would not be the fix.
+- `Diagnostic` gains an optional `hint` field; the API's diagnostics now always include `"hint"` (null when
+  none), so the R1.3 contract test was updated for the new key.

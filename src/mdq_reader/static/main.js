@@ -30,6 +30,12 @@ function showProblems(diagnostics) {
       loc.className = "where";
       loc.textContent = where(d);
       li.append(code, " ", loc, loc.textContent ? " " : "", d.message); // text only: never parsed as HTML
+      if (d.hint) {
+        const hint = document.createElement("div");
+        hint.className = "hint";
+        hint.textContent = d.hint;
+        li.append(hint);
+      }
       return li;
     }),
   );

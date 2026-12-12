@@ -42,7 +42,9 @@ def page(title: str, body_html: str, diagnostics: Sequence[Diagnostic] = (), bas
     problems = ""
     if diagnostics:
         items = "".join(
-            f"<li><code>{escape(d.code)}</code> {escape(_where(d))} {escape(d.message)}</li>" for d in diagnostics
+            f"<li><code>{escape(d.code)}</code> {escape(_where(d))} {escape(d.message)}"
+            f"{f'<br><small>{escape(d.hint)}</small>' if d.hint else ''}</li>"
+            for d in diagnostics
         )
         problems = f'<section class="problems"><h2>Problems ({len(diagnostics)})</h2><ul>{items}</ul></section>\n'
     base = f'<base href="{escape(base_href, quote=True)}">\n' if base_href else ""

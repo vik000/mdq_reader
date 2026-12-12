@@ -15,3 +15,4 @@ class Diagnostic:
     line: int | None = None
     column: int | None = None
     severity: str = "error"  # mdq only reports errors today (fail-fast); kept for warnings later
+    hint: str | None = None  # what the reader suggests doing about it, if anything

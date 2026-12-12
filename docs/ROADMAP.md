@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R1.4 browser page.
+**Last update:** R1.5 dev launcher (`serve --open`).
 
 ## Milestones
 
@@ -26,6 +26,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.2 Render adapter: markdown-it-py (gfm-like + tasklists) + nh3; `mdq-reader render` command; problem samples | done | | 0 |
 | R1.3 Locked-down FastAPI server: 127.0.0.1, token, Host and Origin checks, CSP; `mdq-reader serve` | done | | 0 |
 | R1.4 Frontend: index.html, api.js, main.js, problems list, reload; document images via `/doc/` | done | | 0 |
-| R1.5 Dev launcher: start the server and open the page in the browser (dev-only, replaced by Tauri in R7) | todo | | 0.5 |
+| R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
 | R1.6 Gate: fixtures, Playwright in Chromium and WebKit | todo | | 1.5 |
-| **Total** | | | **about 2** |
+| **Total** | | | **about 1.5** |

@@ -592,4 +592,8 @@ Per feature. Veto by editing or telling me.
 - WebKit could not run in the development container (its download is blocked). The gate needs one run on macOS:
   `uv run playwright install webkit && uv run pytest -q -m browser`.
 - mdq PR 3 (E8.1e) must be merged before `r4` goes to main, then the pin moved to the merge commit and the
-  vectors re-synced (`uv run python scripts/sync_library_vectors.py ../mdq`).
+  vectors re-synced (`uv run python scripts/sync_library_vectors.py ../mdq`). *Done in R4.7.*
+
+## R4.7 mdq pin moved to master (after mdq PR 3 merged)
+- mdq PR 3 (E8.1e) was merged; the reader now pins its merge commit `4e93132` on master instead of the PR branch
+  head `7561059`, and the library vectors were re-synced from it (same 86 cases). Resolves the R4.6 open point.

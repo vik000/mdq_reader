@@ -8,6 +8,7 @@ Routes:
 - `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
 - `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
+- `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -38,6 +39,7 @@ from mdq_reader.host.mdq_adapter import (
     compile_file,
     declared_sources,
     document_policy,
+    fetch_source,
     rich_profile_supported,
     unit_catalogue_version,
 )
@@ -45,7 +47,8 @@ from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
-from mdq_reader.host.snapshots import Snapshot, load_snapshot
+from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
+from mdq_reader.host.transport import HttpsTransport
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -107,6 +110,12 @@ class PermissionRequest(BaseModel):
     allow: StrictBool  # True: approve the hosts the document's sources use; False: withdraw the approval
 
 
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # root-relative document
+
+
 class RevokeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -140,14 +149,19 @@ def _inside(root: Path, rel: str) -> bool:
     return (root / rel).resolve().is_relative_to(root)
 
 
+USER_AGENT = f"mdq-reader/{__version__}"
+
+
 def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
-               clock: Callable[[], str] = utc_now) -> FastAPI:
+               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
     folder was opened that has no index document (the page then asks the user to pick one).
 
     `user` holds the user's network settings and approvals (R5); None keeps them in memory only, with the network
-    off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one)."""
+    off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one). `transport` is used by
+    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it."""
     user = UserPolicy(None) if user is None else user
+    transport = HttpsTransport() if transport is None else transport
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
@@ -326,6 +340,49 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return {"path": req.path, "changed": False, "permission": current}
         user.approve(key, tuple(current["hosts"]), clock())  # type: ignore[arg-type]
         return {"path": req.path, "changed": True, "permission": _permission(req.path, sources)}
+
+    @app.post("/api/refresh")
+    def refresh(req: RefreshRequest) -> dict[str, object]:
+        """Fetch every sourced value of an approved document through mdq's resolver and record them in its
+        snapshot (R5.4). All or nothing: if one value fails, the snapshot is left as it was (no stale value is
+        mixed with fresh ones, and none replaces a failed one)."""
+        if not _inside(root, req.path) or not (root / req.path).is_file():
+            raise HTTPException(status_code=404)
+        sources = declared_sources(root, req.path)
+        permission = _permission(req.path, sources)
+        answer: dict[str, object] = {"path": req.path, "refreshed": False, "snapshot": None, "fetched": [],
+                                     "diagnostics": [], "permission": permission}
+        if permission is None:
+            return answer  # nothing to fetch
+        if permission["state"] != "approved":
+            answer["diagnostics"] = [asdict(Diagnostic("MDQ_READER_NOT_APPROVED", str(permission["message"]),
+                                                       path=req.path, hint="Nothing was fetched."))]
+            return answer
+        settings, _ = user.load()
+        grant = user.grant_for(_document_key(req.path))
+        layer = settings.layer(settings.trusted_hosts + (grant.hosts if grant else ()))
+        entries, fetched, problems = [], [], []
+        for s in sources:
+            got = fetch_source(root, req.path, s.name, transport=transport, retrieved_at=clock(), host_layer=layer,
+                               reader_layer=READER_POLICY, headers={"User-Agent": USER_AGENT})
+            if isinstance(got, Diagnostic):
+                problems.append(got)
+                fetched.append({"name": s.name, "host": s.host, "ok": False, "code": got.code})
+            else:
+                entries.append(got)
+                fetched.append({"name": s.name, "host": s.host, "ok": True, "code": None})
+        answer["fetched"] = fetched
+        if problems:
+            answer["diagnostics"] = [asdict(d) for d in problems]
+            return answer
+        try:
+            answer["snapshot"] = save_snapshot(root, req.path, entries, clock())
+        except (SnapshotError, OSError) as e:
+            answer["diagnostics"] = [asdict(Diagnostic("MDQ_READER_SNAPSHOT_NOT_WRITTEN", str(e), path=req.path,
+                                                       hint="The values were fetched but not recorded."))]
+            return answer
+        answer["refreshed"] = True
+        return answer
 
     @app.post("/api/revoke")
     def revoke(req: RevokeRequest) -> dict[str, object]:

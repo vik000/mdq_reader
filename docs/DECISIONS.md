@@ -742,3 +742,37 @@ Per feature. Veto by editing or telling me.
   documents with **Withdraw**.
 - `host_matches` mirrors mdq's host pattern rule (exact or `*.suffix`, not the apex) for display only.
 - R5.1's `test_get_settings_defaults` now expects the new `grants` key.
+
+## R5.4 Explicit refresh
+**Decisions**
+- `POST /api/refresh {path}` is the only route that uses the network. It fetches nothing unless the permission state
+  (R5.3) is `approved`; otherwise `MDQ_READER_NOT_APPROVED` and no transport call. Opening, rendering, checking and
+  the dev tool never call the transport.
+- mdq does the fetching (`mdq.test_source`, through `adapter.fetch_source`): it intersects the user's layer
+  (settings, trusted hosts and this document's approved hosts), the reader's layer (no redirects, one request at a
+  time) and every request in the document's files; checks every DNS answer against its blocked ranges (loopback,
+  private, link-local, metadata, CGNAT...), pins the connection to one checked address and verifies the peer;
+  enforces the time and size limits and the value's type. The reader supplies `retrieved_at` from its clock (mdq
+  never reads one) and a `User-Agent: mdq-reader/<version>` header (some APIs refuse requests without one).
+- **All or nothing**: every sourced value is fetched; if one fails, nothing is written and the previous snapshot
+  stays as it was. A refreshed view is therefore always one consistent recording, and a failed fetch never mixes
+  fresh and old values or replaces a value with nothing (spec 5: no silent stale substitution).
+- `host/transport.py: HttpsTransport` implements mdq's transport contract with the standard library: `resolve` =
+  `getaddrinfo` (every address; mdq checks them all); `get` connects to the address mdq chose (the name is never
+  resolved again: DNS rebinding cannot change the destination), TLS with the URL's host for SNI and certificate
+  checking against the operating system's trust store (`truststore`, new dependency: Python builds on macOS often
+  have no CA bundle of their own), HTTP/1.1 GET, `Accept-Encoding: identity`, no redirects followed, reads at most
+  `max_bytes + 1` bytes within the overall time limit, reports the socket's real peer address.
+- No proxy: a proxy makes the connection itself, so the pinned address could not be checked. A machine that can
+  only reach the internet through a proxy cannot refresh (documented sacrifice).
+- Errors carry only mdq's code and message; mdq reports a transport exception by its class name only, so no URL,
+  header or body text reaches the page.
+- Page: **Refresh** button in the Sources section when approved; afterwards the section says "Fetched N values and
+  recorded them in .mdq-reader/snapshots/..." or which values failed and that the snapshot was left as it was.
+- `create_app(..., transport=...)`: tests pass a scripted transport; the HTTPS transport itself is tested against a
+  local TLS server with a throw-away certificate (pinning, peer, limit, redirect not followed, certificate check,
+  time limit).
+
+**Sacrifices**
+- No proxy support, no HTTP/2, no retries, no parallel fetches (one request at a time, by the reader's policy).
+- A refresh fetches every sourced value of the document, not a chosen one.

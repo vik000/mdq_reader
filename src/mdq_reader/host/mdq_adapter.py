@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache
@@ -30,7 +30,7 @@ from mdq_reader.host.data import (
 from mdq_reader.host.diagnostics import Diagnostic
 
 __all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "PolicyView", "RequestLayer", "check_policy_layer", "compile_file",
-           "declared_sources", "document_policy", "rich_profile_supported", "unit_catalogue_version"]
+           "declared_sources", "document_policy", "fetch_source", "rich_profile_supported", "unit_catalogue_version"]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
 # (the `commonmark` profile turns maths into code spans). mdq applies its plain-Markdown fallbacks: details
@@ -184,6 +184,21 @@ def document_policy(root: str | os.PathLike[str], path: str, host_layer: Mapping
         return _diagnostic(e)
     return PolicyView(tuple(RequestLayer(r.file, r.network, r.hosts, r.security_network) for r in p.requests),
                       p.requested_network, p.requested_hosts, dict(p.effective))
+
+
+def fetch_source(root: str | os.PathLike[str], path: str, name: str, *, transport: Callable[[dict], dict],
+                 retrieved_at: str, host_layer: Mapping[str, object], reader_layer: Mapping[str, object],
+                 headers: Mapping[str, str]) -> dict[str, object] | Diagnostic:
+    """One authorised retrieval of the sourced variable `name` (R5.4): mdq.test_source checks the policy (the two
+    trusted layers and the document's requests), every DNS answer, the pinned address, limits and the value's type,
+    and calls `transport` only if all of that allows it. Returns the snapshot entry, or what went wrong."""
+    try:
+        entry = mdq.test_source(path, mdq.DirectoryFS(Path(root)), name=name, transport=transport,
+                                retrieved_at=retrieved_at, host_policy=dict(host_layer),
+                                library_policy=dict(reader_layer), headers=dict(headers))
+    except mdq.MdqError as e:
+        return _diagnostic(e)
+    return dict(entry)
 
 
 def unit_catalogue_version() -> str:

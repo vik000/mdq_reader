@@ -792,3 +792,34 @@ Per feature. Veto by editing or telling me.
   (same declaration key and retrieval time in the audit log), otherwise **came with the project** (recorded
   elsewhere, e.g. a committed snapshot). Both are replayed the same way; the mark is about trust, not freshness.
 - R5.2's `test_sample_portfolio_replays_its_snapshot` now expects the new `fetched_here` key.
+
+## R5.6 Gate
+**Decisions**
+- "**Default deny holds**" = with no settings (and with a broken settings file) nothing is fetched for any document,
+  whatever it requests (`requirements.network: required` + `hosts` is shown as a request; the effective policy stays
+  `deny`); with the network on, a document is fetched only once the user approved it (approving one document does
+  not approve another); a document that switches the network off is never fetched, even with every host trusted;
+  mdq refuses private, loopback, link-local and metadata addresses even for an approved document (R5.4 tests). In
+  each case the test transport records that it was never called.
+- "**No network call on open**" = every document in `samples/` (rich, plain and calc modes) plus the tree, settings
+  and audit routes, with the network on and the hosts trusted, never call the transport and never touch
+  `socket.getaddrinfo`, `socket.create_connection` or `socket.socket.connect` (patched to fail). In the browser the
+  page makes no request to another host (R1.6's watcher) and the transport is first called by Refresh.
+- "**Offline replay reproduces a refreshed view**" = `samples/09-sources` refreshed from real crates.io answers
+  (recorded 2026-12-12 into `tests/fixtures/r5/`, served by a scripted transport), then rendered by a new server with
+  no transport, no sockets and another user's (empty) settings: `html`, `data` and diagnostics identical in rich,
+  plain and calc modes. A changed upstream value does not change the view until the next Refresh.
+- Browser tour (`09-sources`): request card (not an error) -> Settings: network on -> Allow -> Refresh -> table with
+  the values, "fetched here" -> a second server with no network shows the same table, "came with the project".
+- `samples/09-sources` ("Crate watch"): four values from `https://crates.io/api/v1/crates/{name}?include=` (two named
+  sources with arguments, `requirements.hosts: [crates.io]`) and a calc on them. Its `.mdq-reader/` is git-ignored so
+  a refresh does not dirty the checkout; a real project would commit it.
+- Checked by hand in the container: `serve samples/09-sources` first open shows the request card, Settings on,
+  Allow, state approved, the audit log has both events. A real Refresh needs the internet (not available in the
+  container); the transport's HTTPS path is covered against a local TLS server.
+
+**Open**
+- WebKit could not run in the development container. The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq PR 4 (E8.1f) must be merged before `r5` goes to main; then pin the merge commit and re-sync the library
+  vectors (`uv run python scripts/sync_library_vectors.py ../mdq`).

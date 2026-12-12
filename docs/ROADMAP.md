@@ -28,6 +28,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.4 Frontend: index.html, api.js, main.js, problems list, reload; document images via `/doc/` | done | | 0 |
 | R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
 | R1.6 Gate: Playwright tests in Chromium and WebKit (GFM, multi-file + image + TOC, problems, hostile HTML, reload, token) | done | | 0 |
+| R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
 | **Total** | | | **0** |
 
 ## R2 features
@@ -40,4 +41,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2.4 Source view; clicking a problem opens the file at its line | done | | 0 |
 | R2.5 Broken-link check: missing documents, anchors and images become warnings; `mdq-reader check` | done | | 0 |
 | R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | done | | 0 |
+| R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
 | **Total** | | | **0** |

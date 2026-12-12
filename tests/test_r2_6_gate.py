@@ -197,3 +197,15 @@ def test_a_folder_without_an_index_asks_for_a_document(serve, browser, tmp_path)
         expect(doc(p).locator("h1")).to_have_text("Deploy")
     finally:
         ctx.close()
+
+
+@pytest.mark.browser
+def test_source_view_shows_a_file_with_many_lines(serve, open_page, tmp_path):
+    (tmp_path / "a.md").write_text("# A\n")
+    (tmp_path / "big.csv").write_text("x\n" * 300_000)
+    w = open_page(serve(tmp_path, "a.md"))
+    p = w.page
+    doc(p).evaluate("d => { d.innerHTML = '<a href=\"/source/big.csv\">big</a>'; }")
+    doc(p).get_by_role("link", name="big").click()
+    expect(p.locator("#mdqr-source-text .line")).to_have_count(300_000, timeout=20_000)
+    assert w.errors == []

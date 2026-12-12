@@ -5,6 +5,7 @@ import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
+import { initPermission } from "./permission.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -374,6 +375,7 @@ function toggleSettings() {
 ui.settingsToggle.addEventListener("click", toggleSettings);
 ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
+initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });

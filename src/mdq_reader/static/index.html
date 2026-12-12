@@ -12,12 +12,36 @@
   <span class="app">mdq-reader</span>
   <span id="mdqr-path" class="path"></span>
   <span id="mdqr-status" class="status" role="status"></span>
+  <button id="mdqr-view-source" type="button" title="Show the document's source (S)">Source</button>
   <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
 </header>
-<section id="mdqr-problems" class="problems" hidden>
-  <h2>Problems <span id="mdqr-problem-count"></span></h2>
-  <ul id="mdqr-problem-list"></ul>
-</section>
-<main id="mdqr-document" class="document"></main>
+<div class="layout">
+  <aside class="sidebar">
+    <nav id="mdqr-files" class="files" aria-label="Files">
+      <h2 id="mdqr-root" class="root">Files</h2>
+      <ul id="mdqr-tree" class="tree"></ul>
+      <p id="mdqr-tree-note" class="note" hidden></p>
+    </nav>
+    <nav id="mdqr-outline" class="outline" aria-label="On this page" hidden>
+      <h2>On this page</h2>
+      <ul id="mdqr-outline-list"></ul>
+    </nav>
+  </aside>
+  <div class="content">
+    <section id="mdqr-problems" class="problems" hidden>
+      <h2>Problems <span id="mdqr-problem-count"></span></h2>
+      <ul id="mdqr-problem-list"></ul>
+    </section>
+    <main id="mdqr-document" class="document"></main>
+    <section id="mdqr-source" class="source" aria-label="Source" hidden>
+      <div class="source-bar">
+        <span id="mdqr-source-path" class="path"></span>
+        <span id="mdqr-source-note" class="note"></span>
+        <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
+      </div>
+      <pre id="mdqr-source-text" class="source-text"></pre>
+    </section>
+  </div>
+</div>
 </body>
 </html>

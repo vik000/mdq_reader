@@ -1,5 +1,6 @@
-// The page: shows one document and its problems. All backend access goes through api.js.
-import { renderDocument } from "./api.js";
+// The page: a project's files on the left, one document and its problems on the right.
+// All backend access goes through api.js.
+import { renderDocument, source, tree } from "./api.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -7,14 +8,28 @@ const ui = {
   path: document.getElementById("mdqr-path"),
   status: document.getElementById("mdqr-status"),
   reload: document.getElementById("mdqr-reload"),
+  root: document.getElementById("mdqr-root"),
+  tree: document.getElementById("mdqr-tree"),
+  treeNote: document.getElementById("mdqr-tree-note"),
   problems: document.getElementById("mdqr-problems"),
   problemCount: document.getElementById("mdqr-problem-count"),
   problemList: document.getElementById("mdqr-problem-list"),
   doc: document.getElementById("mdqr-document"),
+  viewSource: document.getElementById("mdqr-view-source"),
+  source: document.getElementById("mdqr-source"),
+  sourcePath: document.getElementById("mdqr-source-path"),
+  sourceNote: document.getElementById("mdqr-source-note"),
+  sourceText: document.getElementById("mdqr-source-text"),
+  sourceClose: document.getElementById("mdqr-source-close"),
+  outline: document.getElementById("mdqr-outline"),
+  outlineList: document.getElementById("mdqr-outline-list"),
 };
 
+const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
+
 let currentPath = null; // null = the launch document
-let busy = false;
+let latest = 0; // number of the newest render request; answers to older ones are dropped
+const fileButtons = new Map(); // root-relative path -> its button in the files list
 
 function where(d) {
   return [d.path, d.line, d.column].filter((x) => x !== null && x !== undefined).join(":");
@@ -24,11 +39,18 @@ function showProblems(diagnostics) {
   ui.problemList.replaceChildren(
     ...diagnostics.map((d) => {
       const li = document.createElement("li");
+      li.className = d.severity === "warning" ? "warning" : "error";
       const code = document.createElement("code");
       code.textContent = d.code;
-      const loc = document.createElement("span");
+      // A problem with a file opens that file's source at the problem (R2.4).
+      const loc = document.createElement(d.path ? "button" : "span");
       loc.className = "where";
       loc.textContent = where(d);
+      if (d.path) {
+        loc.type = "button";
+        loc.title = "Show this place in the source";
+        loc.addEventListener("click", () => openSource(d.path, d.line, d.column));
+      }
       li.append(code, " ", loc, loc.textContent ? " " : "", d.message); // text only: never parsed as HTML
       if (d.hint) {
         const hint = document.createElement("div");
@@ -43,47 +65,302 @@ function showProblems(diagnostics) {
   ui.problems.hidden = diagnostics.length === 0;
 }
 
+function showMessage(text) {
+  const p = document.createElement("p");
+  p.className = "empty";
+  p.textContent = text;
+  ui.doc.replaceChildren(p);
+}
+
 function showDocument(html) {
   if (html) {
     // `html` was sanitised by the server (nh3), and the page's CSP forbids inline scripts besides.
     ui.doc.innerHTML = html;
   } else {
-    const p = document.createElement("p");
-    p.className = "empty";
-    p.textContent = "Nothing to show: see the problems above.";
-    ui.doc.replaceChildren(p);
+    showMessage("Nothing to show: see the problems above.");
   }
 }
 
-async function load() {
-  if (busy) return;
-  busy = true;
+/** "On this page": the document's headings (levels 1-3) as links to their anchors. */
+function showOutline() {
+  const headings = [...ui.doc.querySelectorAll(OUTLINE_LEVELS)];
+  ui.outlineList.replaceChildren(
+    ...headings.map((h) => {
+      const li = document.createElement("li");
+      li.className = `level-${h.tagName.slice(1)}`;
+      const a = document.createElement("a");
+      a.href = `#${encodeURIComponent(h.id)}`;
+      a.textContent = h.textContent; // text only
+      li.append(a);
+      return li;
+    }),
+  );
+  ui.outline.hidden = headings.length < 2;
+}
+
+function markCurrentFile() {
+  for (const [path, button] of fileButtons) {
+    if (path === currentPath) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+// --- files list ---------------------------------------------------------------------------------------------
+
+function buildTree(entries) {
+  fileButtons.clear();
+  const lists = new Map([["", ui.tree]]); // folder path -> the <ul> holding its children
+  ui.tree.replaceChildren();
+  for (const entry of entries) {
+    const slash = entry.path.lastIndexOf("/");
+    const parent = lists.get(entry.path.slice(0, Math.max(slash, 0))) || ui.tree;
+    const name = entry.path.slice(slash + 1);
+    const li = document.createElement("li");
+    if (entry.kind === "dir") {
+      li.className = "dir";
+      const details = document.createElement("details");
+      details.open = true;
+      const summary = document.createElement("summary");
+      summary.textContent = name;
+      const ul = document.createElement("ul");
+      details.append(summary, ul);
+      li.append(details);
+      lists.set(entry.path, ul);
+    } else {
+      li.className = "doc";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "file";
+      button.title = entry.path;
+      button.textContent = name;
+      button.addEventListener("click", () => openDocument(entry.path));
+      li.append(button);
+      fileButtons.set(entry.path, button);
+    }
+    parent.append(li);
+  }
+  markCurrentFile();
+}
+
+async function loadTree() {
+  try {
+    const result = await tree();
+    ui.root.textContent = result.root || "Files";
+    buildTree(result.entries);
+    ui.treeNote.hidden = !(result.truncated || result.entries.length === 0);
+    ui.treeNote.textContent = result.truncated
+      ? "Too many files: only the first ones are listed."
+      : "No .md or .mdq documents in this folder.";
+  } catch (err) {
+    ui.treeNote.hidden = false;
+    ui.treeNote.textContent = `Could not list the files: ${err.message}`;
+  }
+}
+
+// --- source view (R2.4) -------------------------------------------------------------------------------------
+
+let sourceRequest = 0;
+let shownSource = null; // [path, line, column] in the source view, so Reload can show it again
+
+/** One line of source as text, with the character at `column` (1-based, in Unicode code points, as mdq counts)
+ *  wrapped in <mark>. Text only: the file's content is never parsed as HTML. */
+function sourceLine(text, number, line, column) {
+  const span = document.createElement("span");
+  span.className = "line";
+  span.dataset.line = String(number);
+  if (number !== line) {
+    span.textContent = text;
+    return span;
+  }
+  span.classList.add("hit");
+  const chars = Array.from(text);
+  if (column && column >= 1 && column <= chars.length) {
+    const mark = document.createElement("mark");
+    mark.textContent = chars[column - 1];
+    span.append(chars.slice(0, column - 1).join(""), mark, chars.slice(column).join(""));
+  } else {
+    span.textContent = text;
+  }
+  return span;
+}
+
+/** Show the source of root-relative `path`, scrolled to `line` (and `column`) if given. */
+async function openSource(path, line = null, column = null) {
+  const mine = ++sourceRequest;
+  shownSource = [path, line, column];
+  ui.sourcePath.textContent = path;
+  ui.sourceNote.textContent = "Loading…";
+  ui.sourceText.replaceChildren();
+  ui.doc.hidden = true;
+  ui.source.hidden = false;
+  ui.viewSource.setAttribute("aria-pressed", "true");
+  try {
+    const result = await source(path);
+    if (mine !== sourceRequest) return;
+    if (result.text === null) {
+      const d = result.diagnostics[0] || { message: "cannot show this file" };
+      ui.sourceNote.textContent = `Cannot show it: ${d.message}`;
+      return;
+    }
+    ui.sourcePath.textContent = result.path;
+    const lines = result.text.replace(/\r\n?/g, "\n").split("\n");
+    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+    // A fragment, not replaceChildren(...lines): spreading 100,000+ lines would exceed the argument limit.
+    const fragment = document.createDocumentFragment();
+    lines.forEach((text, i) => fragment.append(sourceLine(text, i + 1, line, column)));
+    ui.sourceText.replaceChildren(fragment);
+    const where = line ? `line ${line}${column ? `, column ${column}` : ""}` : "";
+    ui.sourceNote.textContent = [where, result.truncated ? "file too big: only its beginning is shown" : ""]
+      .filter(Boolean).join(" · ");
+    const hit = ui.sourceText.querySelector(".hit");
+    if (hit) hit.scrollIntoView({ block: "center" });
+    else window.scrollTo(0, 0);
+  } catch (err) {
+    if (mine === sourceRequest) ui.sourceNote.textContent = `Cannot show it: ${err.message}`;
+  }
+}
+
+function closeSource() {
+  sourceRequest++;
+  ui.source.hidden = true;
+  ui.doc.hidden = false;
+  ui.viewSource.setAttribute("aria-pressed", "false");
+}
+
+function toggleSource() {
+  if (!ui.source.hidden) closeSource();
+  else if (currentPath) openSource(currentPath);
+}
+
+ui.viewSource.addEventListener("click", toggleSource);
+ui.outline.addEventListener("click", (e) => {
+  if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
+});
+ui.sourceClose.addEventListener("click", closeSource);
+
+// --- documents ----------------------------------------------------------------------------------------------
+
+/** Scroll to the element with id `anchor` (as written in a link: maybe percent-encoded) inside the document. */
+function scrollToAnchor(anchor) {
+  let id = anchor;
+  try {
+    id = decodeURIComponent(anchor);
+  } catch {
+    // not valid percent-encoding: use it as written
+  }
+  const target = document.getElementById(id);
+  if (target && ui.doc.contains(target)) {
+    target.scrollIntoView();
+    return true;
+  }
+  return false;
+}
+
+/** Render `currentPath` again. `keepScroll`: stay at the same reading position (reload); `anchor`: scroll to
+ *  it; neither: go to the top. Resolves to the rendered path. */
+async function load({ keepScroll = false, anchor = null } = {}) {
+  const mine = ++latest;
   ui.status.textContent = "Rendering…";
   const scrollY = window.scrollY;
   try {
     const result = await renderDocument(currentPath);
+    if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
-    ui.path.textContent = result.path;
-    document.title = `${result.path} · mdq-reader`;
+    ui.path.textContent = result.path || "";
+    document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
     showProblems(result.diagnostics);
-    showDocument(result.html);
-    window.scrollTo(0, scrollY); // keep the reading position across reloads
-    ui.status.textContent = `Rendered ${new Date().toLocaleTimeString()}`;
+    if (result.path === null) showMessage("Pick a document from the files list.");
+    else showDocument(result.html);
+    showOutline();
+    markCurrentFile();
+    if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
+    ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
   } catch (err) {
+    if (mine !== latest) return currentPath;
     showProblems([{ code: err.code || "MDQ_READER_ERROR", message: err.message, path: null, line: null, column: null }]);
     ui.status.textContent = "Failed";
-  } finally {
-    busy = false;
   }
+  return currentPath;
 }
 
-ui.reload.addEventListener("click", load);
-document.addEventListener("keydown", (e) => {
-  const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
-  if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing) {
-    e.preventDefault();
-    load();
+// Browser Back/Forward move between documents: every history entry carries {path, anchor}. The address bar
+// stays at "/" (plus "#anchor"): the reader has no URL routes, so Tauri (R7) can keep this as it is.
+function remember(push, anchor) {
+  const state = { path: currentPath, anchor: anchor || null };
+  const url = window.location.pathname + (anchor ? `#${anchor}` : "");
+  if (push) history.pushState(state, "", url);
+  else history.replaceState(state, "", url);
+}
+
+/** Show another document of the project (root-relative path; a folder path ending in "/" opens its index
+ *  document), optionally at `anchor`. */
+export async function openDocument(path, anchor = null) {
+  closeSource();
+  currentPath = path;
+  remember(true, anchor);
+  await load({ anchor });
+  remember(false, anchor); // a folder may have opened its index document: record the real path
+}
+
+window.addEventListener("popstate", (e) => {
+  const state = e.state;
+  if (!state || !("path" in state)) return;
+  if (state.path !== currentPath) {
+    closeSource();
+    currentPath = state.path;
+    load({ anchor: state.anchor });
+  } else if (state.anchor) {
+    scrollToAnchor(state.anchor);
   }
 });
 
-load();
+// Following a link inside the document to an anchor (#first-week) is plain browser behaviour; record which
+// document that history entry belongs to.
+window.addEventListener("hashchange", () => remember(false, window.location.hash.slice(1)));
+
+// Links in a document were rewritten by the server (render/links.py): /view/... is another document of the
+// project, /source/... a data file shown as text, /doc/... an image file, #... a place in this document; anything else is an external http(s) or
+// mailto link, which opens outside the reader.
+function onDocumentLink(e) {
+  const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+  if (!link || !ui.doc.contains(link)) return;
+  const href = link.getAttribute("href");
+  if (href.startsWith("#")) return;
+  e.preventDefault();
+  if (e.type === "auxclick" && e.button !== 1) return;
+  if (href.startsWith("/source/")) {
+    openSource(decodeURIComponent(href.slice(8).split("#")[0]));
+  } else if (href.startsWith("/view/")) {
+    const hash = href.indexOf("#");
+    const encoded = hash < 0 ? href.slice(6) : href.slice(6, hash);
+    openDocument(decodeURIComponent(encoded), hash < 0 ? null : href.slice(hash + 1));
+  } else {
+    window.open(link.href, "_blank", "noopener,noreferrer");
+  }
+}
+ui.doc.addEventListener("click", onDocumentLink);
+ui.doc.addEventListener("auxclick", onDocumentLink);
+
+function reload() {
+  loadTree();
+  if (!ui.source.hidden && shownSource) openSource(...shownSource);
+  return load({ keepScroll: true });
+}
+
+ui.reload.addEventListener("click", reload);
+document.addEventListener("keydown", (e) => {
+  const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
+  if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
+  if (e.key === "r") {
+    e.preventDefault();
+    reload();
+  } else if (e.key === "s") {
+    e.preventDefault();
+    toggleSource();
+  } else if (e.key === "Escape" && !ui.source.hidden) {
+    closeSource();
+  }
+});
+
+loadTree();
+load({ keepScroll: true }).then(() => remember(false, null));

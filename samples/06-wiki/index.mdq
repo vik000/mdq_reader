@@ -1,0 +1,32 @@
+---
+title: Lighthouse wiki
+---
+# {{document.title}}
+
+The {{document.project}} team's notes. Every link on this page stays inside the wiki.
+
+[[toc]]
+
+## Start here
+
+- [[guides/setup.md|Set up your machine]], then check it with [[guides/setup.md#^ready|the ready list]].
+- [[guides/deploy.md#Rolling back|Roll back a deploy]] when something goes wrong.
+- Words we use: the [[reference/glossary.md#Terms|glossary]]. Endpoints: the [API reference](reference/api.md#endpoints).
+
+## Architecture
+
+![How the parts fit](assets/overview.svg)
+
+![[reference/api.md#Endpoints]]
+
+## Café — open questions
+
+Headings with accents and punctuation get the same anchor in the table of contents and in the page.
+
+## Notes
+
+First notes section.
+
+## Notes
+
+A second heading with the same text gets its own anchor (`#notes-2`).

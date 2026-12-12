@@ -1,0 +1,142 @@
+"""A project folder as the reader shows it: which documents it holds, and which one opens first (R2.1).
+
+Only names are read here, never file contents. Everything stays under the root: hidden entries (`.git`,
+`.mdq.yaml`, ...) and symbolic links are skipped, so the list can never point outside it or loop.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+__all__ = ["DOCUMENT_SUFFIXES", "ENTRY_NAMES", "MAX_DEPTH", "MAX_ENTRIES", "MAX_SOURCE_BYTES", "SOURCE_SUFFIXES",
+           "Source", "SourceError", "Tree", "TreeEntry", "default_entry", "is_document", "list_documents",
+           "read_source"]
+
+DOCUMENT_SUFFIXES = (".md", ".mdq")
+# Opened first when a folder is opened without naming a document, in this order.
+ENTRY_NAMES = ("index.mdq", "index.md", "README.mdq", "README.md", "readme.md")
+# Folders that never hold a project's own documents but can be huge.
+SKIP_FOLDERS = frozenset({"node_modules", "__pycache__", "target", "venv"})
+MAX_ENTRIES = 5000  # a bigger folder is listed in part (`truncated`) rather than freezing the page
+MAX_DEPTH = 32
+
+
+@dataclass(frozen=True)
+class TreeEntry:
+    path: str  # root-relative, `/`-separated
+    kind: str  # "dir" | "doc"
+
+
+@dataclass(frozen=True)
+class Tree:
+    entries: tuple[TreeEntry, ...]  # depth-first: a folder comes right before its contents
+    truncated: bool = False
+
+
+def is_document(name: str) -> bool:
+    return name.lower().endswith(DOCUMENT_SUFFIXES)
+
+
+def _sort_key(entry: os.DirEntry[str]) -> tuple[bool, str, str]:
+    # Folders first, then files; case-insensitive, with the exact name breaking ties.
+    return (not entry.is_dir(follow_symlinks=False), entry.name.casefold(), entry.name)
+
+
+def list_documents(root: str | os.PathLike[str]) -> Tree:
+    """Every document (.md, .mdq) under `root`, with the folders that lead to them. Folders holding no
+    document are left out."""
+    root_path = Path(root)
+    if not root_path.is_dir():
+        raise ValueError(f"root is not a directory: {root_path}")
+    out: list[TreeEntry] = []
+    count = 0
+    truncated = False
+
+    def walk(folder: Path, prefix: str, depth: int) -> list[TreeEntry]:
+        nonlocal count, truncated
+        found: list[TreeEntry] = []
+        try:
+            with os.scandir(folder) as it:
+                children = sorted(it, key=_sort_key)
+        except OSError:
+            return found  # unreadable folder: show nothing from it rather than fail the whole list
+        for child in children:
+            if truncated:
+                break
+            name = child.name
+            if name.startswith(".") or child.is_symlink():
+                continue
+            path = f"{prefix}{name}"
+            if child.is_dir(follow_symlinks=False):
+                if name in SKIP_FOLDERS or depth >= MAX_DEPTH:
+                    continue
+                inner = walk(Path(child.path), f"{path}/", depth + 1)
+                if inner:
+                    found.append(TreeEntry(path, "dir"))
+                    found.extend(inner)
+            elif child.is_file(follow_symlinks=False) and is_document(name):
+                if count >= MAX_ENTRIES:
+                    truncated = True
+                    break
+                count += 1
+                found.append(TreeEntry(path, "doc"))
+        return found
+
+    out = walk(root_path, "", 0)
+    return Tree(tuple(out), truncated)
+
+
+def default_entry(root: str | os.PathLike[str], folder: str = "") -> str | None:
+    """The document to open first in `folder` (root-relative): index.mdq, index.md, README... or None."""
+    base = Path(root) / folder
+    for name in ENTRY_NAMES:
+        candidate = base / name
+        if candidate.is_file() and not candidate.is_symlink():
+            return f"{folder.strip('/')}/{name}" if folder.strip("/") else name
+    return None
+
+
+# --- source files (R2.4) -------------------------------------------------------------------------------------
+
+# Text files the source view may show: documents and what they read (metadata, data, bibliographies).
+SOURCE_SUFFIXES = (*DOCUMENT_SUFFIXES, ".yaml", ".yml", ".json", ".bib", ".csv", ".tsv", ".txt", ".toml")
+MAX_SOURCE_BYTES = 2 * 1024 * 1024  # a bigger file is shown in part
+
+
+class SourceError(Exception):
+    """The file cannot be shown; `code` is an MDQ_READER_* diagnostic code."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Source:
+    path: str
+    text: str
+    truncated: bool = False
+
+
+def read_source(root: str | os.PathLike[str], path: str) -> Source:
+    """The text of the root-relative file `path`, for showing it (never for compiling: mdq reads its own files).
+
+    Only text types in SOURCE_SUFFIXES, only under `root` (symlinks and `..` resolved first), at most
+    MAX_SOURCE_BYTES. Invalid UTF-8 shows as U+FFFD instead of failing, so a broken file can still be looked at.
+    """
+    root_path = Path(root).resolve()
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise SourceError("MDQ_READER_NOT_FOUND", "no such file")
+    if not path.lower().endswith(SOURCE_SUFFIXES):
+        raise SourceError("MDQ_READER_NOT_TEXT", "the source view shows documents, metadata and data files only")
+    target = (root_path / path.lstrip("/")).resolve()
+    if not target.is_relative_to(root_path):
+        raise SourceError("MDQ_READER_OUTSIDE_ROOT", "the file is outside the opened folder")
+    if not target.is_file():
+        raise SourceError("MDQ_READER_NOT_FOUND", "no such file")
+    with open(target, "rb") as f:
+        data = f.read(MAX_SOURCE_BYTES + 1)
+    truncated = len(data) > MAX_SOURCE_BYTES
+    return Source(target.relative_to(root_path).as_posix(), data[:MAX_SOURCE_BYTES].decode("utf-8", "replace"),
+                  truncated)

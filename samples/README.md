@@ -1,6 +1,6 @@
 # Sample documents
 
-Four small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
+Five small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -9,7 +9,8 @@ relative to it, and nothing outside it can be read.
 | [02-team-handbook](02-team-handbook/) | `handbook/handbook.mdq` | metadata cascade (`.mdq.yaml` in the project and the folder, `.meta.yaml` sidecar), a YAML data file, imports of a whole file, one section and one block, `[[toc]]`, `[[...]]` references, a block anchor, image links rebased |
 | [03-field-notes](03-field-notes/) | `notes.mdq` | callouts, highlight, inline and display maths, footnotes, citations from a `.bib` file, details, columns, and how each falls back to plain Markdown |
 | [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile), a host-supplied input, a data file, calc on a sourced value |
-| [05-problems](05-problems/) | several | hostile HTML that must not run, and one file per kind of error |
+| [05-problems](05-problems/) | several | hostile HTML that must not run, one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
+| [06-wiki](06-wiki/) | `index.mdq` (open the folder) | a multi-file project: folders, wiki links, links with `..`, a section import, source-relative images, duplicate and accented headings, a block anchor |
 
 ## Build them by hand
 
@@ -55,6 +56,19 @@ file's own folder. That is why the handbook, which reads `../data/team.yaml`, ne
 
 ```
 uv run mdq-reader serve samples/02-team-handbook/handbook/handbook.mdq
+```
+
+Check every document reachable from a project's index for problems and broken links:
+
+```
+uv run mdq-reader check samples/06-wiki                       # 0 problems
+uv run mdq-reader check samples/05-problems/broken-links.md   # one warning per broken link
+```
+
+Open a whole project folder to get its files list; its index document opens first:
+
+```
+uv run mdq-reader serve samples/06-wiki --open
 ```
 
 It prints an `open:` address with a one-time token: open it in your browser, or add `--open` and it opens

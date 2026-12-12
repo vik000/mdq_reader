@@ -56,7 +56,7 @@ Per feature. Veto by editing or telling me.
 
 **Open**
 - Heading slugs come from mdit-py-plugins, not mdq. They agree on the samples; non-ASCII or duplicate headings
-  may differ. Better: mdq exposes its heading ids (library follow-up).
+  may differ. Better: mdq exposes its heading ids (library follow-up). *Resolved in R2.3.*
 
 ## R1.3 Locked-down local server and `mdq-reader serve`
 **Decisions**
@@ -106,7 +106,7 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - Links to other documents (`glossary.md#terms`) still navigate away to a 404; following them inside the reader
   is R2.
-- Clicking a problem does not jump to the source yet (R2).
+- Clicking a problem does not jump to the source yet (R2). *Done in R2.4.*
 
 ## R1.5 Dev launcher
 **Decisions**
@@ -137,3 +137,166 @@ Per feature. Veto by editing or telling me.
 - WebKit was not run in the development container (its browser download is blocked there); the gate needs one
   run on macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: table alignment
   depends on CSP `style-src-attr`.
+
+## R2 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r2`: one PR per feature into `r2`, merged once its tests pass, then one
+  PR `r2` -> `main` for review.
+- Features: R2.1 open a folder, R2.2 links between documents, R2.3 anchors and outline, R2.4 source view and
+  jump-to-problem, R2.5 broken-link check, R2.6 gate. "Source-relative images" already work since R1.4 (mdq
+  rebases image links of imported files to the entry; the reader resolves them against the document's folder);
+  R2.2 tightens and tests them across folders.
+
+## R2.1 Open a folder
+**Decisions**
+- `host/project.py`: `list_documents(root) -> Tree(entries, truncated)`. Documents are `.md` and `.mdq` (any
+  case). Depth-first, folders first, case-insensitive order. Folders with no document are left out.
+- Skipped: hidden entries (`.git`, `.mdq.yaml`, `.draft.md`), symbolic links (files and folders, so the list
+  can neither leave the root nor loop), and `node_modules`, `__pycache__`, `target`, `venv`. Limits: 5,000
+  documents (then `truncated: true`), 32 folder levels.
+- `GET /api/tree` (token required) -> `{root: <folder name>, entries: [{path, kind: "dir" | "doc"}], truncated}`.
+  Only names are listed; contents are read only when a document is rendered.
+- `create_app(root, entry=None)`: a folder can be opened without a document. `POST /api/render {}` then answers
+  `{"path": null, "html": "", "diagnostics": []}` and the page says "Pick a document from the files list".
+- Index document, in order: `index.mdq`, `index.md`, `README.mdq`, `README.md`, `readme.md`.
+- Dev tool: `mdq-reader serve FOLDER` opens the folder as the root (or `--root` around it) and shows its index
+  document. `render` still takes one file.
+- Page: a files list on the left (folders as `<details>`, documents as buttons), the open document marked with
+  `aria-current`. Opening another document scrolls to the top; Reload keeps the position and refreshes the list.
+  When several renders overlap, only the newest answer is shown.
+- `samples/06-wiki`: a five-document project in three folders with wiki links, a section import, relative
+  links with `..`, source-relative images, duplicate and accented headings, a block anchor and an external link.
+
+**Sacrifices**
+- The list is read once per page load and on Reload; new files on disk need a Reload (no file watching yet).
+- Images, data files and other non-documents are not listed.
+- Fixed a flaky R1.6 test (`test_multi_file_project_with_image_and_toc`): it read the image's width right after
+  "Rendered" and failed about 1 run in 4 when the image had not loaded yet; it now waits for it.
+- Feature branches are named `r2.<n>-<name>` (git cannot hold both a branch `r2` and branches `r2/...`).
+
+## R2.2 Links between documents
+**Decisions**
+- `render/links.py`: `resolve(href, folder) -> Target(kind, path, fragment, url)`. mdq exports links relative to
+  the compiled document (it rebases imported files' links), so relative links resolve against that document's
+  folder; the result is root-relative. A leading `/` means the project root. Kinds and page URLs:
+  `#x` kept; `.md`/`.mdq` -> `/view/<path>#x`; a folder (`guides/`) -> `/view/guides/` (its index document);
+  images -> `/doc/<path>`; `http`, `https`, `mailto` kept; anything climbing above the root, any other scheme
+  (`javascript:`, `file:`, `data:`), `//host`, backslashes and NUL -> href dropped (the text stays).
+- `render(markdown, document=PATH)` applies it to every `<a href>` and `<img src>`, raw HTML included (it runs
+  inside nh3's attribute filter, after sanitising). The API passes `document=path`. Without `document` (the
+  standalone `mdq-reader render` page) links stay as written.
+- Images now use the same resolver, so an image path climbing above the root is dropped instead of being turned
+  into a URL outside `/doc/`.
+- `/view/...` is not a server route: the page intercepts clicks on those links and renders the document through
+  the API. The address bar stays `/` (+ `#anchor`), keeping the roadmap's "no URL routes" rule for Tauri.
+- Browser Back/Forward move between documents: each history entry stores `{path, anchor}`
+  (`pushState`/`replaceState`); in-page `#anchor` jumps record their document on `hashchange`.
+- External links and `/doc/` images open in a new tab with `noopener,noreferrer`; middle-click on a document link
+  is swallowed instead of opening a 404 tab.
+- `POST /api/render {"path": "guides/"}` (or `""`) renders the folder's index document and answers with its real
+  path; a folder with none, or outside the root, gives `MDQ_READER_NO_INDEX`.
+- Sticky header: document elements with an id get `scroll-margin-top`, so a jump does not hide the heading.
+
+**Sacrifices**
+- Links to non-document, non-image files (`data/team.yaml`, `refs.bib`) lose their href until R2.4 can show them.
+- Reloading the browser tab returns to the launch document (there are no URL routes to restore from).
+
+## R2.3 Anchors and outline
+**Decisions**
+- Heading ids follow the MDQ spec's portable slug (`render/anchors.py`, a markdown-it core rule replacing
+  mdit-py-plugins' anchors plugin): NFC, `str.casefold()`, keep letters/numbers/marks/`-`/`_`, runs of anything
+  else -> `-`, trim, empty -> `section`; duplicates `-2`, `-3`; author block ids (`<a id>` in the exported
+  Markdown) are reserved. This resolves the R1.2 open question: ids now match mdq's `[[toc]]` and
+  `[[file#Heading]]` links, including accents, `ß`, Greek final sigma, CJK, ligatures and duplicates.
+- Cross-checked, not assumed: a test compiles 17 awkward headings with mdq and compares its TOC links with the
+  rendered ids. mdq's own `slugify` is only in `mdq._internal`, which the reader must not import.
+- Heading text for the slug = text and code spans, image alt text, line breaks as spaces (what mdq strips to).
+- Ids keep Unicode (`id="café-open-questions"`); links stay percent-encoded as mdq writes them; the page decodes
+  before looking an id up.
+- "On this page" panel under the files list: the document's h1-h3 as links to their anchors, built from the
+  rendered headings (text only). Hidden when a document has fewer than two headings.
+
+**Open**
+- The slug uses Python's Unicode tables (`unicodedata`), mdq uses its own generated tables; a character new in
+  one Unicode version but not the other could differ. Better: mdq exposes `slugify` publicly (library follow-up).
+
+## R2.4 Source view and jump to a problem
+**Decisions**
+- `host/project.py: read_source(root, path) -> Source(path, text, truncated)`; `POST /api/source {"path"}` (token
+  required) -> `{path, text, truncated, diagnostics}`. Problems are data (HTTP 200, `text: null`):
+  `MDQ_READER_NOT_TEXT`, `MDQ_READER_NOT_FOUND`, `MDQ_READER_OUTSIDE_ROOT`.
+- Only text types are shown: `.md .mdq .yaml .yml .json .bib .csv .tsv .txt .toml`, hidden ones included
+  (`.mdq.yaml` problems must be viewable). Keys, archives and images are refused by suffix, before the disk is
+  touched. Symlinks and `..` are resolved before the root check. At most 2 MiB (then `truncated`). Invalid UTF-8
+  is shown with U+FFFD rather than refused, so a broken file can still be inspected.
+- The source view is for reading only; mdq still reads its own files through `DirectoryFS` when compiling.
+- Page: a "Source" button (and the `S` key) toggles the current document's source; a problem's `path:line:col`
+  is a button that opens that file with the line highlighted and the column's character marked, scrolled to the
+  middle. Columns count Unicode code points, as mdq does (`Array.from(line)` in JS); a test pins this down.
+  `Esc` or "Back to document" returns. File text is inserted as text nodes only.
+- The source view is an overlay, not a history entry: Back/Forward still move between documents.
+- Links to non-document files (`data/team.yaml`) now open in the source view (`/source/<path>`), replacing the
+  R2.2 sacrifice. The R2.2 test for that case was updated to the new behaviour.
+
+**Sacrifices**
+- No syntax highlighting, and mdq gives no end of span, so one character is marked rather than a range.
+
+## R2.5 Broken-link check
+**Decisions**
+- mdq already fails on broken references, missing imports and import cycles (fail-fast errors). Plain Markdown
+  links and images are the host's business, so the reader checks them after compiling (`check.py`) and reports
+  **warnings**: `MDQ_READER_BROKEN_LINK` (missing document or file, missing heading/anchor in this or the target
+  document, folder without an index document, a path leading out of the root) and `MDQ_READER_BROKEN_IMAGE`
+  (missing file, not a shown image type, outside the root, remote or `data:` images, which are never loaded).
+- Links are taken from the compiled Markdown's token stream (`render.html.references`, raw HTML included) and
+  resolved with R2.2's `links.resolve`; anchors are compared with the ids of the rendered target
+  (`render.html.element_ids`), so the check sees exactly what the page will do.
+- An anchor in a target that does not compile on its own (a chapter that needs its parent's variables) is not
+  judged: opening it shows its own problem.
+- Warnings have the document as `path` and no line: links are found in the compiled output, whose lines are not
+  the source's. Each distinct broken link is reported once per document.
+- `check.py` sits above host/ and render/ (it compiles and renders); the API and tests use it, never the lower
+  layers. Every `/api/render` runs a fresh `Checker` (files may have changed), compiling each linked target at
+  most once; at most 500 documents per check.
+- `check_project(root, entry=None)`: breadth-first through every document reachable by links from the index
+  document (with none: every document in the folder), returning compile errors and warnings per document. This
+  is what "a multi-file project has no broken links" means in the gate. Dev tool: `mdq-reader check FILE|FOLDER`
+  (exit 0 clean, 1 problems).
+- Page: warnings show in the problems list with an amber code.
+- `samples/05-problems/broken-links.md`: one line per kind of broken link. `hostile.md` now also shows two image
+  warnings (its `src="x"` and its tracking pixel).
+
+**Open**
+- No source line for a broken link. Better: mdq reports links with their source spans (library follow-up), or
+  the reader maps output lines back to sources.
+- A link whose target exists only with a different letter case works on macOS/Windows but is reported missing
+  on Linux only if the file system is case-sensitive; the check uses the real file system, as mdq does.
+
+## R2.6 Gate
+**Decisions**
+- "A multi-file project has no broken links" = `check_project` finds no compile error and no warning in any
+  document reachable from the index, for `06-wiki` (every one of its documents is reachable) and
+  `02-team-handbook`. The browser tests then click through the same links in Chromium and WebKit: files list,
+  `..` links, Back/Forward, a heading in another document, an imported section's rebased link, mdq's `[[toc]]`
+  link to an accented heading, the outline to a duplicate heading, a source-relative image in a subfolder.
+- "Import cycles and missing targets show diagnostics": new samples in `05-problems`: `cycle-a.mdq` <->
+  `cycle-b.mdq` (MDQ_IMPORT_CYCLE), `missing-heading.mdq` (MDQ_UNRESOLVED_REFERENCE), `missing-link-target.mdq`
+  (a `[[wiki link]]` to a missing file: MDQ_MISSING_IMPORT), plus R1's `missing-import.mdq` and R2.5's
+  `broken-links.md` (warnings). Each is checked for code, file, line and column, and a browser test clicks the
+  cycle's diagnostic and lands on the right line of the other file.
+- `tests/conftest.py` re-exports R1.6's browser fixtures, so later gates reuse them without copying.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on
+  macOS: `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq is fail-fast, so a document with two problems shows only the first (as in R1); a cycle shows on the file
+  that closes the loop.
+- Fix found in the final review (R2.4): the source view inserted lines with `replaceChildren(...lines)`, which
+  throws past the engine's argument limit on very long files; it now builds a fragment. Covered by a browser
+  test with 300,000 lines.
+
+## R2.7 Dev tool paths (fix after review)
+- Victor's first try of `serve samples/06-wiki` showed the R1 page (no files list) with
+  `MDQ_MISSING_IMPORT 06-wiki`: the R1 code path, which serves any non-folder argument as a document. A fresh
+  clone of `r2` serves the folder correctly, so the run was most likely not on the `r2` code. Still, the R1 path
+  turned a mistyped or missing path into a confusing page: `render`, `serve` and `check` now refuse a path that
+  does not exist ("no such file or folder", exit 2) before starting anything.

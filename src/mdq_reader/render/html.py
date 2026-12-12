@@ -9,22 +9,25 @@ Whatever the document contains, only step 2's output ever reaches a browser.
 from __future__ import annotations
 
 from collections.abc import Callable
+from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import nh3
 from markdown_it import MarkdownIt
-from mdit_py_plugins.anchors import anchors_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-__all__ = ["render"]
+from mdq_reader.render.anchors import anchors
+from mdq_reader.render.links import folder_of, resolve
+
+__all__ = ["element_ids", "references", "render"]
 
 # "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
 _md = (
     MarkdownIt("gfm-like", {"html": True})
     .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
     .use(footnote_plugin)  # "[^1]" references and definitions
-    .use(anchors_plugin, max_level=6)  # id="first-week" on headings, so mdq's [[toc]] links work
+    .use(anchors)  # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
 )
 
 _TAGS = nh3.ALLOWED_TAGS | {"input", "section", "tfoot"}
@@ -58,27 +61,39 @@ def _is_local(src: str) -> bool:
     return not (v.startswith("//") or ":" in v.split("/", 1)[0])
 
 
-def _attribute_filter(image_base: str | None) -> Callable[[str, str, str], str | None]:
+def _attribute_filter(image_base: str | None, document: str | None) -> Callable[[str, str, str], str | None]:
     """Images may only point at local files (relative paths): a remote `src` would be fetched when the page is
-    viewed, which leaks that the document was opened. With `image_base`, relative sources are resolved against
-    it (the server's /doc/ URL of the document's folder). Returning None drops the attribute."""
+    viewed, which leaks that the document was opened. Returning None drops the attribute.
+
+    With `document` (its root-relative path), links and images are resolved against its folder by
+    `links.resolve` (R2.2): other documents become `/view/...`, images `/doc/...`, and anything that leaves the
+    root is dropped. Without it, `image_base` (a URL path ending in `/`) is joined to relative image sources,
+    and links are left as written (the standalone page)."""
+    folder = folder_of(document) if document is not None else None
 
     def keep(tag: str, attribute: str, value: str) -> str | None:
         if tag == "img" and attribute == "src":
             if not _is_local(value):
                 return None
+            if folder is not None:
+                target = resolve(value, folder)
+                return target.url if target.kind == "image" else None
             if image_base is not None:
                 return urljoin(image_base, value.strip())
+        if tag == "a" and attribute == "href" and folder is not None:
+            return resolve(value, folder).url
         return value
 
     return keep
 
 
-def render(markdown: str, image_base: str | None = None) -> str:
+def render(markdown: str, image_base: str | None = None, document: str | None = None) -> str:
     """Render Markdown to HTML that is safe to insert into a page.
 
-    `image_base`: a URL path ending in `/` that relative image sources are resolved against, e.g.
-    `/doc/handbook/`. None leaves them as written (the standalone page uses `<base href>` instead)."""
+    `document`: the root-relative path of the document, for the reader page: links and images are resolved
+    against its folder (see `render.links`). `image_base`: a URL path ending in `/` that relative image sources
+    are resolved against, e.g. `/doc/handbook/` (ignored when `document` is given). Both None leave links and
+    images as written (the standalone page uses `<base href>` instead)."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
     raw = _md.render(markdown)
@@ -88,7 +103,57 @@ def render(markdown: str, image_base: str | None = None) -> str:
         attributes=_ATTRIBUTES,
         allowed_classes=_CLASSES,
         set_tag_attribute_values=_FORCED,
-        attribute_filter=_attribute_filter(image_base),
+        attribute_filter=_attribute_filter(image_base, document),
         filter_style_properties={"text-align"},
         link_rel="noopener noreferrer",
     )
+
+
+class _Collector(HTMLParser):
+    """Collects `<a href>`, `<img src>` and every `id` from a piece of HTML."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.refs: list[tuple[str, str]] = []
+        self.ids: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {k: v for k, v in attrs if v is not None}
+        if tag == "a" and "href" in values:
+            self.refs.append(("a", values["href"]))
+        elif tag == "img" and "src" in values:
+            self.refs.append(("img", values["src"]))
+        if "id" in values:
+            self.ids.append(values["id"])
+
+
+def references(markdown: str) -> list[tuple[str, str]]:
+    """Every link and image in `markdown` as written, in order: `("a", href)` or `("img", src)`, including those
+    in raw HTML. For the broken-link check (R2.5), which resolves them with `links.resolve`."""
+    found: list[tuple[str, str]] = []
+
+    def raw_html(content: str) -> None:
+        c = _Collector()
+        c.feed(content)
+        c.close()
+        found.extend(c.refs)
+
+    for token in _md.parse(markdown):
+        if token.type == "html_block":
+            raw_html(token.content)
+        for child in token.children or []:
+            if child.type == "link_open" and child.attrGet("href") is not None:
+                found.append(("a", str(child.attrGet("href"))))
+            elif child.type == "image" and child.attrGet("src") is not None:
+                found.append(("img", str(child.attrGet("src"))))
+            elif child.type == "html_inline":
+                raw_html(child.content)
+    return found
+
+
+def element_ids(html: str) -> set[str]:
+    """Every `id` in rendered HTML: the places a `#fragment` can land on."""
+    c = _Collector()
+    c.feed(html)
+    c.close()
+    return set(c.ids)

@@ -2,14 +2,14 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R1.6 gate: browser tests in Chromium and WebKit. R1 complete once WebKit is confirmed on macOS.
+**Last update:** R2.6 gate. R2 complete on branch `r2` (gate: WebKit run on macOS pending), awaiting review. R2 is built on the `r2` branch and reviewed as one PR.
 
 ## Milestones
 
 | Milestone | Status | Needs from mdq |
 |---|---|---|
-| R1 Render one file | done (gate: WebKit run on macOS pending) | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
-| R2 Navigate a project | not started | F03-F07 |
+| R1 Render one file | done | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
+| R2 Navigate a project | done on branch `r2` (gate: WebKit run on macOS pending) | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | not started | F09, F10 |
 | R4 Variables and calculations | not started | F08, F11-F15 |
 | R5 Sources and policy | not started | F16-F19 |
@@ -28,4 +28,18 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.4 Frontend: index.html, api.js, main.js, problems list, reload; document images via `/doc/` | done | | 0 |
 | R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
 | R1.6 Gate: Playwright tests in Chromium and WebKit (GFM, multi-file + image + TOC, problems, hostile HTML, reload, token) | done | | 0 |
+| R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
+| **Total** | | | **0** |
+
+## R2 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R2.1 Open a folder: `GET /api/tree`, files list in the page, index document opens first; `samples/06-wiki` | done | | 0 |
+| R2.2 Links between documents open in the reader; external links in a new tab; images stay under the root | done | | 0 |
+| R2.3 Anchors: heading ids use mdq's portable slugs; in-page links and an outline (TOC) panel | done | | 0 |
+| R2.4 Source view; clicking a problem opens the file at its line | done | | 0 |
+| R2.5 Broken-link check: missing documents, anchors and images become warnings; `mdq-reader check` | done | | 0 |
+| R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | done | | 0 |
+| R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
 | **Total** | | | **0** |

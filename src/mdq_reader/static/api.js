@@ -44,10 +44,23 @@ async function call(method, path, body) {
   return data;
 }
 
-/** Compile and render a document. `path` is root-relative; null = the document the server was launched with.
+/** Compile and render a document. `path` is root-relative; null = the document the server was launched with
+ *  (the response's path is null when a folder without an index document was opened).
  *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity}]}. */
 export function renderDocument(path = null) {
   return call("POST", "/api/render", path === null ? {} : { path });
+}
+
+/** The text of a document or data file under the root, for the source view.
+ *  Resolves to {path, text, truncated, diagnostics}; `text` is null (and diagnostics say why) if it can't be shown. */
+export function source(path) {
+  return call("POST", "/api/source", { path });
+}
+
+/** The project's documents: {root, entries: [{path, kind: "dir" | "doc"}], truncated}. Entries are depth-first,
+ *  so a folder comes right before its contents. */
+export function tree() {
+  return call("GET", "/api/tree");
 }
 
 /** {ok, version, entry} */

@@ -144,7 +144,8 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
                     "profile": outcome.profile, **data}
-        html = render(outcome.markdown, document=path, rich=rich)
+        calc = outcome.data.calc if outcome.data is not None and req.show_calc else ()
+        html = render(outcome.markdown, document=path, rich=rich, calc=calc)
         # Links and images that go nowhere become warnings (R2.5). A new Checker per request: files change.
         warnings = Checker(root).check(path, outcome.markdown)
         return {"path": path, "html": html,

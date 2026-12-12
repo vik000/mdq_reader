@@ -28,6 +28,7 @@ const ui = {
   outlineList: document.getElementById("mdqr-outline-list"),
   data: document.getElementById("mdqr-data"),
   dataToggle: document.getElementById("mdqr-data-toggle"),
+  calc: document.getElementById("mdqr-calc"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -43,6 +44,16 @@ const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
 let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
 // R4.4: the valuation time for currency conversions, for every document in this tab; null = latest observation.
 let valuation = sessionStorage.getItem("mdq-reader-valuation");
+
+// R4.5: show the calc blocks' source (with their results) in the document; remembered for this tab.
+let showCalc = sessionStorage.getItem("mdq-reader-calc") === "shown";
+
+function toggleCalc() {
+  showCalc = !showCalc;
+  sessionStorage.setItem("mdq-reader-calc", showCalc ? "shown" : "hidden");
+  ui.calc.setAttribute("aria-pressed", String(showCalc));
+  return load({ keepScroll: true });
+}
 
 function setValuation(next) {
   valuation = next;
@@ -311,7 +322,9 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   const scrollY = window.scrollY;
   try {
     const asked = currentPath;
-    const result = await renderDocument(currentPath, mode, { inputs: inputsFor(currentPath), valuation });
+    const result = await renderDocument(currentPath, mode, {
+      inputs: inputsFor(currentPath), valuation, showCalc,
+    });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
     if (asked === null && result.path !== null && Object.keys(inputsFor(result.path)).length) {
@@ -434,6 +447,8 @@ function toggleMode() {
 setMode(mode);
 ui.plain.addEventListener("click", toggleMode);
 ui.dataToggle.addEventListener("click", toggleData);
+ui.calc.setAttribute("aria-pressed", String(showCalc));
+ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
@@ -443,6 +458,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "p") {
     e.preventDefault();
     toggleMode();
+  } else if (e.key === "c") {
+    e.preventDefault();
+    toggleCalc();
   } else if (e.key === "d") {
     e.preventDefault();
     toggleData();

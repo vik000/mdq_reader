@@ -27,7 +27,8 @@ from mdq_reader.host.data import (
 )
 from mdq_reader.host.diagnostics import Diagnostic
 
-__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "compile_file", "rich_profile_supported", "unit_catalogue_version"]
+__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "check_policy_layer", "compile_file", "rich_profile_supported",
+           "unit_catalogue_version"]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
 # (the `commonmark` profile turns maths into code spans). mdq applies its plain-Markdown fallbacks: details
@@ -115,6 +116,19 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
 @cache
 def _catalogue() -> mdq.UnitCatalogue:
     return mdq.unit_catalogue()
+
+
+def check_policy_layer(layer: Mapping[str, object], reader_layer: Mapping[str, object]) -> tuple[
+        dict[str, object] | None, str | None]:
+    """mdq's view of a trusted policy layer (R5.1): the effective policy it gives with the reader's own layer and a
+    document that asks for nothing, or mdq's message if mdq refuses it (a malformed host pattern, a bad limit).
+    Limits above mdq's hard caps are clamped by mdq; the effective policy shows the values really used."""
+    probe = mdq.MemoryFS({"probe.md": "x\n"})
+    try:
+        p = mdq.source_policy("probe.md", probe, host_policy=dict(layer), library_policy=dict(reader_layer))
+    except mdq.MdqError as e:
+        return None, str(e)
+    return dict(p.effective), None
 
 
 def unit_catalogue_version() -> str:

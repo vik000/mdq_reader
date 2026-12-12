@@ -132,3 +132,19 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-inputs input.missing, .mdqr-inputs select.missing { border-color: var(--accent); box-shadow: 0 0 0 2px #b6e3ff; }
 .mdqr-inputs label.missing::after { content: " needed"; color: var(--accent); font-family: system-ui, sans-serif;
                                     font-size: 0.85em; }
+
+/* R5.1 Settings view (an overlay like the source view) */
+.settings { max-width: 48rem; margin: 1rem auto 4rem; padding: 0 1rem; }
+.settings h2 { font-size: 1.2rem; margin: 0; }
+.settings h3 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+.settings-form { display: grid; gap: 0.6rem; }
+.settings-form fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.9rem; display: grid; gap: 0.3rem; }
+.settings-form textarea, .settings-form input:not([type=radio]) { font: 0.9rem ui-monospace, "SF Mono", Menlo, monospace;
+  padding: 0.3rem 0.4rem; border: 1px solid var(--line); border-radius: 4px; }
+.settings-form .limits { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.settings-form .limits label { display: grid; gap: 0.2rem; }
+.settings-form button[type=submit] { justify-self: start; font: inherit; padding: 0.2rem 0.9rem; }
+.settings .note { color: var(--muted); font-size: 0.9em; margin: 0; }
+.settings .note.bad { color: var(--bad); }
+.settings table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
+.settings th, .settings td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }

@@ -194,13 +194,17 @@ def _serve(args: argparse.Namespace) -> int:
         return 2
     port = sock.getsockname()[1]
     token = new_token()
-    app = create_app(root, entry, Guard(port, token))
+    from mdq_reader.host.policy import UserPolicy, default_user_dir
+
+    user_dir = default_user_dir()
+    app = create_app(root, entry, Guard(port, token), user=UserPolicy(user_dir))
 
     base = f"http://127.0.0.1:{port}"
     print(
         f"mdq-reader serving {entry or 'a folder with no index document'} from {root}\n"
         f"  open: {base}/#t={token}\n"
         f"  (127.0.0.1 only; Ctrl+C to stop)\n"
+        f"  network settings: {user_dir} (MDQ_READER_HOME)\n"
         f"  token: {token}\n\n"
         f"Try:\n"
         f"  curl -s -X POST {base}/api/render -H '{TOKEN_HEADER}: {token}' -H 'Content-Type: application/json' -d '{{}}'\n",

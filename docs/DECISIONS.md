@@ -640,3 +640,53 @@ Per feature. Veto by editing or telling me.
   once the server has stopped. Only the main thread sets handlers (tests run `serve` in threads); when `main()` is
   called from Python, the previous handler is put back, while the `mdq-reader` command keeps ignoring it until it
   exits. R3.8's test is unchanged; `tests/test_r4_10_ctrl_c_presses.py` adds 3 to 20 presses at several speeds.
+
+## R5 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r5` like R2-R4: one PR per feature into `r5`, then one PR `r5` -> `main`.
+- Features: R5.1 policy settings, R5.2 snapshots and offline replay, R5.3 per-document permission prompt, R5.4
+  explicit refresh, R5.5 audit log, R5.6 gate.
+- **Library change (mdq PR 4, E8.1f)**: the reader must show a document's `requirements.network/hosts` as a request
+  and log the policy it applies, but only `test_source` (which fetches) knew the combined requests.
+  `mdq.source_policy(entry, fs, host_policy, library_policy)` returns them per file, combined, and the effective
+  policy, offline. The reader pins `b31ed38`, the head of that PR's branch `claude/project-thread-wcbez8`; once
+  Victor merges it, pin the merge commit on master and re-sync the library vectors (same 86 cases).
+- **Who decides what (roadmap rule "policy lives in the reader, default deny")**: mdq computes the policy and makes
+  every request (DNS check, pinned address, limits, redirects); the reader supplies the two trusted layers and the
+  transport. Trusted layers: the user's (settings + approvals, R5.1/R5.3) and the reader's own ceiling
+  (`READER_POLICY`: no redirects, one request at a time). A document's requests can only narrow them (mdq).
+- **Where snapshots live (open question in the roadmap) — decided: in the project, `.mdq-reader/snapshots/<document
+  path>.json` under the root**, beside R4's `.mdq-reader/rates.json`. Reasons: offline replay must reproduce the
+  same view on any machine that has the project (commit the folder and a colleague, CI or a fresh clone sees the
+  refreshed numbers without network); a per-user cache would give two people different numbers for the same
+  files; a `.mdq` package is read-only and is R6's business (a package may carry a snapshot later). A snapshot is
+  data, never permission: it cannot grant a fetch, and mdq refuses an entry whose declaration changed.
+- **Where grants live: never in a project.** Settings, per-document approvals and the audit log are the user's:
+  `~/.mdq-reader/` (`MDQ_READER_HOME` overrides it for the dev tool). A project folder therefore cannot approve
+  itself, and approving one copy of a project does not approve another copy elsewhere.
+
+## R5.1 Policy settings
+**Decisions**
+- `host/policy.py`: `Settings(network "off"|"on", trusted_hosts, timeout, max_bytes)` and `UserPolicy(folder)`, the
+  only writer of `settings.json` (atomic replace, mode 0600). **Default deny**: no file, a broken file or an unknown
+  key all mean network off (a broken file is shown as a warning).
+- `network: "on"` does not fetch anything by itself: it lets documents ask (R5.3) and Refresh fetch (R5.4).
+  `trusted_hosts` are hosts the user approves for every document (mdq host patterns: exact, IP, `*.suffix`).
+- The user's layer for mdq is `{"network": allow|deny, "hosts": [...], "timeout", "max_bytes"}`; the reader's own
+  layer (`READER_POLICY`) is `{"network": "allow", "max_redirects": 0, "max_concurrency": 1, "timeout": 60,
+  "max_bytes": 16 MiB}` so the user's limits decide up to mdq's hard caps.
+- mdq judges host patterns and limits (`adapter.check_policy_layer`, through `mdq.source_policy`): a value it refuses
+  is reported (`MDQ_READER_BAD_SETTINGS`, "invalid policy: ...") and nothing is saved. The answer shows the limits
+  mdq really applies (a 100 s time limit is capped at 60 s).
+- API: `GET /api/settings`, `PUT /api/settings {network, trusted_hosts, timeout, max_bytes}` (token required;
+  malformed bodies 422). `create_app(..., user=UserPolicy | None, clock=...)`: None keeps settings in memory with
+  the network off, so tests never write to the home folder. `serve` uses `~/.mdq-reader` and prints it.
+- Page: a **Settings** button (and `,`) opens a view like the source view: Network Off/On, trusted hosts (one per
+  line), the two limits, Save. Esc or "Back to document" returns. Approved documents (R5.3) and the audit log
+  (R5.5) are added to this view.
+- Two R2 tests replace `create_app` with a fake taking `(root, entry, guard)`; they now accept `**options`, because
+  `serve` also passes the user policy.
+- Re-synced the library vectors from the new pin (same 86 cases; only the recorded commit changed).
+
+**Sacrifices**
+- Settings are global for the user, not per project (a per-project setting would have to live outside the project
+  anyway, so it is the same as a per-document approval, R5.3).

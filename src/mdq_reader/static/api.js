@@ -70,6 +70,18 @@ export function tree() {
   return call("GET", "/api/tree");
 }
 
+/** The user's network settings (R5.1): {network: "off" | "on", trusted_hosts: [...], timeout, max_bytes,
+ *  limits: {timeout, max_bytes} (what mdq really applies), stored, saved, diagnostics}. */
+export function settings() {
+  return call("GET", "/api/settings");
+}
+
+/** Save the settings; resolves to the same shape as settings(), with `saved` false and a diagnostic if mdq
+ *  refused a value (nothing is saved then). */
+export function saveSettings({ network, trusted_hosts, timeout, max_bytes }) {
+  return call("PUT", "/api/settings", { network, trusted_hosts, timeout, max_bytes });
+}
+
 /** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");

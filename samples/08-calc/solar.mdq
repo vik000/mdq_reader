@@ -1,0 +1,66 @@
+---
+title: Rooftop solar quote
+author: Victor
+variables:
+  site: ./data/site.yaml
+  panels: 18
+  panel_power: 0.43 kW
+  sun_hours: 4.2 h
+  price_per_panel: 310 EUR
+  install: 1450 EUR
+  vat: 21
+  client:
+    type: string
+  discount:
+    type: number
+---
+# {{document.title}}
+
+Prepared by {{document.author}} for **{{client}}** ({{site.name}}).
+
+## System
+
+```calc
+peak = panel_power * panels
+daily = peak * sun_hours
+daily_kwh = daily to kWh
+yearly = daily * 365 to kWh
+cover = 18 * 1.7 m2
+```
+
+{{panels}} panels give {{calc.peak}} at peak and about {{calc.daily_kwh}} a day, {{calc.yearly}} a year.
+They cover {{calc.cover}} of the {{site.roof_area}} roof.
+
+## Price
+
+```calc
+hardware = price_per_panel * panels
+net = hardware + install
+off = net * discount / 100
+taxed = (net - off) * (100 + vat) / 100
+in_usd = taxed to USD
+in_gbp = taxed to GBP
+monthly = taxed / 120
+```
+
+| Item | Amount |
+|---|---:|
+| Panels | {{calc.hardware}} |
+| Installation | {{install}} |
+| Discount ({{discount}} %) | -{{calc.off}} |
+| **Total incl. VAT** | **{{calc.taxed}}** |
+| in US dollars | {{calc.in_usd}} |
+| in pounds | {{calc.in_gbp}} |
+
+Spread over ten years that is {{calc.monthly}} a month.
+
+## Units
+
+```calc
+oven = 200 degC to degF
+storage = 512 GiB to GB
+run = 5 km to miles
+```
+
+A few conversions from the catalogue: 200 degC is {{calc.oven}}, 512 GiB is {{calc.storage}},
+and a 5 km run is {{calc.run}}.

@@ -1,0 +1,7 @@
+{"observations": [
+  {"id": "ecb-2026-11-27", "from": "EUR", "to": "USD", "rate": "1.0561", "observed_at": "2026-11-27T16:00:00+01:00", "provider": "ECB", "market": "reference"},
+  {"id": "ecb-2026-12-04", "from": "EUR", "to": "USD", "rate": "1.0839", "observed_at": "2026-12-04T16:00:00+01:00", "provider": "ECB", "market": "reference"},
+  {"id": "ecb-2026-12-11", "from": "EUR", "to": "USD", "rate": "1.0912", "observed_at": "2026-12-11T16:00:00+01:00", "provider": "ECB", "market": "reference"},
+  {"id": "ecb-2026-11-27-gbp", "from": "EUR", "to": "GBP", "rate": "0.8342", "observed_at": "2026-11-27T16:00:00+01:00", "provider": "ECB", "market": "reference"},
+  {"id": "ecb-2026-12-11-gbp", "from": "EUR", "to": "GBP", "rate": "0.8297", "observed_at": "2026-12-11T16:00:00+01:00", "provider": "ECB", "market": "reference"}
+]}

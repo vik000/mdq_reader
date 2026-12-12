@@ -461,3 +461,45 @@ Per feature. Veto by editing or telling me.
   down (KeyboardInterrupt), and its lifespan task logged a CancelledError. `serve` now runs uvicorn with
   `lifespan="off"` (the app has no startup or shutdown hooks) and treats the interrupt as the normal way out:
   one line, "mdq-reader: stopped", exit 0. Tested with one, two and three presses.
+
+## R4 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r4` like R2/R3: one PR per feature into `r4`, then one PR `r4` -> `main`.
+- Features: R4.1 document data in the API, R4.2 variables panel with inputs, R4.3 calc results with units, R4.4
+  valuation-time picker, R4.5 calc source toggle, R4.6 gate.
+- **Library change (mdq PR 3, E8.1e)**: R4 needed two things mdq computed but did not expose publicly: which
+  exchange-rate observation a conversion applied (F15 provenance; `CalcValue.observations`) and the unit
+  catalogue with names and version (F14; `mdq.unit_catalogue()`). The reader may not use `mdq._internal`, so the
+  library got them (with tests). The reader pins mdq `7561059`, the head of that PR's branch
+  `claude/project-thread-mhgtl9`; once Victor merges it, pin the merge commit on master instead.
+
+## R4.1 Document data in the API
+**Decisions**
+- No number passes through binary floating point. mdq computes with exact decimals and gives `Decimal`; the
+  adapter turns each into its canonical decimal text at that boundary (`host/data.py: decimal_text`, never
+  exponent notation), so every value in the API is a JSON string. Inputs come in as strings too (the API
+  refuses JSON numbers, 422) and a number input becomes `Decimal(text)` after a strict pattern check (no
+  exponent, separators, NaN or infinity). The rates file is parsed with `parse_float=Decimal`.
+- `POST /api/render` adds `inputs: {name: text}`, `valuation`, `show_calc` to the request; the answer adds
+  `data` (`document` and `variables` rows, `declared` values, `calc` blocks with results, `unit_catalogue`),
+  `inputs` (the document's host-supplied variables, offered even when compiling fails), `valuation` (value,
+  default or not, the observation times to pick from, how many observations) and `unit_catalogue`.
+  `GET /api/health` adds `unit_catalogue`. R1.3's `test_health` was updated for the new key.
+- Variables are shown as rows, depth first in document order: `rooms[0].floor`, a list or map row says how many
+  items it has (they cannot be interpolated). At most 2,000 rows and 8 levels (then `truncated`).
+- Host-supplied variables (declared with `type` and no `source`, F16) are the reader's inputs: the user types
+  them. Only those names are accepted; a source variable cannot be overridden (mdq refuses it too) and an
+  unknown name is an error, not ignored. An empty field = not supplied. A missing input's MDQ_SOURCE_UNRESOLVED
+  gets a hint pointing at the Inputs panel.
+- **Where exchange rates come from (until R5):** `.mdq-reader/rates.json` in the project root,
+  `{"observations": [{id?, from, to, rate, observed_at, provider, market?}]}`, read fresh on every render.
+  The reader checks its shape; mdq checks the values. A broken file is one warning (`MDQ_READER_BAD_RATES`) and
+  documents render without rates rather than all failing. A rate mdq refuses gets a hint naming the file.
+  R5 (sources, refresh, snapshots) may replace the file with recorded observations.
+- **Default valuation time:** the latest observation time in the rates file, never the clock, so reopening the
+  same files gives the same numbers. A malformed requested time is a warning and the default is used.
+- `show_calc=true` compiles with mdq's `calc_blocks="keep"`.
+
+**Open**
+- Calc results of a document that fails to compile are not shown (mdq is fail-fast: no partial results).
+- Observations are passed to mdq for every document; mdq validates them all up front, so one bad rate stops
+  every document from compiling until it is fixed (the hint says where).

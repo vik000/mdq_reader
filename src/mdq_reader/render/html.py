@@ -19,16 +19,30 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 
 from mdq_reader.render.anchors import anchors
 from mdq_reader.render.links import folder_of, resolve
+from mdq_reader.render.rich import rich_plugins
 
 __all__ = ["element_ids", "references", "render"]
 
-# "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
-_md = (
-    MarkdownIt("gfm-like", {"html": True})
-    .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
-    .use(footnote_plugin)  # "[^1]" references and definitions
-    .use(anchors)  # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
-)
+
+
+def _markdown_it(rich: bool) -> MarkdownIt:
+    # "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
+    md = (
+        MarkdownIt("gfm-like", {"html": True})
+        .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
+        .use(footnote_plugin)  # "[^1]" references and definitions
+    )
+    if rich:
+        md.use(rich_plugins)  # MDQ's rich constructs (R3): callouts, containers, maths, Mermaid...
+    # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
+    return md.use(anchors)
+
+
+# Two renderers (R3.1). The plain one shows mdq's plain-Markdown fallbacks exactly as CommonMark/GFM would; the rich
+# one also understands the constructs mdq's `rich` profile keeps. Both go through the same sanitiser.
+_plain = _markdown_it(rich=False)
+_rich = _markdown_it(rich=True)
+_md = _rich  # for references(): the rich parser also finds links inside callouts and containers
 
 _TAGS = nh3.ALLOWED_TAGS | {"input", "section", "tfoot"}
 
@@ -87,16 +101,19 @@ def _attribute_filter(image_base: str | None, document: str | None) -> Callable[
     return keep
 
 
-def render(markdown: str, image_base: str | None = None, document: str | None = None) -> str:
+def render(markdown: str, image_base: str | None = None, document: str | None = None, *, rich: bool = False) -> str:
     """Render Markdown to HTML that is safe to insert into a page.
 
     `document`: the root-relative path of the document, for the reader page: links and images are resolved
     against its folder (see `render.links`). `image_base`: a URL path ending in `/` that relative image sources
     are resolved against, e.g. `/doc/handbook/` (ignored when `document` is given). Both None leave links and
-    images as written (the standalone page uses `<base href>` instead)."""
+    images as written (the standalone page uses `<base href>` instead).
+
+    `rich`: also render MDQ's rich constructs (R3; see `render.rich`). False is the plain-Markdown fallback
+    renderer: GFM only, for Markdown compiled with mdq's `gfm` profile."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
-    raw = _md.render(markdown)
+    raw = (_rich if rich else _plain).render(markdown)
     return nh3.clean(
         raw,
         tags=_TAGS,

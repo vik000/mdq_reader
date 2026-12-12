@@ -54,7 +54,7 @@ def _analyse(document: str, markdown: str | None) -> _Page:
     refs = references(markdown)
     return _Page(
         True,
-        frozenset(element_ids(render(markdown, document=document))),
+        frozenset(element_ids(render(markdown, document=document, rich=True))),
         tuple((href, resolve(href, folder)) for tag, href in refs if tag == "a"),
         tuple((src, resolve(src, folder)) for tag, src in refs if tag == "img"),
     )

@@ -15,6 +15,7 @@ import posixpath
 from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Response
@@ -26,7 +27,7 @@ from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import compile_file
+from mdq_reader.host.mdq_adapter import RICH_PROFILE, compile_file, rich_profile_supported
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.render.html import render
 
@@ -56,6 +57,8 @@ class RenderRequest(BaseModel):
 
     # Root-relative, `/`-separated. Omitted: the document the server was launched with (if any).
     path: str | None = None
+    # "rich" (R3): MDQ's rich constructs rendered as such; "plain": mdq's plain-Markdown fallbacks.
+    mode: Literal["rich", "plain"] = "rich"
 
 
 def _image_base(doc_path: str) -> str:
@@ -91,10 +94,17 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
-        return {"ok": True, "version": __version__, "entry": entry}
+        return {"ok": True, "version": __version__, "entry": entry, "rich_profile": rich_profile_supported()}
 
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:
+        result = _render_document(req)
+        # `mode` as asked; `rich_profile`: mdq kept the rich constructs (False: this mdq has no `rich` profile, or
+        # plain mode), so the page can say why callouts and details look plain.
+        return {**result, "mode": req.mode, "rich_profile": result.pop("profile", None) == RICH_PROFILE}
+
+    def _render_document(req: RenderRequest) -> dict[str, object]:
+        rich = req.mode == "rich"
         path = entry if req.path is None else req.path
         if path is not None and (path == "" or path.endswith("/")):
             # A link to a folder (`guides/`) opens its index document.
@@ -107,13 +117,15 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
             path = index
         if path is None:
             return {"path": None, "html": "", "diagnostics": []}
-        outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
+        outcome = compile_file(root, path, rich=rich)  # confinement to `root` is enforced by mdq
         if outcome.markdown is None:
-            return {"path": path, "html": "", "diagnostics": [asdict(d) for d in outcome.diagnostics]}
-        html = render(outcome.markdown, document=path)
+            return {"path": path, "html": "", "diagnostics": [asdict(d) for d in outcome.diagnostics],
+                    "profile": outcome.profile}
+        html = render(outcome.markdown, document=path, rich=rich)
         # Links and images that go nowhere become warnings (R2.5). A new Checker per request: files change.
         warnings = Checker(root).check(path, outcome.markdown)
-        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *warnings)]}
+        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *warnings)],
+                "profile": outcome.profile}
 
     @app.post("/api/source")
     def source(req: SourceRequest) -> dict[str, object]:

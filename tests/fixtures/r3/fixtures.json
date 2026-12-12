@@ -1,0 +1,9 @@
+[
+  {
+    "file": "r3_1_plain.md",
+    "notes": "Plain CommonMark/GFM: both renderers agree.",
+    "text": ["Plain document", "A paragraph with emphasis and code.", "one", "two", "cell"],
+    "rich": ["<h1 id=\"plain-document\">Plain document</h1>", "<em>emphasis</em>", "<table>"],
+    "plain": ["<h1 id=\"plain-document\">Plain document</h1>", "<em>emphasis</em>", "<table>"]
+  }
+]

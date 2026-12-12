@@ -70,4 +70,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R4.6 Gate: library vectors, no binary float, units with catalogue version; browser tests | done | | 0 |
 | R4.7 mdq pinned to master `4e93132` (mdq PR 3 merged); vectors re-synced | done | | 0 |
 | R4.8 A document waiting for inputs asks for them instead of showing an error (fix after review) | done | | 0 |
+| R4.9 Mermaid diagrams draw without CSP refusals in WebKit, CSP unchanged (fix after review) | done | | 0 |
 | **Total** | | | **0** |

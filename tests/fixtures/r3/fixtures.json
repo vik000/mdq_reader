@@ -92,5 +92,39 @@
       "acme.chart {",
       "{{plan}}"
     ]
+  },
+  {
+    "file": "r3_4_notes_logic.mdq",
+    "notes": "Footnote, two citations with a bibliography, an :::if that is kept and one that is excluded (with an import), a :::for over a list.",
+    "text": [
+      "Typesetting has a long history",
+      "(Knuth 1984, p. 12)",
+      "(Lamport 1994)",
+      "It started with movable type.",
+      "Shown to the public audience.",
+      "Draft",
+      "Review",
+      "Publish",
+      "References",
+      "Knuth, Donald (1984). The TeXbook."
+    ],
+    "rich": [
+      "<sup class=\"footnote-ref\"><a href=\"#fn1\" id=\"fnref1\"",
+      "<li id=\"fn1\" class=\"footnote-item\">",
+      "<h2 id=\"references\">References</h2>",
+      "<input class=\"task-list-item-checkbox\" disabled=\"disabled\" type=\"checkbox\"> Draft</li>"
+    ],
+    "plain": [
+      "<sup class=\"footnote-ref\"><a href=\"#fn1\" id=\"fnref1\"",
+      "<h2 id=\"references\">References</h2>"
+    ],
+    "absent": [
+      "Internal only",
+      "imported only by the excluded branch",
+      "[@knuth",
+      "{{task}}",
+      ":::if",
+      ":::for"
+    ]
   }
 ]

@@ -1,0 +1,26 @@
+---
+mdq: "0.1"
+bibliography: r3_4_refs.json
+variables:
+  audience: public
+  tasks: [Draft, Review, Publish]
+---
+# Notes and logic
+
+Typesetting has a long history[^hist], see [@knuth, p. 12] and [@lamport].
+
+[^hist]: It started with movable type.
+
+:::if {var="audience" equals="public"}
+Shown to the public audience.
+:::
+
+:::if {var="audience" equals="internal"}
+Internal only.
+
+![[r3_4_secret.md]]
+:::
+
+:::for {each="tasks" as="task"}
+- [ ] {{task}}
+:::

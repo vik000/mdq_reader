@@ -314,6 +314,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     dataAvailable = showData(ui.data, result, {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),
+      onOpenSource: (path, line) => openSource(path, line),
     });
     updateDataPanel();
     ui.path.textContent = result.path || "";

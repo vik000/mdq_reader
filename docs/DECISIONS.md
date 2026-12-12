@@ -519,3 +519,21 @@ Per feature. Veto by editing or telling me.
   type and source.
 - Everything is inserted as text. `data.js` contains no `innerHTML`, `parseFloat`, `Number(`, `Math.*` on values,
   `toFixed` or eval (a test checks the source): the page never computes with a value.
+
+## R4.3 Calc results with units
+**Decisions**
+- A **Calculations** section in the data panel: one table per calc block, headed by its `path:line` (a button that
+  opens the source at the fence, like a problem), one row per result in evaluation order.
+- A result shows mdq's exact value text and its unit or currency code. A unit is an `<abbr>` whose tooltip is its
+  catalogue name and the catalogue version ("kilometre (MDQ unit catalogue 0.1.0-draft)"), with the name also
+  written under the value; a currency's tooltip says it is an ISO 4217 code (mdq has no currency names).
+  Names come from `mdq.unit_catalogue()` via the adapter (mdq E8.1e), never from a table of the reader's own.
+- Under the section: "Units: MDQ unit catalogue <version>" whenever a document has calc blocks.
+- A conversion to another currency shows the observation mdq applied (rate, pair, provider, market, observed
+  time, id), from `CalcValue.observations` (mdq E8.1e). Only the converting line has it: a later line that uses
+  the converted amount does not repeat it.
+- When mdq's `display` is not "value unit" the panel shows `display` as is rather than rebuilding it.
+
+**Sacrifices**
+- Results are not highlighted where they appear in the document: mdq interpolates them as plain text and gives
+  no output positions.

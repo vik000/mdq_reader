@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R5.4 explicit refresh, on branch `r5`.
+**Last update:** R5.5 audit log, on branch `r5`.
 
 ## Milestones
 
@@ -82,6 +82,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5.2 Snapshots in `.mdq-reader/snapshots/`; offline replay on open; Sources section | done | | 0 |
 | R5.3 Per-document permission prompt: approve or revoke a document's hosts | done | | 0 |
 | R5.4 Explicit refresh: pinned HTTPS transport, mdq resolver, snapshot written | done | | 0 |
-| R5.5 Audit log of settings, approvals and fetches | not started | | 1 |
+| R5.5 Audit log of settings, approvals and fetches | done | | 0 |
 | R5.6 Gate: default deny, no network call on open, offline replay reproduces a refreshed view | not started | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |

@@ -6,6 +6,7 @@ import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
 import { initPermission } from "./permission.js";
+import "./audit.js"; // R5.5: adds the audit log to the Settings view
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.

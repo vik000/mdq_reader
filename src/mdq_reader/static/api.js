@@ -94,6 +94,11 @@ export function refresh(path) {
   return call("POST", "/api/refresh", { path });
 }
 
+/** The user's audit log, newest first (R5.5): {records: [{at, event, document?, ...}], stored}. */
+export function auditLog(limit = 200) {
+  return call("GET", `/api/audit?limit=${encodeURIComponent(String(limit))}`);
+}
+
 /** Withdraw an approval listed in the settings (`grants[].key`). Resolves to {changed, settings}. */
 export function revoke(key) {
   return call("POST", "/api/revoke", { document: key });

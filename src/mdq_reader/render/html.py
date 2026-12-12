@@ -9,6 +9,7 @@ Whatever the document contains, only step 2's output ever reaches a browser.
 from __future__ import annotations
 
 from collections.abc import Callable
+from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import nh3
@@ -19,7 +20,7 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 from mdq_reader.render.anchors import anchors
 from mdq_reader.render.links import folder_of, resolve
 
-__all__ = ["render"]
+__all__ = ["element_ids", "references", "render"]
 
 # "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
 _md = (
@@ -106,3 +107,53 @@ def render(markdown: str, image_base: str | None = None, document: str | None = 
         filter_style_properties={"text-align"},
         link_rel="noopener noreferrer",
     )
+
+
+class _Collector(HTMLParser):
+    """Collects `<a href>`, `<img src>` and every `id` from a piece of HTML."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.refs: list[tuple[str, str]] = []
+        self.ids: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {k: v for k, v in attrs if v is not None}
+        if tag == "a" and "href" in values:
+            self.refs.append(("a", values["href"]))
+        elif tag == "img" and "src" in values:
+            self.refs.append(("img", values["src"]))
+        if "id" in values:
+            self.ids.append(values["id"])
+
+
+def references(markdown: str) -> list[tuple[str, str]]:
+    """Every link and image in `markdown` as written, in order: `("a", href)` or `("img", src)`, including those
+    in raw HTML. For the broken-link check (R2.5), which resolves them with `links.resolve`."""
+    found: list[tuple[str, str]] = []
+
+    def raw_html(content: str) -> None:
+        c = _Collector()
+        c.feed(content)
+        c.close()
+        found.extend(c.refs)
+
+    for token in _md.parse(markdown):
+        if token.type == "html_block":
+            raw_html(token.content)
+        for child in token.children or []:
+            if child.type == "link_open" and child.attrGet("href") is not None:
+                found.append(("a", str(child.attrGet("href"))))
+            elif child.type == "image" and child.attrGet("src") is not None:
+                found.append(("img", str(child.attrGet("src"))))
+            elif child.type == "html_inline":
+                raw_html(child.content)
+    return found
+
+
+def element_ids(html: str) -> set[str]:
+    """Every `id` in rendered HTML: the places a `#fragment` can land on."""
+    c = _Collector()
+    c.feed(html)
+    c.close()
+    return set(c.ids)

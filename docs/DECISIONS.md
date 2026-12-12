@@ -239,3 +239,34 @@ Per feature. Veto by editing or telling me.
 
 **Sacrifices**
 - No syntax highlighting, and mdq gives no end of span, so one character is marked rather than a range.
+
+## R2.5 Broken-link check
+**Decisions**
+- mdq already fails on broken references, missing imports and import cycles (fail-fast errors). Plain Markdown
+  links and images are the host's business, so the reader checks them after compiling (`check.py`) and reports
+  **warnings**: `MDQ_READER_BROKEN_LINK` (missing document or file, missing heading/anchor in this or the target
+  document, folder without an index document, a path leading out of the root) and `MDQ_READER_BROKEN_IMAGE`
+  (missing file, not a shown image type, outside the root, remote or `data:` images, which are never loaded).
+- Links are taken from the compiled Markdown's token stream (`render.html.references`, raw HTML included) and
+  resolved with R2.2's `links.resolve`; anchors are compared with the ids of the rendered target
+  (`render.html.element_ids`), so the check sees exactly what the page will do.
+- An anchor in a target that does not compile on its own (a chapter that needs its parent's variables) is not
+  judged: opening it shows its own problem.
+- Warnings have the document as `path` and no line: links are found in the compiled output, whose lines are not
+  the source's. Each distinct broken link is reported once per document.
+- `check.py` sits above host/ and render/ (it compiles and renders); the API and tests use it, never the lower
+  layers. Every `/api/render` runs a fresh `Checker` (files may have changed), compiling each linked target at
+  most once; at most 500 documents per check.
+- `check_project(root, entry=None)`: breadth-first through every document reachable by links from the index
+  document (with none: every document in the folder), returning compile errors and warnings per document. This
+  is what "a multi-file project has no broken links" means in the gate. Dev tool: `mdq-reader check FILE|FOLDER`
+  (exit 0 clean, 1 problems).
+- Page: warnings show in the problems list with an amber code.
+- `samples/05-problems/broken-links.md`: one line per kind of broken link. `hostile.md` now also shows two image
+  warnings (its `src="x"` and its tracking pixel).
+
+**Open**
+- No source line for a broken link. Better: mdq reports links with their source spans (library follow-up), or
+  the reader maps output lines back to sources.
+- A link whose target exists only with a different letter case works on macOS/Windows but is reported missing
+  on Linux only if the file system is case-sensitive; the check uses the real file system, as mdq does.

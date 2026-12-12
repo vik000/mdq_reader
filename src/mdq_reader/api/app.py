@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
+from mdq_reader.check import Checker
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.mdq_adapter import compile_file
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
@@ -107,8 +108,12 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         if path is None:
             return {"path": None, "html": "", "diagnostics": []}
         outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
-        html = render(outcome.markdown, document=path) if outcome.markdown is not None else ""
-        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in outcome.diagnostics]}
+        if outcome.markdown is None:
+            return {"path": path, "html": "", "diagnostics": [asdict(d) for d in outcome.diagnostics]}
+        html = render(outcome.markdown, document=path)
+        # Links and images that go nowhere become warnings (R2.5). A new Checker per request: files change.
+        warnings = Checker(root).check(path, outcome.markdown)
+        return {"path": path, "html": html, "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *warnings)]}
 
     @app.post("/api/source")
     def source(req: SourceRequest) -> dict[str, object]:

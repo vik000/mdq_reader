@@ -52,6 +52,7 @@ _ATTRIBUTES = {k: set(v) for k, v in nh3.ALLOWED_ATTRIBUTES.items()}
 for tag in ("h1", "h2", "h3", "h4", "h5", "h6", "a", "li", "sup"):
     _ATTRIBUTES.setdefault(tag, set()).add("id")
 _ATTRIBUTES["input"] = {"type", "checked", "disabled"}
+_ATTRIBUTES.setdefault("div", set()).add("data-mdq-ext")  # an extension container's name, shown as a label (R3.3)
 _ATTRIBUTES.setdefault("th", set()).add("style")  # markdown-it writes table alignment as style="text-align:..."
 _ATTRIBUTES.setdefault("td", set()).add("style")
 
@@ -65,8 +66,10 @@ _CLASSES = {
     "sup": {"footnote-ref"},
     "a": {"footnote-backref"},
     # R3.2 callouts
-    "div": {"mdq-callout", *(f"mdq-callout-{kind}" for kind in CALLOUTS)},
+    "div": {"mdq-callout", *(f"mdq-callout-{kind}" for kind in CALLOUTS),
+            "mdq-columns", "mdq-column", "mdq-ext"},  # R3.3 containers
     "p": {"mdq-callout-title"},
+    "details": {"mdq-details"},
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.

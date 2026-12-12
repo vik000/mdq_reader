@@ -5,13 +5,19 @@ keeps the constructs below as written, and these plugins turn them into HTML ele
 
 - `==text==`                      -> `<mark>` (R3.2)
 - `> [!NOTE]` ... callouts        -> `<div class="mdq-callout mdq-callout-note">` (markdown-it's own `alerts`) (R3.2)
+- `:::details {title="..."}`      -> `<details class="mdq-details"><summary>` (R3.3)
+- `:::columns` / `::::column`     -> `<div class="mdq-columns">` / `<div class="mdq-column">` (R3.3)
+- `:::vendor.name {...}` optional -> `<div class="mdq-ext" data-mdq-ext="vendor.name">`, body shown (R3.3)
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from html import escape
 
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
+from markdown_it.rules_block import StateBlock
 from markdown_it.rules_inline import StateInline
 from markdown_it.rules_inline.state_inline import Delimiter
 from markdown_it.token import Token
@@ -101,7 +107,88 @@ def _callout_plugin(md: MarkdownIt) -> None:
     md.add_render_rule("alert_title_open", alert_title_open)
 
 
+# --- ::: containers ---------------------------------------------------------------------------------------------
+
+# MDQ containers (spec 6): 3+ colons at column zero, a name, optional {attributes}; the close fence has exactly
+# the same number of colons, and a nested container uses MORE colons than its parent. mdq has already checked
+# them (unknown names without optional="true" fail to compile), so this only recognises what it was given.
+_OPEN = re.compile(r"(:{3,})([A-Za-z][\w.-]*)[ \t]*(\{.*\})?[ \t]*$")
+_CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+_ATTR = re.compile(r'([A-Za-z_][\w.-]*)="((?:[^"\\]|\\.)*)"')
+
+
+def _attributes(text: str | None) -> dict[str, str]:
+    if not text:
+        return {}
+    return {k: re.sub(r"\\(.)", r"\1", v) for k, v in _ATTR.findall(text)}
+
+
+def _container_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    begin = state.bMarks[start]
+    if state.tShift[start] != 0 or (begin > 0 and state.src[begin - 1] != "\n"):
+        return False  # column zero of the real line only: not indented, not inside a quote or list item
+    first = state.src[begin:state.eMarks[start]]
+    m = _OPEN.match(first)
+    if m is None:
+        return False
+    if silent:
+        return True
+    fence = m.group(1)
+    close = start + 1
+    code: str | None = None  # the opening run of a code fence we are inside: `:::` lines there are code
+    while close < end:
+        line = state.src[state.bMarks[close]:state.eMarks[close]]
+        f = _CODE_FENCE.match(line)
+        if code is not None:
+            if f and f.group(1)[0] == code[0] and len(f.group(1)) >= len(code) and not f.group(2).strip():
+                code = None
+        elif f:
+            code = f.group(1)
+        elif state.tShift[close] == 0 and line.rstrip(" \t") == fence:
+            break
+        close += 1
+    # no close fence: the container runs to the end of its parent (mdq would have refused it anyway)
+    name, attrs = m.group(2), _attributes(m.group(3))
+    token = state.push("mdq_container_open", "div", 1)
+    token.info, token.meta, token.markup, token.map = name, attrs, fence, [start, close]
+    old_parent, old_max = state.parentType, state.lineMax
+    state.parentType = "mdq_container"  # type: ignore[assignment]
+    state.lineMax = close
+    state.md.block.tokenize(state, start + 1, close)
+    state.parentType, state.lineMax = old_parent, old_max
+    token = state.push("mdq_container_close", "div", -1)
+    token.info, token.markup = name, fence
+    state.line = min(close + 1, end)
+    return True
+
+
+def _container_open(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict,
+                    env: EnvType) -> str:
+    t = tokens[idx]
+    if t.info == "details":
+        title = " ".join(str(t.meta.get("title", "")).split()) or "Details"
+        return f'<details class="mdq-details">\n<summary>{escape(title)}</summary>\n'
+    if t.info == "columns":
+        return '<div class="mdq-columns">\n'
+    if t.info == "column":
+        return '<div class="mdq-column">\n'
+    return f'<div class="mdq-ext" data-mdq-ext="{escape(t.info, quote=True)}">\n'
+
+
+def _container_close(self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict,
+                     env: EnvType) -> str:
+    return "</details>\n" if tokens[idx].info == "details" else "</div>\n"
+
+
+def _container_plugin(md: MarkdownIt) -> None:
+    md.block.ruler.before("fence", "mdq_container", _container_rule,
+                          {"alt": ["paragraph", "reference", "blockquote", "list"]})
+    md.add_render_rule("mdq_container_open", _container_open)
+    md.add_render_rule("mdq_container_close", _container_close)
+
+
 def rich_plugins(md: MarkdownIt) -> None:
     """Every rich construct above, on one MarkdownIt instance."""
     _callout_plugin(md)
     _mark_plugin(md)
+    _container_plugin(md)

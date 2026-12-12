@@ -254,6 +254,8 @@ function scrollToAnchor(anchor) {
   }
   const target = document.getElementById(id);
   if (target && ui.doc.contains(target)) {
+    // A heading inside a closed :::details (R3.3) is hidden: open every details around it first.
+    for (let d = target.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     target.scrollIntoView();
     return true;
   }
@@ -324,7 +326,11 @@ window.addEventListener("popstate", (e) => {
 
 // Following a link inside the document to an anchor (#first-week) is plain browser behaviour; record which
 // document that history entry belongs to.
-window.addEventListener("hashchange", () => remember(false, window.location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  const anchor = window.location.hash.slice(1);
+  if (anchor) scrollToAnchor(anchor); // also opens a closed :::details holding it (R3.3)
+  remember(false, anchor);
+});
 
 // Links in a document were rewritten by the server (render/links.py): /view/... is another document of the
 // project, /source/... a data file shown as text, /doc/... an image file, #... a place in this document; anything else is an external http(s) or

@@ -1,0 +1,37 @@
+---
+mdq: "0.1"
+variables:
+  plan: Pro
+---
+# Containers
+
+:::details {title="Plan details"}
+For the {{plan}} plan.
+
+Hidden **body** with a [link](#containers).
+
+### Inside details
+
+- item
+:::
+
+:::columns
+::::column
+Left column.
+::::
+::::column
+Right column.
+
+```text
+:::
+```
+::::
+:::
+
+:::acme.chart {kind="bar" optional="true"}
+Chart fallback text.
+:::
+
+:::details
+Untitled.
+:::

@@ -20,3 +20,17 @@
 .mdq-callout-warning .mdq-callout-title::before { content: "⚠"; }
 .mdq-callout-caution { --c: #cf222e; }
 .mdq-callout-caution .mdq-callout-title::before { content: "⛔"; }
+
+/* R3.3 details, columns, extension containers */
+.mdq-details { margin: 1rem 0; padding: 0.4rem 1rem; border: 1px solid #d0d7de; border-radius: 6px; }
+.mdq-details > summary { cursor: pointer; font-weight: 600; margin: 0 -1rem; padding: 0 1rem; }
+.mdq-details[open] > summary { margin-bottom: 0.5rem; }
+
+.mdq-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1.5rem;
+               margin: 1rem 0; }
+.mdq-column { min-width: 0; }
+.mdq-column > :first-child { margin-top: 0; }
+
+.mdq-ext { margin: 1rem 0; padding: 0.4rem 1rem; border: 1px dashed #d0d7de; border-radius: 6px; }
+.mdq-ext::before { content: attr(data-mdq-ext); display: block; font: 0.75rem ui-monospace, "SF Mono", Menlo, monospace;
+                   color: #57606a; }

@@ -7,6 +7,10 @@ to sanitised HTML and writes a standalone page.
 127.0.0.1 with a per-launch token; `--open` also opens the page in the default browser once the server is ready.
 A FOLDER is opened as the project root and shows its index document (index.mdq, index.md, README...), if any.
 
+`mdq-reader check FILE|FOLDER [--root DIR]` (R2.5) follows links from the document (or the folder's index
+document) through every reachable document and prints compile problems and broken links. Exit 0 clean, 1
+problems, 2 usage error.
+
 Exit codes for `render`: 0 rendered without problems, 1 the document has problems (shown on the page and on
 stderr), 2 usage error.
 """
@@ -43,12 +47,16 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--root", type=Path, help="folder the server may read from (default: its project folder, see default_root)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
     s.add_argument("--open", action="store_true", help="open the page in the default browser once ready")
+    c = sub.add_parser("check", help="list problems and broken links in every document reachable from FILE or FOLDER")
+    c.add_argument("file", type=Path, help="the .md or .mdq file, or a project folder")
+    c.add_argument("--root", type=Path, help="folder documents may read from (default: as for serve)")
     return p
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    return _serve(args) if args.command == "serve" else _render(args)
+    commands = {"serve": _serve, "render": _render, "check": _check}
+    return commands[args.command](args)
 
 
 def default_root(file: Path) -> Path:
@@ -94,6 +102,25 @@ def _locate_folder(folder_arg: Path, root_arg: Path | None) -> tuple[Path, str |
         return None
     rel = folder.relative_to(root).as_posix()
     return root, default_entry(root, "" if rel == "." else rel)
+
+
+def _check(args: argparse.Namespace) -> int:
+    from mdq_reader.check import check_project
+
+    located = _locate_folder(args.file, args.root) if args.file.is_dir() else _locate(args.file, args.root)
+    if located is None:
+        return 2
+    root, entry = located
+    results = check_project(root, entry)
+    problems = 0
+    for diagnostics in results.values():
+        for d in diagnostics:
+            problems += 1
+            print(f"{d.severity}: {format_diagnostic(d)}")
+            if d.hint:
+                print(f"  hint: {d.hint}")
+    print(f"{len(results)} documents checked from {root}, {problems} problems", file=sys.stderr)
+    return 1 if problems else 0
 
 
 def _render(args: argparse.Namespace) -> int:

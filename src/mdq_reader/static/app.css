@@ -76,3 +76,4 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
                              padding-right: 1rem; text-align: right; color: var(--muted); user-select: none; }
 .source-text .line.hit { background: #fff8c5; }
 .source-text mark { background: var(--bad); color: #fff; border-radius: 2px; }
+.problems li.warning code { color: #9a6700; }

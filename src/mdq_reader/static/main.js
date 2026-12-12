@@ -39,6 +39,7 @@ function showProblems(diagnostics) {
   ui.problemList.replaceChildren(
     ...diagnostics.map((d) => {
       const li = document.createElement("li");
+      li.className = d.severity === "warning" ? "warning" : "error";
       const code = document.createElement("code");
       code.textContent = d.code;
       // A problem with a file opens that file's source at the problem (R2.4).

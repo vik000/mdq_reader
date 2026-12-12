@@ -49,3 +49,4 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .document ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
 .document .footnotes { font-size: 0.9em; color: var(--muted); }
 .empty { color: var(--muted); font-style: italic; }
+.document [id] { scroll-margin-top: calc(var(--bar-height) + 0.5rem); }

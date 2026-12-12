@@ -17,6 +17,8 @@ from mdit_py_plugins.anchors import anchors_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
+from mdq_reader.render.links import folder_of, resolve
+
 __all__ = ["render"]
 
 # "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
@@ -58,27 +60,39 @@ def _is_local(src: str) -> bool:
     return not (v.startswith("//") or ":" in v.split("/", 1)[0])
 
 
-def _attribute_filter(image_base: str | None) -> Callable[[str, str, str], str | None]:
+def _attribute_filter(image_base: str | None, document: str | None) -> Callable[[str, str, str], str | None]:
     """Images may only point at local files (relative paths): a remote `src` would be fetched when the page is
-    viewed, which leaks that the document was opened. With `image_base`, relative sources are resolved against
-    it (the server's /doc/ URL of the document's folder). Returning None drops the attribute."""
+    viewed, which leaks that the document was opened. Returning None drops the attribute.
+
+    With `document` (its root-relative path), links and images are resolved against its folder by
+    `links.resolve` (R2.2): other documents become `/view/...`, images `/doc/...`, and anything that leaves the
+    root is dropped. Without it, `image_base` (a URL path ending in `/`) is joined to relative image sources,
+    and links are left as written (the standalone page)."""
+    folder = folder_of(document) if document is not None else None
 
     def keep(tag: str, attribute: str, value: str) -> str | None:
         if tag == "img" and attribute == "src":
             if not _is_local(value):
                 return None
+            if folder is not None:
+                target = resolve(value, folder)
+                return target.url if target.kind == "image" else None
             if image_base is not None:
                 return urljoin(image_base, value.strip())
+        if tag == "a" and attribute == "href" and folder is not None:
+            return resolve(value, folder).url
         return value
 
     return keep
 
 
-def render(markdown: str, image_base: str | None = None) -> str:
+def render(markdown: str, image_base: str | None = None, document: str | None = None) -> str:
     """Render Markdown to HTML that is safe to insert into a page.
 
-    `image_base`: a URL path ending in `/` that relative image sources are resolved against, e.g.
-    `/doc/handbook/`. None leaves them as written (the standalone page uses `<base href>` instead)."""
+    `document`: the root-relative path of the document, for the reader page: links and images are resolved
+    against its folder (see `render.links`). `image_base`: a URL path ending in `/` that relative image sources
+    are resolved against, e.g. `/doc/handbook/` (ignored when `document` is given). Both None leave links and
+    images as written (the standalone page uses `<base href>` instead)."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
     raw = _md.render(markdown)
@@ -88,7 +102,7 @@ def render(markdown: str, image_base: str | None = None) -> str:
         attributes=_ATTRIBUTES,
         allowed_classes=_CLASSES,
         set_tag_attribute_values=_FORCED,
-        attribute_filter=_attribute_filter(image_base),
+        attribute_filter=_attribute_filter(image_base, document),
         filter_style_properties={"text-align"},
         link_rel="noopener noreferrer",
     )

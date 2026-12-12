@@ -24,8 +24,9 @@ from pydantic import BaseModel, ConfigDict
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
+from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.mdq_adapter import compile_file
-from mdq_reader.host.project import list_documents
+from mdq_reader.host.project import default_entry, list_documents
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "create_app"]
@@ -56,6 +57,11 @@ def _image_base(doc_path: str) -> str:
     return "/doc/" + (quote(folder) + "/" if folder and folder != "." else "")
 
 
+def _inside(root: Path, rel: str) -> bool:
+    """True if root-relative `rel` resolves (symlinks and `..` followed) to a place under `root`."""
+    return (root / rel).resolve().is_relative_to(root)
+
+
 def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
     folder was opened that has no index document (the page then asks the user to pick one)."""
@@ -83,10 +89,19 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:
         path = entry if req.path is None else req.path
+        if path is not None and (path == "" or path.endswith("/")):
+            # A link to a folder (`guides/`) opens its index document.
+            folder = path.strip("/")
+            index = default_entry(root, folder) if (root / folder).is_dir() and _inside(root, folder) else None
+            if index is None:
+                return {"path": path, "html": "", "diagnostics": [asdict(Diagnostic(
+                    "MDQ_READER_NO_INDEX", "this folder has no index document (index.mdq, index.md, README.md...)",
+                    path=path))]}
+            path = index
         if path is None:
             return {"path": None, "html": "", "diagnostics": []}
         outcome = compile_file(root, path)  # confinement to `root` is enforced by mdq
-        html = render(outcome.markdown, image_base=_image_base(path)) if outcome.markdown is not None else ""
+        html = render(outcome.markdown, document=path) if outcome.markdown is not None else ""
         return {"path": path, "html": html, "diagnostics": [asdict(d) for d in outcome.diagnostics]}
 
     @app.get("/api/tree")
@@ -103,7 +118,7 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         media_type = IMAGE_TYPES.get(Path(path).suffix.lower())
         # resolve() follows symlinks and `..`, so the check below sees where the file really is.
         target = (root / path).resolve()
-        if media_type is None or not target.is_relative_to(root) or not target.is_file():
+        if media_type is None or not _inside(root, path) or not target.is_file():
             raise HTTPException(status_code=404)
         return FileResponse(target, media_type=media_type, headers=_FILE_HEADERS)
 

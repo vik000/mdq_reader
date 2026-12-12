@@ -455,3 +455,9 @@ Per feature. Veto by editing or telling me.
 - WebKit could not run in the development container (its download is blocked). The gate needs one run on
   macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: `color-mix()` and
   `:has()` in rich.css (Safari 16.2+ / 15.4+), Mermaid's text measurement, KaTeX fonts.
+
+## R3.8 Ctrl+C stops `serve` cleanly (fix after review)
+- Victor's Ctrl+C on `mdq-reader serve` printed two long tracebacks: uvicorn re-raises the interrupt after shutting
+  down (KeyboardInterrupt), and its lifespan task logged a CancelledError. `serve` now runs uvicorn with
+  `lifespan="off"` (the app has no startup or shutdown hooks) and treats the interrupt as the normal way out:
+  one line, "mdq-reader: stopped", exit 0. Tested with one, two and three presses.

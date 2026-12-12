@@ -47,9 +47,15 @@ async function call(method, path, body) {
 /** Compile and render a document. `path` is root-relative; null = the document the server was launched with
  *  (the response's path is null when a folder without an index document was opened). `mode`: "rich" (MDQ's rich
  *  constructs) or "plain" (mdq's plain-Markdown fallbacks).
- *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity}], mode, rich_profile}. */
-export function renderDocument(path = null, mode = "rich") {
-  return call("POST", "/api/render", path === null ? { mode } : { path, mode });
+ *  `options` (R4): `inputs` {name: text} for the document's host-supplied variables, `valuation` (a time like
+ *  2026-12-01T16:00:00Z, or null for the latest exchange-rate observation), `showCalc` (keep calc blocks' source).
+ *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity, hint}], mode, rich_profile,
+ *  data, inputs, valuation, unit_catalogue, show_calc}. Every number in `data` is decimal text. */
+export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false } = {}) {
+  const body = { mode, inputs, show_calc: showCalc };
+  if (path !== null) body.path = path;
+  if (valuation !== null) body.valuation = valuation;
+  return call("POST", "/api/render", body);
 }
 
 /** The text of a document or data file under the root, for the source view.
@@ -64,7 +70,7 @@ export function tree() {
   return call("GET", "/api/tree");
 }
 
-/** {ok, version, entry} */
+/** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");
 }

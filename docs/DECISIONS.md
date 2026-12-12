@@ -503,3 +503,19 @@ Per feature. Veto by editing or telling me.
 - Calc results of a document that fails to compile are not shown (mdq is fail-fast: no partial results).
 - Observations are passed to mdq for every document; mdq validates them all up front, so one bad rate stops
   every document from compiling until it is fixed (the hint says where).
+
+## R4.2 Variables panel with inputs
+**Decisions**
+- A data panel on the right of the document (`<aside id="mdqr-data">`, `static/data.js`), shown when a document has
+  inputs, variables or declared values. The **Data** button (and `D`) hides or shows it, remembered per tab.
+  On a narrow window it moves under the document.
+- **Inputs**: one field per host-supplied variable (text; `date` fields for dates; true/false/not set for
+  booleans; numbers are typed as text with `inputmode=decimal`, never `type=number`, so the browser does not
+  reformat or round them). Apply (or Enter) re-renders with the values; problems show in the problems list.
+  The values are kept per document for this tab (`sessionStorage`) and survive Reload and a reload of the tab.
+- **Variables**: `document.*` metadata first, then `variables:`, as name/value rows; nested names are indented,
+  lists and maps show their size. Numbers are right-aligned and shown exactly as the server sent them.
+- **Declared values**: value and unit, and where it came from (`snapshot <time>` or `input`); the tooltip has the
+  type and source.
+- Everything is inserted as text. `data.js` contains no `innerHTML`, `parseFloat`, `Number(`, `Math.*` on values,
+  `toFixed` or eval (a test checks the source): the page never computes with a value.

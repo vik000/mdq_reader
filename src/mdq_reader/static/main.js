@@ -1,6 +1,7 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
 import { renderDocument, source, tree } from "./api.js";
+import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
@@ -25,6 +26,8 @@ const ui = {
   sourceClose: document.getElementById("mdqr-source-close"),
   outline: document.getElementById("mdqr-outline"),
   outlineList: document.getElementById("mdqr-outline-list"),
+  data: document.getElementById("mdqr-data"),
+  dataToggle: document.getElementById("mdqr-data-toggle"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -33,6 +36,34 @@ let currentPath = null; // null = the launch document
 let mode = sessionStorage.getItem("mdq-reader-mode") === "plain" ? "plain" : "rich"; // R3.1
 let latest = 0; // number of the newest render request; answers to older ones are dropped
 const fileButtons = new Map(); // root-relative path -> its button in the files list
+
+// R4: what the user typed for each document's inputs ({path: {name: text}}), kept for this tab.
+const INPUTS_KEY = "mdq-reader-inputs";
+const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
+let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
+let dataAvailable = false;
+
+function inputsFor(path) {
+  return (path !== null && inputValues[path]) || {};
+}
+
+function applyInputs(path, values) {
+  inputValues[path] = values;
+  sessionStorage.setItem(INPUTS_KEY, JSON.stringify(inputValues));
+  return load({ keepScroll: true });
+}
+
+function updateDataPanel() {
+  ui.data.hidden = !(dataShown && dataAvailable);
+  ui.dataToggle.setAttribute("aria-pressed", String(dataShown));
+  ui.dataToggle.disabled = !dataAvailable;
+}
+
+function toggleData() {
+  dataShown = !dataShown;
+  sessionStorage.setItem("mdq-reader-data", dataShown ? "shown" : "hidden");
+  updateDataPanel();
+}
 
 function where(d) {
   return [d.path, d.line, d.column].filter((x) => x !== null && x !== undefined).join(":");
@@ -270,9 +301,21 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   ui.status.textContent = "Rendering…";
   const scrollY = window.scrollY;
   try {
-    const result = await renderDocument(currentPath, mode);
+    const asked = currentPath;
+    const result = await renderDocument(currentPath, mode, { inputs: inputsFor(currentPath) });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
+    if (asked === null && result.path !== null && Object.keys(inputsFor(result.path)).length) {
+      // The launch document (asked for without a path, e.g. after reloading the tab) has inputs typed earlier
+      // in this tab: render it again with them.
+      return load({ keepScroll, anchor });
+    }
+    const shownPath = result.path;
+    dataAvailable = showData(ui.data, result, {
+      inputValues: inputsFor(shownPath),
+      onApply: (values) => applyInputs(shownPath, values),
+    });
+    updateDataPanel();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
     showProblems(result.diagnostics);
@@ -379,6 +422,7 @@ function toggleMode() {
 
 setMode(mode);
 ui.plain.addEventListener("click", toggleMode);
+ui.dataToggle.addEventListener("click", toggleData);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
@@ -388,6 +432,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "p") {
     e.preventDefault();
     toggleMode();
+  } else if (e.key === "d") {
+    e.preventDefault();
+    toggleData();
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();

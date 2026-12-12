@@ -1,0 +1,122 @@
+// The data panel (R4): the document's inputs, variables and declared values. Text only: nothing in here is ever
+// parsed as HTML, and numbers stay the exact decimal text the server sent (no parseFloat, no arithmetic).
+
+/** Create an element with a class and text content. */
+export function el(tag, className = "", text = "") {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** A two-column table of rows [{name, kind, text}] (variables and document metadata). */
+function rowsTable(rows, label) {
+  const table = el("table", "mdqr-rows");
+  table.setAttribute("aria-label", label);
+  const body = el("tbody");
+  for (const r of rows) {
+    const depth = Math.min((r.name.match(/[.[]/g) || []).length, 6); // nested names are indented
+    const tr = el("tr", `kind-${r.kind} depth-${depth}`);
+    const name = el("th", "", r.name);
+    name.scope = "row";
+    const value = el("td", "", r.kind === "null" ? "null" : r.text);
+    value.title = r.kind; // number, string, boolean, null, list or map
+    tr.append(name, value);
+    body.append(tr);
+  }
+  table.append(body);
+  return table;
+}
+
+/** Declared values (F16): from a snapshot (with where and when) or typed by the user. */
+function declaredTable(declared) {
+  const table = el("table", "mdqr-rows mdqr-declared");
+  table.setAttribute("aria-label", "Declared values");
+  const body = el("tbody");
+  for (const d of declared) {
+    const tr = el("tr", `kind-${d.type}`);
+    const name = el("th", "", d.name);
+    name.scope = "row";
+    const value = el("td", "", d.unit ? `${d.text} ${d.unit}` : d.text);
+    const origin = d.source ? `${d.source}, retrieved ${d.retrieved_at}` : "typed in Inputs";
+    value.title = `${d.type} · ${origin}`;
+    const note = el("div", "origin", d.source ? `snapshot ${d.retrieved_at}` : "input");
+    value.append(note);
+    tr.append(name, value);
+    body.append(tr);
+  }
+  table.append(body);
+  return table;
+}
+
+/** The form for host-supplied variables. `values`: what the user typed so far ({name: text}).
+ *  `onApply(values)` is called with every field's text when the form is submitted. */
+function inputsForm(inputs, values, onApply) {
+  const form = el("form", "mdqr-inputs");
+  form.noValidate = true; // the server checks the values and reports problems in the problems list
+  for (const spec of inputs) {
+    const id = `mdqr-input-${spec.name}`;
+    const label = el("label", "", spec.name);
+    label.htmlFor = id;
+    const hint = el("span", "type", spec.unit ? `${spec.type}, ${spec.unit}` : spec.type);
+    label.append(" ", hint);
+    let field;
+    if (spec.type === "boolean") {
+      field = el("select");
+      for (const [v, t] of [["", "(not set)"], ["true", "true"], ["false", "false"]]) {
+        const o = el("option", "", t);
+        o.value = v;
+        field.append(o);
+      }
+    } else {
+      field = el("input");
+      field.type = spec.type === "date" ? "date" : "text";
+      if (spec.type === "number") {
+        field.inputMode = "decimal";
+        field.placeholder = "e.g. 12.5";
+      }
+      field.autocomplete = "off";
+      field.spellcheck = false;
+    }
+    field.id = id;
+    field.name = spec.name;
+    field.value = values[spec.name] ?? spec.value ?? "";
+    form.append(label, field);
+  }
+  const apply = el("button", "", "Apply");
+  apply.type = "submit";
+  form.append(apply);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const next = {};
+    for (const spec of inputs) next[spec.name] = form.elements.namedItem(spec.name).value;
+    onApply(next);
+  });
+  return form;
+}
+
+function section(title, ...children) {
+  const s = el("section", "mdqr-data-section");
+  s.append(el("h2", "", title), ...children);
+  return s;
+}
+
+/** Fill `panel` from a render answer. Returns true if there is anything to show.
+ *  `inputValues`: what the user typed for this document; `onApply(values)`: re-render with new inputs. */
+export function showData(panel, result, { inputValues = {}, onApply = () => {} } = {}) {
+  const sections = [];
+  const inputs = result.inputs || [];
+  if (inputs.length) sections.push(section("Inputs", inputsForm(inputs, inputValues, onApply)));
+  const data = result.data;
+  if (data) {
+    const rows = [...data.document.map((r) => ({ ...r, name: `document.${r.name}` })), ...data.variables];
+    if (rows.length) {
+      const parts = [rowsTable(rows, "Variables")];
+      if (data.truncated) parts.push(el("p", "note", "Too many values: only the first ones are listed."));
+      sections.push(section("Variables", ...parts));
+    }
+    if (data.declared.length) sections.push(section("Declared values", declaredTable(data.declared)));
+  }
+  panel.replaceChildren(...sections);
+  return sections.length > 0;
+}

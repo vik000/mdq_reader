@@ -55,6 +55,8 @@ def test_page_needs_no_inline_script_or_style():
 
 def test_nothing_is_loaded_from_the_network():
     for f in STATIC_DIR.iterdir():
+        if f.is_dir():
+            continue  # vendor/ (R3.5): third-party bundles, checked by the browser tests' no-foreign-request rule
         assert not re.search(r"(https?:)?//[a-z0-9.-]+\.[a-z]{2,}", f.read_text(), re.IGNORECASE), f.name
 
 

@@ -1,0 +1,174 @@
+[
+  {
+    "file": "r3_1_plain.md",
+    "notes": "Plain CommonMark/GFM: both renderers agree.",
+    "text": [
+      "Plain document",
+      "A paragraph with emphasis and code.",
+      "one",
+      "two",
+      "cell"
+    ],
+    "rich": [
+      "<h1 id=\"plain-document\">Plain document</h1>",
+      "<em>emphasis</em>",
+      "<table>"
+    ],
+    "plain": [
+      "<h1 id=\"plain-document\">Plain document</h1>",
+      "<em>emphasis</em>",
+      "<table>"
+    ]
+  },
+  {
+    "file": "r3_2_callouts.mdq",
+    "notes": "Every callout type, a variable inside one, an ordinary quote, highlights in a heading and with emphasis.",
+    "text": [
+      "Notes for Dana.",
+      "A tip with a link and bold.",
+      "Important.",
+      "Two paragraphs.",
+      "The second one.",
+      "Lower-case type.",
+      "An ordinary quote stays a quote.",
+      "marked text",
+      "lonely == stays"
+    ],
+    "rich": [
+      "<blockquote>\n<p>An ordinary quote stays a quote.</p>"
+    ],
+    "rich_profile": [
+      "<div class=\"mdq-callout mdq-callout-note\">\n<p class=\"mdq-callout-title\">Note</p>\n<p>Notes for Dana.</p>",
+      "<div class=\"mdq-callout mdq-callout-tip\">",
+      "<a href=\"/view/r3_1_plain.md\" rel=\"noopener noreferrer\">link</a>",
+      "<div class=\"mdq-callout mdq-callout-important\">",
+      "<div class=\"mdq-callout mdq-callout-warning\">",
+      "<div class=\"mdq-callout mdq-callout-caution\">\n<p class=\"mdq-callout-title\">Caution</p>",
+      "<mark>highlighted</mark>",
+      "<mark>marked <em>text</em></mark>"
+    ],
+    "plain": [
+      "<blockquote>\n<p><strong>Note</strong></p>\n<p>Notes for Dana.</p>",
+      "<strong>Caution</strong>",
+      "id=\"a-highlighted-heading\""
+    ],
+    "absent": [
+      "[!NOTE]",
+      "[!caution]",
+      "==highlighted=="
+    ]
+  },
+  {
+    "file": "r3_3_containers.mdq",
+    "notes": "Details (a heading inside, a variable in its body), nested columns holding a code fence with ':::', an optional extension container, an untitled details.",
+    "text": [
+      "Plan details",
+      "For the Pro plan.",
+      "Hidden body with a link.",
+      "Inside details",
+      "item",
+      "Left column.",
+      "Right column.",
+      "Chart fallback text.",
+      "Untitled."
+    ],
+    "rich_profile": [
+      "<details class=\"mdq-details\">\n<summary>Plan details</summary>\n<p>For the Pro plan.</p>",
+      "<h3 id=\"inside-details\">Inside details</h3>",
+      "<div class=\"mdq-columns\">\n<div class=\"mdq-column\">\n<p>Left column.</p>\n</div>",
+      "<pre><code>:::\n</code></pre>",
+      "<div class=\"mdq-ext\" data-mdq-ext=\"acme.chart\">\n<p>Chart fallback text.</p>",
+      "<summary>Details</summary>"
+    ],
+    "plain": [
+      "<h2 id=\"plan-details\">Plan details</h2>",
+      "<h3 id=\"inside-details\">Inside details</h3>",
+      "<h4 id=\"details\">Details</h4>"
+    ],
+    "absent": [
+      ":::details",
+      ":::columns",
+      "::::column",
+      "acme.chart {",
+      "{{plan}}"
+    ]
+  },
+  {
+    "file": "r3_4_notes_logic.mdq",
+    "notes": "Footnote, two citations with a bibliography, an :::if that is kept and one that is excluded (with an import), a :::for over a list.",
+    "text": [
+      "Typesetting has a long history",
+      "(Knuth 1984, p. 12)",
+      "(Lamport 1994)",
+      "It started with movable type.",
+      "Shown to the public audience.",
+      "Draft",
+      "Review",
+      "Publish",
+      "References",
+      "Knuth, Donald (1984). The TeXbook."
+    ],
+    "rich": [
+      "<sup class=\"footnote-ref\"><a href=\"#fn1\" id=\"fnref1\"",
+      "<li id=\"fn1\" class=\"footnote-item\">",
+      "<h2 id=\"references\">References</h2>",
+      "<input class=\"task-list-item-checkbox\" disabled=\"disabled\" type=\"checkbox\"> Draft</li>"
+    ],
+    "plain": [
+      "<sup class=\"footnote-ref\"><a href=\"#fn1\" id=\"fnref1\"",
+      "<h2 id=\"references\">References</h2>"
+    ],
+    "absent": [
+      "Internal only",
+      "imported only by the excluded branch",
+      "[@knuth",
+      "{{task}}",
+      ":::if",
+      ":::for"
+    ]
+  },
+  {
+    "file": "r3_5_maths.mdq",
+    "notes": "Inline, inline-display and display maths, dollar amounts that are not maths, maths inside a callout.",
+    "text": [
+      "E = mc^2",
+      "Prices like $5 and $6 stay text.",
+      "dx = \\frac{1}{3} < 1",
+      "\\sqrt{2}"
+    ],
+    "rich": [
+      "<span class=\"mdq-math\">E = mc^2</span>",
+      "<span class=\"mdq-math mdq-math-display\">\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}</span>",
+      "<div class=\"mdq-math mdq-math-display\">\\int_0^1 x^2 \\, dx = \\frac{1}{3} &lt; 1</div>"
+    ],
+    "rich_profile": [
+      "<span class=\"mdq-math\">\\sqrt{2}</span>"
+    ],
+    "plain": [
+      "$E = mc^2$",
+      "$$\\sum_{i=1}^{n}"
+    ],
+    "absent": [
+      "<span class=\"mdq-math\">5 and </span>"
+    ]
+  },
+  {
+    "file": "r3_6_mermaid.mdq",
+    "notes": "A flowchart, a sequence diagram inside a details, and an ordinary code block.",
+    "text": [
+      "A[Write] --> B{Compiles?}",
+      "Reader->>mdq: compile(path)",
+      "print(\"not a diagram\")"
+    ],
+    "rich": [
+      "<pre class=\"mdq-mermaid\">graph TD\n  A[Write] --&gt; B{Compiles?}",
+      "<pre><code>print(\"not a diagram\")"
+    ],
+    "rich_profile": [
+      "<summary>Sequence</summary>\n<pre class=\"mdq-mermaid\">sequenceDiagram"
+    ],
+    "plain": [
+      "<pre><code>graph TD\n  A[Write] --&gt; B{Compiles?}"
+    ]
+  }
+]

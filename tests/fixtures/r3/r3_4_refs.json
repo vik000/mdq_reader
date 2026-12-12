@@ -1,0 +1,6 @@
+[
+  {"id": "knuth", "type": "book", "title": "The TeXbook", "author": [{"family": "Knuth", "given": "Donald"}],
+   "issued": {"date-parts": [[1984]]}},
+  {"id": "lamport", "type": "book", "title": "LaTeX: A Document Preparation System",
+   "author": [{"family": "Lamport", "given": "Leslie"}], "issued": {"date-parts": [[1994]]}}
+]

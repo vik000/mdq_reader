@@ -19,16 +19,30 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 
 from mdq_reader.render.anchors import anchors
 from mdq_reader.render.links import folder_of, resolve
+from mdq_reader.render.rich import CALLOUTS, rich_plugins
 
 __all__ = ["element_ids", "references", "render"]
 
-# "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
-_md = (
-    MarkdownIt("gfm-like", {"html": True})
-    .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
-    .use(footnote_plugin)  # "[^1]" references and definitions
-    .use(anchors)  # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
-)
+
+
+def _markdown_it(rich: bool) -> MarkdownIt:
+    # "gfm-like": CommonMark + tables, strikethrough and autolinks (linkify).
+    md = (
+        MarkdownIt("gfm-like", {"html": True})
+        .use(tasklists_plugin)  # "- [ ] x" -> disabled checkbox
+        .use(footnote_plugin)  # "[^1]" references and definitions
+    )
+    if rich:
+        md.use(rich_plugins)  # MDQ's rich constructs (R3): callouts, containers, maths, Mermaid...
+    # id="first-week" on headings: mdq's portable slugs, so its [[toc]] and references work (R2.3)
+    return md.use(anchors)
+
+
+# Two renderers (R3.1). The plain one shows mdq's plain-Markdown fallbacks exactly as CommonMark/GFM would; the rich
+# one also understands the constructs mdq's `rich` profile keeps. Both go through the same sanitiser.
+_plain = _markdown_it(rich=False)
+_rich = _markdown_it(rich=True)
+_md = _rich  # for references(): the rich parser also finds links inside callouts and containers
 
 _TAGS = nh3.ALLOWED_TAGS | {"input", "section", "tfoot"}
 
@@ -38,6 +52,7 @@ _ATTRIBUTES = {k: set(v) for k, v in nh3.ALLOWED_ATTRIBUTES.items()}
 for tag in ("h1", "h2", "h3", "h4", "h5", "h6", "a", "li", "sup"):
     _ATTRIBUTES.setdefault(tag, set()).add("id")
 _ATTRIBUTES["input"] = {"type", "checked", "disabled"}
+_ATTRIBUTES.setdefault("div", set()).add("data-mdq-ext")  # an extension container's name, shown as a label (R3.3)
 _ATTRIBUTES.setdefault("th", set()).add("style")  # markdown-it writes table alignment as style="text-align:..."
 _ATTRIBUTES.setdefault("td", set()).add("style")
 
@@ -50,6 +65,14 @@ _CLASSES = {
     "ol": {"footnotes-list"},
     "sup": {"footnote-ref"},
     "a": {"footnote-backref"},
+    # R3.2 callouts
+    "div": {"mdq-callout", *(f"mdq-callout-{kind}" for kind in CALLOUTS),
+            "mdq-columns", "mdq-column", "mdq-ext",  # R3.3 containers
+            "mdq-math", "mdq-math-display"},  # R3.5
+    "p": {"mdq-callout-title"},
+    "details": {"mdq-details"},
+    "span": {"mdq-math", "mdq-math-display"},
+    "pre": {"mdq-mermaid"},  # R3.6 diagrams (source as text; drawn in the browser)  # R3.5 maths (TeX as text; typeset in the browser)
 }
 
 # Only `type="checkbox"` inputs survive; any other input type is dropped to a plain checkbox.
@@ -87,16 +110,19 @@ def _attribute_filter(image_base: str | None, document: str | None) -> Callable[
     return keep
 
 
-def render(markdown: str, image_base: str | None = None, document: str | None = None) -> str:
+def render(markdown: str, image_base: str | None = None, document: str | None = None, *, rich: bool = False) -> str:
     """Render Markdown to HTML that is safe to insert into a page.
 
     `document`: the root-relative path of the document, for the reader page: links and images are resolved
     against its folder (see `render.links`). `image_base`: a URL path ending in `/` that relative image sources
     are resolved against, e.g. `/doc/handbook/` (ignored when `document` is given). Both None leave links and
-    images as written (the standalone page uses `<base href>` instead)."""
+    images as written (the standalone page uses `<base href>` instead).
+
+    `rich`: also render MDQ's rich constructs (R3; see `render.rich`). False is the plain-Markdown fallback
+    renderer: GFM only, for Markdown compiled with mdq's `gfm` profile."""
     if not isinstance(markdown, str):
         raise TypeError("markdown must be a str")
-    raw = _md.render(markdown)
+    raw = (_rich if rich else _plain).render(markdown)
     return nh3.clean(
         raw,
         tags=_TAGS,

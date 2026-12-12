@@ -1,0 +1,29 @@
+---
+mdq: "0.1"
+variables:
+  owner: Dana
+---
+# Callouts and highlights
+
+> [!NOTE]
+> Notes for {{owner}}.
+
+> [!TIP]
+> A tip with a [link](r3_1_plain.md) and **bold**.
+
+> [!IMPORTANT]
+> Important.
+
+> [!WARNING]
+> Two paragraphs.
+>
+> The second one.
+
+> [!caution]
+> Lower-case type.
+
+> An ordinary quote stays a quote.
+
+## A ==highlighted== heading
+
+Some ==marked *text*== here, and a lonely == stays.

@@ -45,10 +45,11 @@ async function call(method, path, body) {
 }
 
 /** Compile and render a document. `path` is root-relative; null = the document the server was launched with
- *  (the response's path is null when a folder without an index document was opened).
- *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity}]}. */
-export function renderDocument(path = null) {
-  return call("POST", "/api/render", path === null ? {} : { path });
+ *  (the response's path is null when a folder without an index document was opened). `mode`: "rich" (MDQ's rich
+ *  constructs) or "plain" (mdq's plain-Markdown fallbacks).
+ *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity}], mode, rich_profile}. */
+export function renderDocument(path = null, mode = "rich") {
+  return call("POST", "/api/render", path === null ? { mode } : { path, mode });
 }
 
 /** The text of a document or data file under the root, for the source view.

@@ -42,6 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--root", type=Path, help="folder the document may read from (default: its project folder, see default_root)")
     r.add_argument("-o", "--output", type=Path, help="write the page here (default: stdout, or a temp file with --open)")
     r.add_argument("--open", action="store_true", help="open the page in the default browser")
+    r.add_argument("--plain", action="store_true", help="mdq's plain-Markdown fallbacks instead of rich rendering")
     s = sub.add_parser("serve", help="serve a document or a project folder through the local API (127.0.0.1 only)")
     s.add_argument("file", type=Path, help="the .md or .mdq file, or a project folder")
     s.add_argument("--root", type=Path, help="folder the server may read from (default: its project folder, see default_root)")
@@ -135,12 +136,13 @@ def _render(args: argparse.Namespace) -> int:
     root, entry = located
     file = root / entry
 
-    outcome = compile_file(root, entry)
+    rich = not args.plain
+    outcome = compile_file(root, entry, rich=rich)
     for d in outcome.diagnostics:
         print(format_diagnostic(d), file=sys.stderr)
         if d.hint:
             print(f"  hint: {d.hint}", file=sys.stderr)
-    body = render(outcome.markdown) if outcome.markdown is not None else ""
+    body = render(outcome.markdown, rich=rich) if outcome.markdown is not None else ""
     # <base> makes relative image links resolve against the document root, wherever the page is written.
     html = page(file.name, body, outcome.diagnostics, base_href=root.as_uri() + "/")
 
@@ -203,10 +205,16 @@ def _serve(args: argparse.Namespace) -> int:
         file=sys.stderr,
         flush=True,
     )
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False))
+    # lifespan="off": the app has no startup/shutdown hooks, and with them on, Ctrl+C logged a CancelledError.
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False, lifespan="off"))
     if args.open:
         open_when_started(server, f"{base}/#t={token}")
-    server.run(sockets=[sock])
+    try:
+        server.run(sockets=[sock])
+    except KeyboardInterrupt:
+        # uvicorn stops on Ctrl+C, then re-raises it so the default handler runs; that is our normal way out.
+        pass
+    print("\nmdq-reader: stopped", file=sys.stderr)
     return 0
 
 

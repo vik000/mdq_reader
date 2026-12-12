@@ -9,7 +9,7 @@ dependencies = [
   "mdq",                      # the MDQ library (Rust core, Python API); source below
   "fastapi>=0.115",
   "uvicorn>=0.32",
-  "markdown-it-py>=3",
+  "markdown-it-py>=4.1",       # 4.1: GitHub alerts (callouts, R3.2)
   "mdit-py-plugins>=0.4",
   "nh3>=0.2",
   "linkify-it-py>=2.2.0",
@@ -21,7 +21,7 @@ mdq-reader = "mdq_reader.cli:main"
 [tool.uv.sources]
 # No mdq wheels are published yet: uv clones this commit and builds it with maturin (needs the Rust toolchain).
 # Bump `rev` on purpose; uv.lock records the exact commit.
-mdq = { git = "https://github.com/vik000/mdq", rev = "0b20746" }
+mdq = { git = "https://github.com/vik000/mdq", rev = "9ae8575" }  # master with E5.5, export profile `rich` (mdq PR 1)
 # Working on both repos at once: replace the line above with
 # mdq = { path = "../mdq", editable = true }
 

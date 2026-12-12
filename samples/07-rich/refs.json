@@ -1,0 +1,6 @@
+[
+  {"id": "knuth84", "type": "book", "title": "The TeXbook", "author": [{"family": "Knuth", "given": "Donald"}],
+   "issued": {"date-parts": [[1984]]}},
+  {"id": "gruber04", "type": "webpage", "title": "Markdown", "author": [{"family": "Gruber", "given": "John"}],
+   "issued": {"date-parts": [[2004]]}}
+]

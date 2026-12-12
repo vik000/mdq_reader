@@ -1,0 +1,54 @@
+/* MDQ's rich constructs (R3). Used by the reader page and inlined into the standalone `mdq-reader render` page,
+   so everything here must work without scripts. */
+
+/* R3.2 highlights and callouts */
+.document mark, main mark { background: #fff8c5; color: inherit; padding: 0 0.1em; border-radius: 2px; }
+
+.mdq-callout { --c: #0969da; margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.25rem solid var(--c);
+               border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--c) 7%, transparent); }
+.mdq-callout > :first-child { margin-top: 0; }
+.mdq-callout > :last-child { margin-bottom: 0; }
+.mdq-callout-title { font-weight: 600; color: var(--c); }
+.mdq-callout-title::before { margin-right: 0.4em; }
+.mdq-callout-note { --c: #0969da; }
+.mdq-callout-note .mdq-callout-title::before { content: "ℹ"; }
+.mdq-callout-tip { --c: #1a7f37; }
+.mdq-callout-tip .mdq-callout-title::before { content: "✓"; }
+.mdq-callout-important { --c: #8250df; }
+.mdq-callout-important .mdq-callout-title::before { content: "★"; }
+.mdq-callout-warning { --c: #9a6700; }
+.mdq-callout-warning .mdq-callout-title::before { content: "⚠"; }
+.mdq-callout-caution { --c: #cf222e; }
+.mdq-callout-caution .mdq-callout-title::before { content: "⛔"; }
+
+/* R3.3 details, columns, extension containers */
+.mdq-details { margin: 1rem 0; padding: 0.4rem 1rem; border: 1px solid #d0d7de; border-radius: 6px; }
+.mdq-details > summary { cursor: pointer; font-weight: 600; margin: 0 -1rem; padding: 0 1rem; }
+.mdq-details[open] > summary { margin-bottom: 0.5rem; }
+
+.mdq-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1.5rem;
+               margin: 1rem 0; }
+.mdq-column { min-width: 0; }
+.mdq-column > :first-child { margin-top: 0; }
+
+.mdq-ext { margin: 1rem 0; padding: 0.4rem 1rem; border: 1px dashed #d0d7de; border-radius: 6px; }
+.mdq-ext::before { content: attr(data-mdq-ext); display: block; font: 0.75rem ui-monospace, "SF Mono", Menlo, monospace;
+                   color: #57606a; }
+
+/* R3.4 footnotes and citations (mdq resolves citations into text and a "References" list) */
+.document .footnote-ref a, main .footnote-ref a { text-decoration: none; }
+.document .footnotes, main .footnotes { font-size: 0.9em; color: #57606a; }
+#references + ul { list-style: none; padding-left: 1.5em; text-indent: -1.5em; }
+
+/* R3.5 maths: TeX source until KaTeX has typeset it (and always on the standalone page, which runs no scripts) */
+.mdq-math:not(:has(.katex)) { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
+                              color: #57606a; }
+div.mdq-math, span.mdq-math-display { display: block; margin: 1rem 0; overflow-x: auto; overflow-y: hidden;
+                                      text-align: center; }
+.mdq-math .katex-error { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* R3.6 Mermaid: the source until it is drawn (always on the standalone page) */
+pre.mdq-mermaid { white-space: pre-wrap; }
+pre.mdq-mermaid-error { border-left: 0.25rem solid #cf222e; }
+.mdq-mermaid-figure { margin: 1rem 0; text-align: center; }
+.mdq-mermaid-figure img { max-width: 100%; height: auto; }

@@ -1,0 +1,5 @@
+mdq: "0.1"
+variables:
+  release: "2.0"
+  audience: team
+  steps: [Write, Compile, Render, Review]

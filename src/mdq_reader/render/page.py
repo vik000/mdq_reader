@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from html import escape
+from importlib.resources import files
 
 from mdq_reader.host.diagnostics import Diagnostic
 
@@ -24,6 +25,10 @@ ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
 .problems h2 { margin: 0 0 0.4rem; font-size: 1rem; color: #cf222e; }
 .problems code { font-weight: 600; }
 """
+
+# The reader page's stylesheet for rich content (callouts, details, columns...), so the standalone page shows
+# them too. Maths and diagrams need scripts, which this page never runs: they stay as their source text.
+_RICH_CSS = (files("mdq_reader") / "static" / "rich.css").read_text(encoding="utf-8")
 
 
 def _where(d: Diagnostic) -> str:
@@ -51,6 +56,6 @@ def page(title: str, body_html: str, diagnostics: Sequence[Diagnostic] = (), bas
     return (
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">\n'
-        f"{base}<title>{escape(title)}</title>\n<style>{_CSS}</style>\n</head>\n"
+        f"{base}<title>{escape(title)}</title>\n<style>{_CSS}{_RICH_CSS}</style>\n</head>\n"
         f"<body>\n{problems}<main>\n{body_html}</main>\n</body>\n</html>\n"
     )

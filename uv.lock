@@ -246,7 +246,7 @@ wheels = [
 [[package]]
 name = "mdq"
 version = "0.1.0"
-source = { git = "https://github.com/vik000/mdq?rev=0b20746#0b20746106717b200c3b72818cdd4d516d277bdc" }
+source = { git = "https://github.com/vik000/mdq?rev=9ae8575#9ae8575b478364c07839ac802e308d5a22615ad9" }
 
 [[package]]
 name = "mdq-reader"
@@ -274,9 +274,9 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "linkify-it-py", specifier = ">=2.2.0" },
-    { name = "markdown-it-py", specifier = ">=3" },
+    { name = "markdown-it-py", specifier = ">=4.1" },
     { name = "mdit-py-plugins", specifier = ">=0.4" },
-    { name = "mdq", git = "https://github.com/vik000/mdq?rev=0b20746" },
+    { name = "mdq", git = "https://github.com/vik000/mdq?rev=9ae8575" },
     { name = "nh3", specifier = ">=0.2" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]

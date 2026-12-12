@@ -1,6 +1,7 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
 import { renderDocument, source, tree } from "./api.js";
+import { enhance } from "./rich.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -8,6 +9,7 @@ const ui = {
   path: document.getElementById("mdqr-path"),
   status: document.getElementById("mdqr-status"),
   reload: document.getElementById("mdqr-reload"),
+  plain: document.getElementById("mdqr-plain"),
   root: document.getElementById("mdqr-root"),
   tree: document.getElementById("mdqr-tree"),
   treeNote: document.getElementById("mdqr-tree-note"),
@@ -28,6 +30,7 @@ const ui = {
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
 
 let currentPath = null; // null = the launch document
+let mode = sessionStorage.getItem("mdq-reader-mode") === "plain" ? "plain" : "rich"; // R3.1
 let latest = 0; // number of the newest render request; answers to older ones are dropped
 const fileButtons = new Map(); // root-relative path -> its button in the files list
 
@@ -76,6 +79,8 @@ function showDocument(html) {
   if (html) {
     // `html` was sanitised by the server (nh3), and the page's CSP forbids inline scripts besides.
     ui.doc.innerHTML = html;
+    delete ui.doc.dataset.rich;
+    if (mode === "rich") enhance(ui.doc); // maths and diagrams, typeset in the browser (R3.5, R3.6)
   } else {
     showMessage("Nothing to show: see the problems above.");
   }
@@ -250,6 +255,8 @@ function scrollToAnchor(anchor) {
   }
   const target = document.getElementById(id);
   if (target && ui.doc.contains(target)) {
+    // A heading inside a closed :::details (R3.3) is hidden: open every details around it first.
+    for (let d = target.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     target.scrollIntoView();
     return true;
   }
@@ -263,7 +270,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   ui.status.textContent = "Rendering…";
   const scrollY = window.scrollY;
   try {
-    const result = await renderDocument(currentPath);
+    const result = await renderDocument(currentPath, mode);
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
     ui.path.textContent = result.path || "";
@@ -275,6 +282,10 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     markCurrentFile();
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
     ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
+    // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
+    ui.status.title = mode === "rich" && !result.rich_profile
+      ? "This mdq has no 'rich' export profile: details, columns, callouts and highlights show as plain Markdown."
+      : "";
   } catch (err) {
     if (mine !== latest) return currentPath;
     showProblems([{ code: err.code || "MDQ_READER_ERROR", message: err.message, path: null, line: null, column: null }]);
@@ -316,7 +327,11 @@ window.addEventListener("popstate", (e) => {
 
 // Following a link inside the document to an anchor (#first-week) is plain browser behaviour; record which
 // document that history entry belongs to.
-window.addEventListener("hashchange", () => remember(false, window.location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  const anchor = window.location.hash.slice(1);
+  if (anchor) scrollToAnchor(anchor); // also opens a closed :::details holding it (R3.3)
+  remember(false, anchor);
+});
 
 // Links in a document were rewritten by the server (render/links.py): /view/... is another document of the
 // project, /source/... a data file shown as text, /doc/... an image file, #... a place in this document; anything else is an external http(s) or
@@ -348,12 +363,31 @@ function reload() {
 }
 
 ui.reload.addEventListener("click", reload);
+
+/** Rich content or mdq's plain-Markdown fallbacks (R3.1). Remembered for this tab. */
+function setMode(next) {
+  mode = next;
+  sessionStorage.setItem("mdq-reader-mode", mode);
+  ui.plain.setAttribute("aria-pressed", String(mode === "plain"));
+  document.body.classList.toggle("mdqr-plain", mode === "plain");
+}
+
+function toggleMode() {
+  setMode(mode === "plain" ? "rich" : "plain");
+  return load({ keepScroll: true });
+}
+
+setMode(mode);
+ui.plain.addEventListener("click", toggleMode);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
   if (e.key === "r") {
     e.preventDefault();
     reload();
+  } else if (e.key === "p") {
+    e.preventDefault();
+    toggleMode();
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();

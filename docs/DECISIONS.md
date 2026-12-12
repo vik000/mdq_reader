@@ -300,3 +300,164 @@ Per feature. Veto by editing or telling me.
   clone of `r2` serves the folder correctly, so the run was most likely not on the `r2` code. Still, the R1 path
   turned a mistyped or missing path into a confusing page: `render`, `serve` and `check` now refuse a path that
   does not exist ("no such file or folder", exit 2) before starting anything.
+
+## R3 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r3` like R2: one PR per feature into `r3`, then one PR `r3` -> `main`.
+- **Open question from the roadmap ("library fallbacks only, or markdown-it-py plugins?") — decided: plugins, fed by
+  a new mdq export profile.** `mdq.compile` applies every rich fallback before the reader sees the Markdown
+  (details become a heading, columns are linearised, callouts a bold label, `==` is removed, optional containers
+  lose their fences), so fallbacks-only would make details, columns, highlights and extension containers
+  impossible to render as such, and plugins alone would have nothing to parse. The library therefore gains
+  export profile `rich` (mdq E5.5: `gfm` without those five fallbacks; same validation, citations, footnotes,
+  TOC), and the reader renders the kept syntax with markdown-it-py plugins. The reader still never parses or
+  evaluates anything mdq owns: conditions, loops, variables, imports and citations arrive evaluated.
+- Until the pinned mdq has `rich` (it is detected once per process), rich mode compiles with `gfm`: maths,
+  Mermaid and footnotes still render richly; details, columns, callouts and highlights show mdq's fallbacks.
+- Features: R3.1 two renderers, R3.2 callouts and highlights, R3.3 details, columns and extension containers,
+  R3.4 footnotes, citations, conditions and loops, R3.5 maths, R3.6 Mermaid, R3.7 gate.
+
+## R3.1 Two renderers
+**Decisions**
+- "Rich renderer" = mdq profile `rich` + markdown-it with the rich plugins (`render(..., rich=True)`); "plain-Markdown
+  fallback" = mdq profile `gfm` + the R2 renderer unchanged (`rich=False`). Both go through the same nh3 pass.
+- `compile_file(root, path, rich=True)`; `Outcome.profile` says which profile was used.
+- API: `POST /api/render {path?, mode: "rich" | "plain"}` (default rich, anything else 422); the answer adds `mode`
+  and `rich_profile` (mdq kept the rich constructs). `GET /api/health` adds `rich_profile`. Two R1/R2 contract
+  tests were updated for the new keys (`test_health`, `test_a_folder_without_index_renders_nothing_until_a_document_is_picked`).
+- Page: a **Plain** button (and `P`) switches renderer and re-renders at the same position; remembered per tab.
+  In rich mode with an mdq that lacks the profile, the status tooltip says why callouts and details look plain.
+- `static/rich.js` typesets what needs a browser (maths, diagrams) after the document HTML is inserted; nothing
+  in plain mode.
+- Dev tool: `mdq-reader render --plain`.
+- Shared fixtures (`tests/fixtures/r3/`, `tests/r3_fixtures.py`): each document lists text that must survive in
+  both renderers, HTML each renderer must produce, HTML that needs mdq's `rich` profile, and HTML neither may
+  contain; both outputs are also checked for anything executable. Every R3 feature adds documents; R3.7 runs all.
+- The broken-link check (R2.5) compiles and renders in rich mode (links are the same in both).
+
+## R3.2 Callouts and highlights
+**Decisions**
+- Callouts use markdown-it-py's own GitHub-alert parser (`alerts` option, markdown-it-py >= 4.1), whose rules match
+  mdq's: `[!TYPE]` alone on the quote's first line, the five types, any letter case. The reader only renames the
+  output: `<div class="mdq-callout mdq-callout-<type>">` with a `<p class="mdq-callout-title">` label.
+- Highlights: a small inline rule (`render/rich.py`) with the same delimiter rules as `~~strikethrough~~` (left- and
+  right-flanking `==`, odd runs split), giving `<mark>`.
+- Styles in `static/rich.css`, a file of its own so the standalone `mdq-reader render` page inlines it too.
+- The sanitiser allows exactly these classes; a document's raw HTML can use them (harmless styling) but nothing
+  else.
+
+**Sacrifices**
+- Callout titles are the type's name (no custom titles: not in the MDQ spec).
+
+## R3.3 Details, columns, extension containers
+**Decisions**
+- mdq is pinned to `e65c4cd` (mdq PR 1, branch `claude/project-thread-7k0bgp`: 0b20746 + the `rich` profile).
+  Once that PR is merged, pin the merge commit on master instead.
+- A block rule recognises MDQ containers as mdq writes them: 3+ colons at column zero of the real line (not
+  indented, not inside a quote or list item), a name, optional `{attributes}`; the close fence has exactly the
+  same number of colons (a nested container uses more); `:::` lines inside code fences are code. mdq has already
+  validated them, so the rule recognises and never judges.
+- `:::details {title}` -> `<details class="mdq-details"><summary>` (closed). The title is text only (mdq treats it
+  as plain text too); empty -> "Details".
+- `:::columns` -> a CSS grid (`auto-fit`, 12rem minimum), so columns stack on a narrow window.
+- An optional extension container (`:::vendor.name {...} optional="true"`) shows its body in a dashed box labelled
+  with its name (`data-mdq-ext`). Its attributes are never rendered or acted on (spec: declarative only).
+- Jumping to an anchor inside a closed details (a link, the outline, Back/Forward) opens it first.
+
+**Open**
+- mdq does not interpolate variables in container attributes: `:::details {title="{{plan}}"}` fails with
+  MDQ_UNDEFINED_VARIABLE even when `plan` is defined (also for a `:::for` loop variable). Library follow-up.
+
+## R3.4 Footnotes, citations, conditions and loops
+**Decisions**
+- All four are evaluated by mdq before the reader sees the Markdown, in both profiles: conditions and loops are
+  replaced by their result (an excluded branch's imports are never read), citations become `(Knuth 1984, p. 12)`
+  plus a `## References` list, footnotes are renamed on import. The reader adds nothing but styling: no
+  second evaluation, no citation formatting of its own.
+- Footnotes keep the R1.2 markdown-it plugin (both renderers). The References list gets a hanging indent
+  (`#references + ul`).
+- Fixture `r3_4_notes_logic.mdq` covers all four, including a kept and an excluded `:::if` (with an import) and a
+  `:::for` producing task-list items; a test nests a loop in a details and a condition around a callout.
+
+**Sacrifices**
+- Citations are not links to their bibliography entry and have no hover preview: mdq emits plain text.
+
+## R3.5 Maths
+**Decisions**
+- The server marks maths up and sends the TeX as text: `$x$` -> `<span class="mdq-math">`, `$$x$$` on its own
+  lines -> `<div class="mdq-math mdq-math-display">`, `$$x$$` inside a paragraph -> a display-style `<span>`.
+  Inline rules follow mdq's maths scan (no space just inside the `$`, no digit right after the closer), so
+  "$5 and $6" stays text. Plugin: mdit-py-plugins' `dollarmath` with a custom renderer.
+- KaTeX 0.19.1 is bundled in `static/vendor/katex/` (min JS, CSS, the 20 woff2 fonts, licence: about 600 KB),
+  fetched by `scripts/vendor_assets.py`, which checks npm's sha512 integrity; `VENDOR.json` records each file's
+  sha256 and a test checks the files against it. Upgrading = change the version there and re-run it.
+- Typeset in the browser (`static/rich.js`), loaded only when a document has maths: `trust: false` (no `\href`,
+  `\url`, `\includegraphics`, `\html*`), `maxSize: 20em`, `maxExpand: 500`, `throwOnError: false` (a bad
+  formula shows KaTeX's error in place), at most 2,000 formulas of 10,000 characters each. MathML output too,
+  for screen readers.
+- "Never runs as trusted code": KaTeX parses TeX itself (no TeX engine), and the page's CSP still forbids inline
+  scripts, handlers and eval. CSP gains `font-src 'self'` for the fonts. A browser test feeds hostile maths
+  (`\href{javascript:...}`, `\includegraphics{http://...}`, a macro bomb, a huge `\rule`, `</span><img onerror>`):
+  no link, no image, no request, no dialog.
+- The page sets `data-rich="done"` on the document once typesetting has finished (tests wait for it).
+- The standalone `render` page runs no scripts, so maths stays as TeX text there (styled as code).
+- R1.4's "nothing is loaded from the network" test now skips the `vendor/` folder: bundled libraries contain
+  URLs in strings (docs links); the browser tests' "no request to another host" rule covers them instead.
+
+**Sacrifices**
+- In plain mode markdown-it reads `\,` in maths as an escaped comma (CommonMark), so plain mode can lose a
+  backslash in TeX. Plain mode is the fallback; rich mode is exact.
+
+## R3.6 Mermaid
+**Decisions**
+- The server turns a fence whose info string starts with the word `mermaid` into `<pre class="mdq-mermaid">`
+  holding the source as text; any other fence stays code. Plain mode shows it as code.
+- Mermaid 12.4.1 is bundled (`static/vendor/mermaid/mermaid.min.js`, the single-file classic build, 5.7 MB;
+  the ESM build is 200+ chunk files). Same vendoring script, integrity check and `VENDOR.json` as KaTeX. It is
+  loaded with a `<script>` element (its top-level `var` must be global) and only when a document has a diagram.
+- Config: `securityLevel: "strict"` (no click handlers, sanitised labels), SVG text labels (`htmlLabels: false`),
+  `suppressErrorRendering`, `maxTextSize` 20,000, `maxEdges` 500, at most 50 diagrams per document, and a
+  `secure` list so a diagram's `%%{init}%%` cannot change the security level, theme or CSS.
+- The SVG is shown as an `<img>` made from a `blob:` URL: an image never runs scripts or fetches anything,
+  whatever the SVG holds. It gets its natural size from its viewBox (shrunk to the column when wider). The CSP
+  gains `img-src blob:`; documents still cannot use `blob:` (the sanitiser keeps relative sources only).
+  The page releases the previous document's blob URLs.
+- A diagram that does not parse keeps its source, marked with a red edge, with Mermaid's message as a tooltip.
+
+**Open**
+- Mermaid measures text by putting each SVG in the page for a moment. Two consequences, both contained by the
+  page's CSP rather than by Mermaid: (1) the SVG's `<style>` is refused there (console: "Applying inline style
+  violates..."), so its CSS only applies inside the image (layout is unaffected: the page and the diagrams use
+  the same font); (2) with a hostile label, strict mode still let an `onerror` attribute reach the page briefly,
+  and the CSP refused to run it ("Executing inline event handler violates..."). The hostile-diagram browser test
+  pins this down. Stronger option for later (or for Tauri): draw diagrams in a sandboxed iframe with no access
+  to the page. The browser tests accept exactly those two console messages in diagram tests.
+
+## R3.7 Gate
+**Decisions**
+- mdq pinned to `9ae8575`, mdq master after its PR 1 (export profile `rich`) was merged; replaces R3.3's pin of
+  the PR branch.
+- "Rich renderer and plain fallback both pass the shared fixtures" = every document in `tests/fixtures/r3/`
+  (one or more per feature, R3.1-R3.6) passes `r3_fixtures.check` in both modes: its text survives in both, each
+  renderer produces its expected HTML, and neither output has executable or fetching markup (checked by parsing
+  the HTML, so maths or diagram source that merely mentions `<script>` is fine). Plain mode must also be plain:
+  no container fence, callout marker or highlight left in mdq's output. A test fails if a feature has no fixture,
+  and another if the pinned mdq lacks the `rich` profile.
+- "Maths and Mermaid never run as trusted code" = (1) the server sends their source only as text; (2) KaTeX runs
+  with `trust: false` and limits; Mermaid with `securityLevel: "strict"`, a locked `%%{init}%%`, and its output is
+  shown as an image; (3) the CSP forbids inline scripts, handlers and eval regardless. Browser tests feed
+  hostile maths and diagrams (`samples/05-problems/hostile-rich.md` and the R3.5/R3.6 tests): no dialog, no
+  link, no request to another host.
+- `samples/07-rich` (open the folder) tours every construct; `03-field-notes` also passes. Browser test: callouts,
+  highlights, columns side by side, details toggling, typeset maths, two diagram images, the extension box,
+  footnote and citations, then Plain shows the fallbacks and back.
+
+**Open**
+- WebKit could not run in the development container (its download is blocked). The gate needs one run on
+  macOS: `uv run playwright install webkit && uv run pytest -q -m browser`. Watch for: `color-mix()` and
+  `:has()` in rich.css (Safari 16.2+ / 15.4+), Mermaid's text measurement, KaTeX fonts.
+
+## R3.8 Ctrl+C stops `serve` cleanly (fix after review)
+- Victor's Ctrl+C on `mdq-reader serve` printed two long tracebacks: uvicorn re-raises the interrupt after shutting
+  down (KeyboardInterrupt), and its lifespan task logged a CancelledError. `serve` now runs uvicorn with
+  `lifespan="off"` (the app has no startup or shutdown hooks) and treats the interrupt as the normal way out:
+  one line, "mdq-reader: stopped", exit 0. Tested with one, two and three presses.

@@ -65,7 +65,9 @@ def test_html_is_sanitised(tmp_path):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True, "version": "0.1.0", "entry": "handbook/handbook.mdq"}
+    health = client.get("/api/health").json()
+    assert health.pop("rich_profile") in (True, False)  # added in R3.1
+    assert health == {"ok": True, "version": "0.1.0", "entry": "handbook/handbook.mdq"}
 
 
 @pytest.mark.parametrize("body", [{"path": 3}, {"path": "a.md", "extra": 1}, []])

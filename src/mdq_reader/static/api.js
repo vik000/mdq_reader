@@ -113,6 +113,12 @@ export function unlockPackage(path, { passphrase = null, identity = null }) {
   return call("POST", "/api/unlock", body);
 }
 
+/** The package `path` is in (R6.6): {path, package: {path, state, encrypted, manifest, files: [{name, kind, size}],
+ *  ...} | null}. A locked or broken package lists no files. */
+export function packageInfo(path) {
+  return call("POST", "/api/package", { path });
+}
+
 /** Forget an encrypted package's key and its decrypted contents. Resolves to {path, locked}. */
 export function lockPackage(path) {
   return call("POST", "/api/lock", { path });

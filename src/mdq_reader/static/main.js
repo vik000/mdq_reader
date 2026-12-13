@@ -1,12 +1,12 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
-import { renderDocument, source, tree } from "./api.js";
+import { packageInfo, renderDocument, source, tree } from "./api.js";
 import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
 import { initPermission } from "./permission.js";
-import { initPackage, packageSection } from "./package.js";
+import { packageSection, size } from "./package.js";
 import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 
@@ -46,6 +46,8 @@ let currentPath = null; // null = the launch document
 let mode = sessionStorage.getItem("mdq-reader-mode") === "plain" ? "plain" : "rich"; // R3.1
 let latest = 0; // number of the newest render request; answers to older ones are dropped
 const fileButtons = new Map(); // root-relative path -> its button in the files list
+const packageLists = new Map(); // R6.6: package path -> {li, toggle, list} in the files list
+const expanded = new Set(); // packages the user opened in the files list (kept across Reload)
 
 // R4: what the user typed for each document's inputs ({path: {name: text}}), kept for this tab.
 const INPUTS_KEY = "mdq-reader-inputs";
@@ -266,6 +268,22 @@ function buildTree(entries) {
       lists.set(entry.path, ul);
     } else {
       li.className = entry.kind === "package" ? "doc package" : "doc";
+      if (entry.kind === "package") {
+        // R6.6: a package expands like a folder; its files are fetched when it is first opened
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "toggle";
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.title = `Show the files in ${entry.path}`;
+        toggle.textContent = "▸";
+        toggle.addEventListener("click", () => togglePackage(entry.path));
+        const list = document.createElement("ul");
+        list.className = "members";
+        list.hidden = true;
+        packageLists.set(entry.path, { li, toggle, list, filled: false });
+        li.append(toggle);
+        li.classList.add("has-toggle");
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.className = "file";
@@ -274,6 +292,7 @@ function buildTree(entries) {
       button.dataset.package = String(entry.kind === "package");
       button.addEventListener("click", () => openDocument(entry.path));
       li.append(button);
+      if (entry.kind === "package") li.append(packageLists.get(entry.path).list); // R6.6: its files, below it
       fileButtons.set(entry.path, button);
     }
     parent.append(li);
@@ -281,11 +300,83 @@ function buildTree(entries) {
   markCurrentFile();
 }
 
+// --- package explorer (R6.6) --------------------------------------------------------------------------------
+
+function memberItem(pkg, f) {
+  const li = document.createElement("li");
+  li.className = `member member-${f.kind}`;
+  const path = `${pkg.path}/${f.name}`;
+  const name = document.createElement(f.kind === "document" || f.kind === "text" ? "button" : "span");
+  name.className = "file";
+  name.textContent = f.name;
+  name.title = `${f.name} · ${size(f.size)}${f.name === pkg.manifest.entrypoint ? " · entrypoint" : ""}`;
+  if (f.kind === "document" || f.kind === "text") {
+    name.type = "button";
+    name.addEventListener("click", () => (f.kind === "document" ? openDocument(path) : openSource(path)));
+    if (f.kind === "document") fileButtons.set(path, name);
+  }
+  if (f.name === pkg.manifest.entrypoint) li.classList.add("entrypoint");
+  li.append(name);
+  return li;
+}
+
+/** Fill a package's list in the files list from its Package view (a render answer's, or /api/package's). */
+function fillPackage(pkg) {
+  const entry = packageLists.get(pkg.path);
+  if (!entry) return;
+  for (const p of [...fileButtons.keys()]) if (p.startsWith(`${pkg.path}/`)) fileButtons.delete(p);
+  if (pkg.state === "open") {
+    entry.list.replaceChildren(...pkg.files.map((f) => memberItem(pkg, f)));
+  } else {
+    const li = document.createElement("li");
+    li.className = "note";
+    li.textContent = pkg.state === "locked" ? "encrypted: open it to unlock" : "cannot be opened";
+    entry.list.replaceChildren(li);
+  }
+  entry.filled = pkg.state === "open";
+  markCurrentFile();
+}
+
+function showPackage(path, open) {
+  const entry = packageLists.get(path);
+  if (!entry) return;
+  entry.list.hidden = !open;
+  entry.toggle.setAttribute("aria-expanded", String(open));
+  entry.toggle.textContent = open ? "▾" : "▸";
+  if (open) expanded.add(path);
+  else expanded.delete(path);
+}
+
+async function togglePackage(path) {
+  const entry = packageLists.get(path);
+  if (!entry) return;
+  const open = entry.list.hidden;
+  showPackage(path, open);
+  if (open && !entry.filled) {
+    try {
+      const r = await packageInfo(path);
+      if (r.package) fillPackage(r.package);
+    } catch (err) {
+      entry.list.replaceChildren(Object.assign(document.createElement("li"), { className: "note",
+        textContent: `Could not list it: ${err.message}` }));
+    }
+  }
+}
+
 async function loadTree() {
   try {
     const result = await tree();
     ui.root.textContent = result.root || "Files";
+    packageLists.clear();
     buildTree(result.entries);
+    // keep open what was open, and the package of the document shown (if the tree arrived after the document)
+    for (const path of packageLists.keys()) if (currentPath && currentPath.startsWith(`${path}/`)) expanded.add(path);
+    for (const path of [...expanded]) {
+      if (packageLists.has(path)) {
+        expanded.delete(path);
+        togglePackage(path);
+      }
+    }
     ui.treeNote.hidden = !(result.truncated || result.entries.length === 0);
     ui.treeNote.textContent = result.truncated
       ? "Too many files: only the first ones are listed."
@@ -401,8 +492,6 @@ ui.settingsToggle.addEventListener("click", toggleSettings);
 ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
-// R6.3: members listed in the Package section open like files of the project
-initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
 initUnlock({ onChanged: () => load({ keepScroll: true }) }); // R6.4
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
@@ -448,6 +537,11 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       return load({ keepScroll, anchor });
     }
     const shownPath = result.path;
+    if (result.package) {
+      // R6.6: the open document's package is expanded in the files list (its files come with the answer)
+      if (result.package.state === "open" || !packageLists.get(result.package.path)?.filled) fillPackage(result.package);
+      showPackage(result.package.path, true);
+    }
     dataAvailable = showData(ui.data, result, {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),

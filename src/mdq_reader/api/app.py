@@ -10,6 +10,7 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/package`: a package's manifest and files, for the files list's package explorer (R6.6).
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
 - R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
   permission, refresh); the package's own path opens its entrypoint.
@@ -466,6 +467,13 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         audit.append(clock(), "refresh", document=key, policy=permission["effective"], values=logged,
                      recorded=answer["refreshed"], snapshot=answer["snapshot"])
         return answer
+
+    @app.post("/api/package")
+    def package_info(req: SourceRequest) -> dict[str, object]:
+        """The Package view of the package `path` is in (its files, for the files list), or null if it is in none.
+        A locked or broken package lists no files."""
+        view = package_view(store, req.path) if _inside(root, req.path) else None
+        return {"path": req.path, "package": None if view is None else asdict(view)}
 
     def _package_of(path: str) -> str:
         where = store.locate(path)

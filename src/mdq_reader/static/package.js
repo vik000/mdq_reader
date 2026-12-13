@@ -1,14 +1,9 @@
-// The Package section of the data panel (R6.3): for a document inside a `.mdq` package, its manifest and members.
+// The Package section of the data panel (R6.3): for a document inside a `.mdq` package, its manifest (R6.6: its
+// files are in the files list on the left).
 // Text only: names and values from the package are never parsed as HTML.
 import { el, section } from "./data.js";
 
-let actions = { onOpenDocument: () => {}, onOpenSource: () => {} };
 const extras = []; // functions (pkg, parts) => void adding controls (R6.4: unlock and lock)
-
-/** `onOpenDocument(path)` opens a member document, `onOpenSource(path)` shows a text member. */
-export function initPackage(callbacks) {
-  actions = { ...actions, ...callbacks };
-}
 
 /** Register a function that adds controls to the Package section. */
 export function addPackageControls(fn) {
@@ -16,7 +11,7 @@ export function addPackageControls(fn) {
 }
 
 /** A member's size, whole units only (sizes are integers from the server; no decimals are made here). */
-function size(bytes) {
+export function size(bytes) {
   if (bytes < 10 * 1024) return `${bytes} B`;
   if (bytes < 10 * 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${Math.round(bytes / 1024 / 1024)} MB`;
@@ -56,30 +51,6 @@ function manifestTable(pkg) {
   return table;
 }
 
-function memberList(pkg) {
-  const ul = el("ul", "mdqr-members");
-  ul.setAttribute("aria-label", "Files in the package");
-  for (const f of pkg.files) {
-    const li = el("li", `member-${f.kind}`);
-    const path = `${pkg.path}/${f.name}`;
-    let name;
-    if (f.kind === "document" || f.kind === "text") {
-      name = el("button", "member", f.name);
-      name.type = "button";
-      name.title = f.kind === "document" ? `Open ${f.name}` : `Show ${f.name}`;
-      name.addEventListener("click", () => (f.kind === "document" ? actions.onOpenDocument(path)
-        : actions.onOpenSource(path)));
-      if (f.name === pkg.member) name.setAttribute("aria-current", "page");
-    } else {
-      name = el("span", "member", f.name);
-    }
-    if (f.name === pkg.manifest.entrypoint) li.classList.add("entrypoint");
-    li.append(name, " ", el("span", "size", size(f.size)));
-    ul.append(li);
-  }
-  return ul;
-}
-
 /** The Package section for a render answer, or null when the document is not in a package. */
 export function packageSection(result) {
   const pkg = result.package;
@@ -87,8 +58,8 @@ export function packageSection(result) {
   const parts = [el("p", "mdqr-package-path", pkg.path)];
   if (pkg.state === "open") {
     parts.push(manifestTable(pkg));
-    parts.push(el("h3", "", `Files (${pkg.files.length})`));
-    parts.push(memberList(pkg));
+    // R6.6: the files themselves are in the files list on the left (the package expands like a folder)
+    parts.push(el("p", "note", `${pkg.files.length} file${pkg.files.length === 1 ? "" : "s"}: see the files list.`));
   } else if (pkg.state === "broken") {
     parts.push(el("p", "note", "The package cannot be opened: see the problems. Nothing in it was read."));
   }

@@ -30,7 +30,7 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree .file:hover { background: #eaeef2; }
 .tree .file[aria-current="page"] { background: #ddf4ff; color: var(--accent); font-weight: 600; }
-.tree .package .file::after { content: "package"; margin-left: 0.4rem; padding: 0 0.3rem; font-size: 0.7rem;
+.tree .package > .file::after { content: "package"; margin-left: 0.4rem; padding: 0 0.3rem; font-size: 0.7rem;
   font-weight: normal; color: var(--muted); border: 1px solid var(--border, #d0d7de); border-radius: 0.6rem; }
 
 .problems { max-width: 48rem; margin: 1rem auto 0; padding: 0.6rem 1rem; border: 1px solid var(--bad);
@@ -168,15 +168,7 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 /* R6.3: the Package section */
 .mdqr-package-path { margin: 0 0 0.4rem; font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
 .data-panel h3 { margin: 0.6rem 0 0.2rem; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
-.mdqr-members { list-style: none; margin: 0; padding: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-.mdqr-members li { display: flex; gap: 0.4rem; align-items: baseline; padding: 0.05rem 0; }
-.mdqr-members .member { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   flex: 1 1 auto; text-align: left; }
-.mdqr-members button.member { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; }
-.mdqr-members button.member:hover { text-decoration: underline; }
-.mdqr-members button.member[aria-current="page"] { font-weight: 600; }
-.mdqr-members .entrypoint .member::after { content: " (entrypoint)"; color: var(--muted); font-family: system-ui, sans-serif; }
-.mdqr-members .size { color: var(--muted); font-size: 0.85em; flex: none; }
 
 /* R6.4: unlocking an encrypted package */
 .mdqr-unlock { display: grid; gap: 0.3rem; }
@@ -186,3 +178,14 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
   border-radius: 4px; color: var(--fg); }
 .mdqr-unlock textarea { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.85em; resize: vertical; }
 .mdqr-unlock button, .mdqr-lock button { justify-self: start; font: inherit; padding: 0.2rem 0.8rem; }
+
+/* R6.6: the package explorer in the files list */
+.tree .has-toggle { display: flex; flex-wrap: wrap; align-items: center; }
+.tree .has-toggle > .file { flex: 1 1 0; padding-left: 0.2rem; }
+.tree .toggle { flex: none; width: 0.9rem; border: 0; background: none; padding: 0; color: var(--muted); cursor: pointer;
+  font: inherit; line-height: 1; }
+.tree .members { flex: 1 1 100%; }
+.tree .members .file { font-size: 0.9em; }
+.tree .members span.file { color: var(--muted); cursor: default; }
+.tree .members .entrypoint > .file { font-style: italic; }
+.tree .members .note { color: var(--muted); font-size: 0.85em; padding-left: 1.1rem; font-style: italic; }

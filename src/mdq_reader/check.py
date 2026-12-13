@@ -25,6 +25,7 @@ from urllib.parse import unquote
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.mdq_adapter import compile_file
 from mdq_reader.host.project import default_entry, is_document, list_documents
+from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import element_ids, references, render
 from mdq_reader.render.links import Target, folder_of, resolve
 
@@ -89,7 +90,7 @@ class Checker:
             return self._remember(document, _analyse(document, markdown))
         if len(self._pages) >= MAX_DOCUMENTS:
             return None
-        return self._remember(document, _analyse(document, compile_file(self.root, document).markdown))
+        return self._remember(document, _analyse(document, compile_file(self.root, document, snapshot=recorded(self.root, document)).markdown))
 
     def document_path(self, target: Target) -> str | None:
         """The document a `document` target opens (a folder's index document), or None if there is none."""
@@ -182,7 +183,7 @@ def check_project(root: str | os.PathLike[str], entry: str | None = None) -> dic
         document = queue.popleft()
         if document in results:
             continue
-        outcome = compile_file(checker.root, document)
+        outcome = compile_file(checker.root, document, snapshot=recorded(checker.root, document))
         if outcome.markdown is None:
             results[document] = outcome.diagnostics
             continue

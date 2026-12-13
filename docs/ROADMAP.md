@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R4.6 gate. R4 complete on branch `r4` (gate: WebKit run on macOS pending), awaiting review.
+**Last update:** R5.6 gate. R5 complete on branch `r5` (gate: WebKit run on macOS pending), awaiting review.
 
 ## Milestones
 
@@ -11,8 +11,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1 Render one file | done | F02, F03, F23, F24, F25: all done in mdq 0b20746 |
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
-| R4 Variables and calculations | done on branch `r4` (gate: WebKit run on macOS pending) | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
-| R5 Sources and policy | not started | F16-F19 |
+| R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
+| R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | not started | F20, F21 |
 | R7 Tauri app | not started | stable Rust crates |
 
@@ -72,4 +72,16 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R4.8 A document waiting for inputs asks for them instead of showing an error (fix after review) | done | | 0 |
 | R4.9 Mermaid diagrams draw without CSP refusals in WebKit, CSP unchanged (fix after review) | done | | 0 |
 | R4.10 Ctrl+C pressed many times always exits `serve` cleanly (fix after review) | done | | 0 |
+| **Total** | | | **0** |
+
+## R5 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R5.1 Policy settings: network off by default, trusted hosts, limits; Settings view | done | | 0 |
+| R5.2 Snapshots in `.mdq-reader/snapshots/`; offline replay on open; Sources section | done | | 0 |
+| R5.3 Per-document permission prompt: approve or revoke a document's hosts | done | | 0 |
+| R5.4 Explicit refresh: pinned HTTPS transport, mdq resolver, snapshot written | done | | 0 |
+| R5.5 Audit log of settings, approvals and fetches | done | | 0 |
+| R5.6 Gate: default deny, no network call on open, offline replay reproduces a refreshed view; `samples/09-sources` | done | | 0 |
 | **Total** | | | **0** |

@@ -640,3 +640,186 @@ Per feature. Veto by editing or telling me.
   once the server has stopped. Only the main thread sets handlers (tests run `serve` in threads); when `main()` is
   called from Python, the previous handler is put back, while the `mdq-reader` command keeps ignoring it until it
   exits. R3.8's test is unchanged; `tests/test_r4_10_ctrl_c_presses.py` adds 3 to 20 presses at several speeds.
+
+## R5 plan (decided 2026-12-12)
+- Built unsupervised on the epic branch `r5` like R2-R4: one PR per feature into `r5`, then one PR `r5` -> `main`.
+- Features: R5.1 policy settings, R5.2 snapshots and offline replay, R5.3 per-document permission prompt, R5.4
+  explicit refresh, R5.5 audit log, R5.6 gate.
+- **Library change (mdq PR 4, E8.1f)**: the reader must show a document's `requirements.network/hosts` as a request
+  and log the policy it applies, but only `test_source` (which fetches) knew the combined requests.
+  `mdq.source_policy(entry, fs, host_policy, library_policy)` returns them per file, combined, and the effective
+  policy, offline. The reader first pinned `b31ed38` (that PR's head); after Victor merged it (R5.7)
+  the pin moved to the merge commit `c1d908f` on master and the library vectors were re-synced (same 86 cases).
+- **Who decides what (roadmap rule "policy lives in the reader, default deny")**: mdq computes the policy and makes
+  every request (DNS check, pinned address, limits, redirects); the reader supplies the two trusted layers and the
+  transport. Trusted layers: the user's (settings + approvals, R5.1/R5.3) and the reader's own ceiling
+  (`READER_POLICY`: no redirects, one request at a time). A document's requests can only narrow them (mdq).
+- **Where snapshots live (open question in the roadmap) — decided: in the project, `.mdq-reader/snapshots/<document
+  path>.json` under the root**, beside R4's `.mdq-reader/rates.json`. Reasons: offline replay must reproduce the
+  same view on any machine that has the project (commit the folder and a colleague, CI or a fresh clone sees the
+  refreshed numbers without network); a per-user cache would give two people different numbers for the same
+  files; a `.mdq` package is read-only and is R6's business (a package may carry a snapshot later). A snapshot is
+  data, never permission: it cannot grant a fetch, and mdq refuses an entry whose declaration changed.
+- **Where grants live: never in a project.** Settings, per-document approvals and the audit log are the user's:
+  `~/.mdq-reader/` (`MDQ_READER_HOME` overrides it for the dev tool). A project folder therefore cannot approve
+  itself, and approving one copy of a project does not approve another copy elsewhere.
+
+## R5.1 Policy settings
+**Decisions**
+- `host/policy.py`: `Settings(network "off"|"on", trusted_hosts, timeout, max_bytes)` and `UserPolicy(folder)`, the
+  only writer of `settings.json` (atomic replace, mode 0600). **Default deny**: no file, a broken file or an unknown
+  key all mean network off (a broken file is shown as a warning).
+- `network: "on"` does not fetch anything by itself: it lets documents ask (R5.3) and Refresh fetch (R5.4).
+  `trusted_hosts` are hosts the user approves for every document (mdq host patterns: exact, IP, `*.suffix`).
+- The user's layer for mdq is `{"network": allow|deny, "hosts": [...], "timeout", "max_bytes"}`; the reader's own
+  layer (`READER_POLICY`) is `{"network": "allow", "max_redirects": 0, "max_concurrency": 1, "timeout": 60,
+  "max_bytes": 16 MiB}` so the user's limits decide up to mdq's hard caps.
+- mdq judges host patterns and limits (`adapter.check_policy_layer`, through `mdq.source_policy`): a value it refuses
+  is reported (`MDQ_READER_BAD_SETTINGS`, "invalid policy: ...") and nothing is saved. The answer shows the limits
+  mdq really applies (a 100 s time limit is capped at 60 s).
+- API: `GET /api/settings`, `PUT /api/settings {network, trusted_hosts, timeout, max_bytes}` (token required;
+  malformed bodies 422). `create_app(..., user=UserPolicy | None, clock=...)`: None keeps settings in memory with
+  the network off, so tests never write to the home folder. `serve` uses `~/.mdq-reader` and prints it.
+- Page: a **Settings** button (and `,`) opens a view like the source view: Network Off/On, trusted hosts (one per
+  line), the two limits, Save. Esc or "Back to document" returns. Approved documents (R5.3) and the audit log
+  (R5.5) are added to this view.
+- Two R2 tests replace `create_app` with a fake taking `(root, entry, guard)`; they now accept `**options`, because
+  `serve` also passes the user policy.
+- Re-synced the library vectors from the new pin (same 86 cases; only the recorded commit changed).
+
+**Sacrifices**
+- Settings are global for the user, not per project (a per-project setting would have to live outside the project
+  anyway, so it is the same as a per-document approval, R5.3).
+
+## R5.2 Snapshots and offline replay
+**Decisions**
+- `host/snapshots.py`: one file per document, `.mdq-reader/snapshots/<document path>.json` under the root:
+  `{version: 1, document, refreshed_at, entries: [mdq snapshot entries]}`. A number's value is written as decimal
+  text and read back as `Decimal` (never a JSON float). The file is checked strictly (keys, types, size 4 MiB,
+  1000 entries); a broken one is one warning (`MDQ_READER_BAD_SNAPSHOT`) and the document opens as if nothing were
+  recorded. mdq checks the values (key form, type, unit) and refuses an entry whose declaration changed.
+- The project is untrusted: reading and writing never go through a symbolic link anywhere under `.mdq-reader/`
+  (a link as the snapshot file is refused too, never written through), so a project cannot make Refresh write
+  outside it. Writes are atomic (temporary file + rename).
+- Every render replays the document's snapshot: `compile_file(..., snapshot=entries)`. Entries for variables the
+  document no longer declares are left out (mdq would refuse them) and listed as `unused`.
+- **Opening never fetches.** A sourced variable with no recorded value stops mdq (fail-fast). Like R4.8's inputs,
+  that is a request, not a failure: the API says `needs_refresh: [names]` and the page shows "This document gets
+  values from the network ... Nothing has been fetched" instead of an error. A recorded value whose declaration
+  changed since (mdq: "does not match its declaration") is marked `changed` and also needs a refresh.
+- API: `POST /api/render` adds `sources: {declared: [{name, type, unit, url, host, kind, named, status, value,
+  retrieved_at}], snapshot: {path, exists, refreshed_at}, unused}` and `needs_refresh`.
+- Page: a **Sources** section at the top of the data panel: each sourced value with its recorded value and time
+  (exact text), or "not fetched yet", and its host (URL in the tooltip); a line saying where the snapshot is.
+- The dev tool's `render` and `check` replay snapshots too.
+- `samples/04-portfolio` gets `.mdq-reader/snapshots/portfolio.mdq.json` (the same recorded price as its
+  `snapshot.json`, which stays for the library's own `mdq build --snapshot` example), so it opens with its value.
+
+**Sacrifices**
+- mdq is fail-fast: with two sourced values missing, the document shows nothing until both are recorded (no
+  partial results). The card lists every missing one.
+
+## R5.3 Per-document permission prompt
+**Decisions**
+- `host/permission.py: decide(...)` describes a document's situation for the page; mdq still enforces the policy
+  when Refresh runs. States, checked in this order: `unsupported` (a `reader:` source), `document_off` (one of its
+  files says `network: none`), `network_off` (the user's setting, the default), `not_requested` (a host its sources
+  use is missing from its own `requirements.hosts`: mdq would refuse it), `needs_approval`, `approved`.
+- An approval covers **the hosts the document's sources use** (their URLs' host names, from mdq's
+  `validate_sources`), computed by the server; the page cannot choose hosts (`POST /api/permission {path, allow}`,
+  extra keys 422). A document that later needs another host needs a new approval ("it now also asks...").
+- Approvals are stored in the user's `grants.json`, keyed by the document's real absolute path: approving one copy
+  of a project does not approve another, and a project cannot carry approvals.
+- `trusted_hosts` (R5.1) count as approved for every document. Approving is refused (`changed: false`) unless the
+  state is `needs_approval` or `approved`: with the network off or the document off, there is nothing to approve.
+- The user's layer passed to mdq is the settings with `hosts` = trusted hosts + this document's approved hosts;
+  `mdq.source_policy` (E8.1f) gives the requests per file and the effective policy, shown in the page.
+- API: `POST /api/render` adds `permission: {state, message, hosts, missing, trusted, network, grant, requested:
+  {network, hosts, files}, effective}` (null without sourced variables). `POST /api/permission`, `POST /api/revoke
+  {document}`; `GET /api/settings` adds `grants`.
+- Page: the Sources section shows the state's sentence, what each file requests, and buttons: **Allow for this
+  document**, **Withdraw approval**, or **Open settings** when the network is off. The Settings view lists approved
+  documents with **Withdraw**.
+- `host_matches` mirrors mdq's host pattern rule (exact or `*.suffix`, not the apex) for display only.
+- R5.1's `test_get_settings_defaults` now expects the new `grants` key.
+
+## R5.4 Explicit refresh
+**Decisions**
+- `POST /api/refresh {path}` is the only route that uses the network. It fetches nothing unless the permission state
+  (R5.3) is `approved`; otherwise `MDQ_READER_NOT_APPROVED` and no transport call. Opening, rendering, checking and
+  the dev tool never call the transport.
+- mdq does the fetching (`mdq.test_source`, through `adapter.fetch_source`): it intersects the user's layer
+  (settings, trusted hosts and this document's approved hosts), the reader's layer (no redirects, one request at a
+  time) and every request in the document's files; checks every DNS answer against its blocked ranges (loopback,
+  private, link-local, metadata, CGNAT...), pins the connection to one checked address and verifies the peer;
+  enforces the time and size limits and the value's type. The reader supplies `retrieved_at` from its clock (mdq
+  never reads one) and a `User-Agent: mdq-reader/<version>` header (some APIs refuse requests without one).
+- **All or nothing**: every sourced value is fetched; if one fails, nothing is written and the previous snapshot
+  stays as it was. A refreshed view is therefore always one consistent recording, and a failed fetch never mixes
+  fresh and old values or replaces a value with nothing (spec 5: no silent stale substitution).
+- `host/transport.py: HttpsTransport` implements mdq's transport contract with the standard library: `resolve` =
+  `getaddrinfo` (every address; mdq checks them all); `get` connects to the address mdq chose (the name is never
+  resolved again: DNS rebinding cannot change the destination), TLS with the URL's host for SNI and certificate
+  checking against the operating system's trust store (`truststore`, new dependency: Python builds on macOS often
+  have no CA bundle of their own), HTTP/1.1 GET, `Accept-Encoding: identity`, no redirects followed, reads at most
+  `max_bytes + 1` bytes within the overall time limit, reports the socket's real peer address.
+- No proxy: a proxy makes the connection itself, so the pinned address could not be checked. A machine that can
+  only reach the internet through a proxy cannot refresh (documented sacrifice).
+- Errors carry only mdq's code and message; mdq reports a transport exception by its class name only, so no URL,
+  header or body text reaches the page.
+- Page: **Refresh** button in the Sources section when approved; afterwards the section says "Fetched N values and
+  recorded them in .mdq-reader/snapshots/..." or which values failed and that the snapshot was left as it was.
+- `create_app(..., transport=...)`: tests pass a scripted transport; the HTTPS transport itself is tested against a
+  local TLS server with a throw-away certificate (pinning, peer, limit, redirect not followed, certificate check,
+  time limit).
+
+**Sacrifices**
+- No proxy support, no HTTP/2, no retries, no parallel fetches (one request at a time, by the reader's policy).
+- A refresh fetches every sourced value of the document, not a chosen one.
+
+## R5.5 Audit log
+**Decisions**
+- `host/audit.py: AuditLog`: `~/.mdq-reader/audit.jsonl` beside the settings (never in a project), one JSON object
+  per line, append-only, mode 0600; past 5 MiB it becomes `audit.1.jsonl`. A damaged line is skipped when reading.
+- Events: `settings` (the saved settings), `approve` / `withdraw` (document and hosts), `refresh` (the effective
+  policy mdq applied, and per value: name, host, ok or mdq's code, origin, mdq's declaration key, retrieval time;
+  whether anything was recorded and where), `refused` (Refresh asked for a document that is not approved).
+- **"Auditable without exposing secrets" (F18)**: no values, no full URLs (a path or query can name an account or
+  carry a token), no headers, no response text; hosts, origins and declaration keys identify the source. Documents
+  are stored by real path and shown root-relative when under the open root.
+- `GET /api/audit?limit=N` (1-2000, default 200), newest first. Settings view: an **Audit log** table.
+- Sources section: a recorded value says **fetched here** when a Refresh on this computer recorded exactly that value
+  (same declaration key and retrieval time in the audit log), otherwise **came with the project** (recorded
+  elsewhere, e.g. a committed snapshot). Both are replayed the same way; the mark is about trust, not freshness.
+- R5.2's `test_sample_portfolio_replays_its_snapshot` now expects the new `fetched_here` key.
+
+## R5.6 Gate
+**Decisions**
+- "**Default deny holds**" = with no settings (and with a broken settings file) nothing is fetched for any document,
+  whatever it requests (`requirements.network: required` + `hosts` is shown as a request; the effective policy stays
+  `deny`); with the network on, a document is fetched only once the user approved it (approving one document does
+  not approve another); a document that switches the network off is never fetched, even with every host trusted;
+  mdq refuses private, loopback, link-local and metadata addresses even for an approved document (R5.4 tests). In
+  each case the test transport records that it was never called.
+- "**No network call on open**" = every document in `samples/` (rich, plain and calc modes) plus the tree, settings
+  and audit routes, with the network on and the hosts trusted, never call the transport and never touch
+  `socket.getaddrinfo`, `socket.create_connection` or `socket.socket.connect` (patched to fail). In the browser the
+  page makes no request to another host (R1.6's watcher) and the transport is first called by Refresh.
+- "**Offline replay reproduces a refreshed view**" = `samples/09-sources` refreshed from real crates.io answers
+  (recorded 2026-12-12 into `tests/fixtures/r5/`, served by a scripted transport), then rendered by a new server with
+  no transport, no sockets and another user's (empty) settings: `html`, `data` and diagnostics identical in rich,
+  plain and calc modes. A changed upstream value does not change the view until the next Refresh.
+- Browser tour (`09-sources`): request card (not an error) -> Settings: network on -> Allow -> Refresh -> table with
+  the values, "fetched here" -> a second server with no network shows the same table, "came with the project".
+- `samples/09-sources` ("Crate watch"): four values from `https://crates.io/api/v1/crates/{name}?include=` (two named
+  sources with arguments, `requirements.hosts: [crates.io]`) and a calc on them. Its `.mdq-reader/` is git-ignored so
+  a refresh does not dirty the checkout; a real project would commit it.
+- Checked by hand in the container: `serve samples/09-sources` first open shows the request card, Settings on,
+  Allow, state approved, the audit log has both events. A real Refresh needs the internet (not available in the
+  container); the transport's HTTPS path is covered against a local TLS server.
+
+**Open**
+- WebKit could not run in the development container. The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.
+- mdq PR 4 (E8.1f) must be merged before `r5` goes to main; then pin the merge commit and re-sync the library
+  vectors (`uv run python scripts/sync_library_vectors.py ../mdq`).

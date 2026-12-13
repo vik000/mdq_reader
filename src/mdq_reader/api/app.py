@@ -6,13 +6,19 @@ file and keeps this contract.
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
 - `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
+- `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
+- `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
+- `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
+- `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal
@@ -26,13 +32,28 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
+from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import RICH_PROFILE, compile_file, rich_profile_supported, unit_catalogue_version
+from mdq_reader.host.mdq_adapter import (
+    RICH_PROFILE,
+    Outcome,
+    check_policy_layer,
+    compile_file,
+    declared_sources,
+    document_policy,
+    fetch_source,
+    rich_profile_supported,
+    unit_catalogue_version,
+)
+from mdq_reader.host.permission import decide
+from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
+from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
+from mdq_reader.host.transport import HttpsTransport
 from mdq_reader.render.html import render
 
-__all__ = ["IMAGE_TYPES", "RenderRequest", "SourceRequest", "create_app"]
+__all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
 
 STATIC_DIR = Path(str(files("mdq_reader") / "static"))
 
@@ -70,10 +91,64 @@ class RenderRequest(BaseModel):
     show_calc: StrictBool = False
 
 
+Host = Annotated[str, StringConstraints(min_length=1, max_length=253)]
+
+
+class SettingsRequest(BaseModel):
+    """The user's network settings (R5.1), as the Settings view sends them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    network: Literal["off", "on"]
+    trusted_hosts: list[Host] = Field(default_factory=list, max_length=256)
+    timeout: Annotated[int, Field(strict=True, ge=1, le=3600)] = 10
+    max_bytes: Annotated[int, Field(strict=True, ge=1, le=1 << 30)] = 1 << 20
+
+
+class PermissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # root-relative document
+    allow: StrictBool  # True: approve the hosts the document's sources use; False: withdraw the approval
+
+
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # root-relative document
+
+
+class RevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: str  # as listed by GET /api/settings (`grants[].document`)
+
+
+def utc_now() -> str:
+    """The time a value is retrieved or a choice is made, as mdq wants it (`YYYY-MM-DDTHH:MM:SSZ`). The reader is
+    the host, so it may read the clock; mdq never does (F19)."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _image_base(doc_path: str) -> str:
     """The /doc/ URL of the folder holding `doc_path`, ending in `/`."""
     folder = posixpath.dirname(posixpath.normpath(doc_path)).strip("/")
     return "/doc/" + (quote(folder) + "/" if folder and folder != "." else "")
+
+
+def _sources_answer(outcome: Outcome, snapshot: Snapshot | None, fetched: set[tuple[str, str]]) -> dict[str, object]:
+    """What the page's Sources section shows (R5.2): the sourced variables and the project's snapshot. R5.5:
+    `fetched_here` says a recorded value was fetched by a Refresh on this computer (it is in the audit log); other
+    recorded values came with the project."""
+    recorded = {e["name"]: (str(e["source"]["key"]), str(e["retrieved_at"]))  # type: ignore[index]
+                for e in (snapshot.entries if snapshot else ())}
+    return {
+        "declared": [{**asdict(s), "fetched_here": s.status == "recorded" and recorded.get(s.name) in fetched}
+                     for s in outcome.sources],
+        "snapshot": None if snapshot is None else {"path": snapshot.path, "exists": snapshot.exists,
+                                                   "refreshed_at": snapshot.refreshed_at},
+        "unused": list(outcome.unused),
+    }
 
 
 def _inside(root: Path, rel: str) -> bool:
@@ -81,9 +156,20 @@ def _inside(root: Path, rel: str) -> bool:
     return (root / rel).resolve().is_relative_to(root)
 
 
-def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
+USER_AGENT = f"mdq-reader/{__version__}"
+
+
+def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
+               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
-    folder was opened that has no index document (the page then asks the user to pick one)."""
+    folder was opened that has no index document (the page then asks the user to pick one).
+
+    `user` holds the user's network settings and approvals (R5); None keeps them in memory only, with the network
+    off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one). `transport` is used by
+    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it."""
+    user = UserPolicy(None) if user is None else user
+    audit = AuditLog(user.folder)  # beside the settings: the user's, never the project's (R5.5)
+    transport = HttpsTransport() if transport is None else transport
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
@@ -130,9 +216,12 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
         # R4: exchange rates are read fresh for every render (the file may have changed), like the documents.
         rates = load_rates(root)
         valuation, valuation_problem = choose_valuation(rates, req.valuation)
-        notes = tuple(d for d in (rates.problem, valuation_problem) if d is not None)
+        # R5.2: recorded source values are replayed offline; opening a document never fetches anything.
+        snapshot = load_snapshot(root, path) if _inside(root, path) else None
+        notes = tuple(d for d in (rates.problem, valuation_problem, snapshot and snapshot.problem) if d is not None)
         outcome = compile_file(root, path, rich=rich, inputs=req.inputs, observations=rates.observations,
-                               valuation=valuation.value, show_calc=req.show_calc)  # mdq confines it to `root`
+                               valuation=valuation.value, show_calc=req.show_calc,
+                               snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
         data = {
             "data": None if outcome.data is None else asdict(outcome.data),
             "inputs": [asdict(i) for i in outcome.inputs],
@@ -142,6 +231,11 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
                           "observations": len(rates.observations)},
             "unit_catalogue": unit_catalogue_version(),
             "show_calc": req.show_calc,
+            "sources": _sources_answer(outcome, snapshot,
+                                       audit.fetched(_document_key(path)) if outcome.sources else set()),
+            "permission": _permission(path, outcome.sources),
+            # R5.2: sourced values not recorded yet, when that is why the document cannot be shown
+            "needs_refresh": list(outcome.needs_refresh),
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
@@ -172,6 +266,161 @@ def create_app(root: Path, entry: str | None, guard: Guard) -> FastAPI:
             "entries": [asdict(e) for e in listing.entries],
             "truncated": listing.truncated,
         }
+
+    def _document_key(path: str) -> str:
+        """The identity an approval is stored under: the document's real absolute path. Approving one copy of a
+        project does not approve another copy elsewhere."""
+        return str((root / path).resolve())
+
+    def _shown_document(key: str) -> str:
+        p = Path(key)
+        return p.relative_to(root).as_posix() if p.is_relative_to(root) else key
+
+    def _permission(path: str, sources: tuple) -> dict[str, object] | None:
+        """R5.3: what the document asks for, what the user approved, and whether Refresh may fetch."""
+        if not sources:
+            return None
+        settings, _ = user.load()
+        grant = user.grant_for(_document_key(path))
+        allowed = settings.trusted_hosts + (grant.hosts if grant else ())
+        view = document_policy(root, path, settings.layer(allowed), READER_POLICY)
+        if isinstance(view, Diagnostic):
+            return {"state": "invalid", "message": view.message, "hosts": [], "missing": [], "trusted": [],
+                    "network": settings.network, "grant": None, "requested": None, "effective": None}
+        off = tuple(r.file for r in view.requests if r.network == "none" or r.security_network == "none")
+        p = decide(sources, view.requested_network, view.requested_hosts, off, settings, grant)
+        return {
+            "state": p.state, "message": p.message, "hosts": list(p.hosts), "missing": list(p.missing),
+            "trusted": list(p.trusted), "network": settings.network,
+            "grant": None if grant is None else {"hosts": list(grant.hosts), "granted_at": grant.granted_at},
+            "requested": {"network": view.requested_network,
+                          "hosts": None if view.requested_hosts is None else list(view.requested_hosts),
+                          "files": [asdict(r) for r in view.requests]},
+            "effective": view.effective,
+        }
+
+    def _settings_answer(problem: str | None = None) -> dict[str, object]:
+        settings, broken = user.load()
+        effective, _ = check_policy_layer(settings.layer(settings.trusted_hosts), READER_POLICY)
+        diagnostics = [asdict(d) for d in (broken,) if d is not None]
+        if problem is not None:
+            diagnostics.append(asdict(Diagnostic("MDQ_READER_BAD_SETTINGS", problem, severity="error",
+                                                 hint="Nothing was saved.")))
+        return {
+            "network": settings.network, "trusted_hosts": list(settings.trusted_hosts),
+            "timeout": settings.timeout, "max_bytes": settings.max_bytes,
+            # what mdq really applies (it clamps limits to its hard caps)
+            "limits": None if effective is None else {k: effective[k] for k in ("timeout", "max_bytes")},
+            "stored": user.folder is not None, "saved": problem is None, "diagnostics": diagnostics,
+            "grants": [{"document": _shown_document(g.document), "key": g.document, "hosts": list(g.hosts),
+                        "granted_at": g.granted_at} for g in sorted(user.grants().values(), key=lambda g: g.document)],
+        }
+
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, object]:
+        answer = _settings_answer()
+        answer["saved"] = False
+        return answer
+
+    @app.put("/api/settings")
+    def put_settings(req: SettingsRequest) -> dict[str, object]:
+        hosts = tuple(dict.fromkeys(h.strip().lower() for h in req.trusted_hosts if h.strip()))
+        settings = Settings(req.network, hosts, req.timeout, req.max_bytes)
+        # mdq judges host patterns and limits; a value it refuses is reported and nothing is saved.
+        _, problem = check_policy_layer(settings.layer(settings.trusted_hosts), READER_POLICY)
+        if problem is None:
+            user.save(settings)
+            audit.append(clock(), "settings", network=settings.network, trusted_hosts=list(settings.trusted_hosts),
+                         timeout=settings.timeout, max_bytes=settings.max_bytes)
+        return _settings_answer(problem)
+
+    @app.post("/api/permission")
+    def permission(req: PermissionRequest) -> dict[str, object]:
+        """Approve (or withdraw) the network request of one document. The hosts approved are the ones its sources
+        use, computed here from its declarations: the page never chooses them."""
+        if not _inside(root, req.path) or not (root / req.path).is_file():
+            raise HTTPException(status_code=404)
+        sources = declared_sources(root, req.path)
+        key = _document_key(req.path)
+        if not req.allow:
+            if user.revoke(key):
+                audit.append(clock(), "withdraw", document=key)
+            return {"path": req.path, "changed": True, "permission": _permission(req.path, sources)}
+        current = _permission(req.path, sources)
+        if current is None or current["state"] not in ("needs_approval", "approved"):
+            # nothing to approve, or approving would change nothing (network off, document off, ...)
+            return {"path": req.path, "changed": False, "permission": current}
+        grant = user.approve(key, tuple(current["hosts"]), clock())  # type: ignore[arg-type]
+        audit.append(grant.granted_at, "approve", document=key, hosts=list(grant.hosts))
+        return {"path": req.path, "changed": True, "permission": _permission(req.path, sources)}
+
+    @app.post("/api/refresh")
+    def refresh(req: RefreshRequest) -> dict[str, object]:
+        """Fetch every sourced value of an approved document through mdq's resolver and record them in its
+        snapshot (R5.4). All or nothing: if one value fails, the snapshot is left as it was (no stale value is
+        mixed with fresh ones, and none replaces a failed one)."""
+        if not _inside(root, req.path) or not (root / req.path).is_file():
+            raise HTTPException(status_code=404)
+        sources = declared_sources(root, req.path)
+        permission = _permission(req.path, sources)
+        answer: dict[str, object] = {"path": req.path, "refreshed": False, "snapshot": None, "fetched": [],
+                                     "diagnostics": [], "permission": permission}
+        if permission is None:
+            return answer  # nothing to fetch
+        key = _document_key(req.path)
+        if permission["state"] != "approved":
+            answer["diagnostics"] = [asdict(Diagnostic("MDQ_READER_NOT_APPROVED", str(permission["message"]),
+                                                       path=req.path, hint="Nothing was fetched."))]
+            audit.append(clock(), "refused", document=key, state=permission["state"])
+            return answer
+        settings, _ = user.load()
+        grant = user.grant_for(_document_key(req.path))
+        layer = settings.layer(settings.trusted_hosts + (grant.hosts if grant else ()))
+        entries, fetched, problems, logged = [], [], [], []
+        for s in sources:
+            at = clock()
+            got = fetch_source(root, req.path, s.name, transport=transport, retrieved_at=at, host_layer=layer,
+                               reader_layer=READER_POLICY, headers={"User-Agent": USER_AGENT})
+            if isinstance(got, Diagnostic):
+                problems.append(got)
+                fetched.append({"name": s.name, "host": s.host, "ok": False, "code": got.code})
+                logged.append({"name": s.name, "host": s.host, "ok": False, "code": got.code, "at": at})
+            else:
+                entries.append(got)
+                fetched.append({"name": s.name, "host": s.host, "ok": True, "code": None})
+                src = got["source"]
+                logged.append({"name": s.name, "host": s.host, "ok": True, "origin": src["origin"],  # type: ignore[index]
+                               "key": src["key"], "retrieved_at": got["retrieved_at"]})  # type: ignore[index]
+        answer["fetched"] = fetched
+        if problems:
+            answer["diagnostics"] = [asdict(d) for d in problems]
+        else:
+            try:
+                answer["snapshot"] = save_snapshot(root, req.path, entries, clock())
+                answer["refreshed"] = True
+            except (SnapshotError, OSError) as e:
+                answer["diagnostics"] = [asdict(Diagnostic(
+                    "MDQ_READER_SNAPSHOT_NOT_WRITTEN", str(e), path=req.path,
+                    hint="The values were fetched but not recorded."))]
+        audit.append(clock(), "refresh", document=key, policy=permission["effective"], values=logged,
+                     recorded=answer["refreshed"], snapshot=answer["snapshot"])
+        return answer
+
+    @app.post("/api/revoke")
+    def revoke(req: RevokeRequest) -> dict[str, object]:
+        """Withdraw an approval listed in the Settings view (by its stored key)."""
+        changed = user.revoke(req.document)
+        if changed:
+            audit.append(clock(), "withdraw", document=req.document)
+        return {"changed": changed, "settings": _settings_answer()}
+
+    @app.get("/api/audit")
+    def audit_log(limit: Annotated[int, Field(ge=1, le=2000)] = 200) -> dict[str, object]:
+        """The newest records of the user's audit log, newest first (R5.5). Documents under this root are shown
+        root-relative."""
+        records = [{**r, "document": _shown_document(str(r["document"]))} if "document" in r else r
+                   for r in audit.records(limit)]
+        return {"records": records, "stored": audit.folder is not None}
 
     @app.get("/doc/{path:path}", include_in_schema=False)
     def document_file(path: str) -> FileResponse:

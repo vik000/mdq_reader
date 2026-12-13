@@ -1,6 +1,6 @@
 # Sample documents
 
-Seven small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
+Eight small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -8,10 +8,11 @@ relative to it, and nothing outside it can be read.
 | [01-trip-budget](01-trip-budget/) | `trip.mdq` | frontmatter and `{{document.*}}`, variables, `calc` with money, percentages and unit conversions, `:::for` loops, `:::if` conditions, GFM table, task list, strikethrough |
 | [02-team-handbook](02-team-handbook/) | `handbook/handbook.mdq` | metadata cascade (`.mdq.yaml` in the project and the folder, `.meta.yaml` sidecar), a YAML data file, imports of a whole file, one section and one block, `[[toc]]`, `[[...]]` references, a block anchor, image links rebased |
 | [03-field-notes](03-field-notes/) | `notes.mdq` | callouts, highlight, inline and display maths, footnotes, citations from a `.bib` file, details, columns, and how each falls back to plain Markdown |
-| [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile), a host-supplied input, a data file, calc on a sourced value |
+| [04-portfolio](04-portfolio/) | `portfolio.mdq` | a declared HTTP source, a value recorded in a snapshot (no network on compile; the reader replays `.mdq-reader/snapshots/portfolio.mdq.json`), a host-supplied input, a data file, calc on a sourced value |
 | [05-problems](05-problems/) | several | hostile HTML that must not run, hostile maths and diagrams (`hostile-rich.md`), one file per kind of error (import cycle, missing import, heading or link target...), and broken links |
 | [06-wiki](06-wiki/) | `index.mdq` (open the folder) | a multi-file project: folders, wiki links, links with `..`, a section import, source-relative images, duplicate and accented headings, a block anchor |
 | [08-calc](08-calc/) | `solar.mdq` | R4: a variable file, two host-supplied inputs (`client`, `discount`), `calc` with units (kW, kWh, m2, degC, GiB, miles), money with percentages, currency conversion with exchange rates from `.mdq-reader/rates.json` |
+| [09-sources](09-sources/) | `index.mdq` (open the folder) | R5: values from the network (crates.io). Opening never fetches: the page says what it asks for; turn the network on in Settings, approve the document, press Refresh; reopen it offline and the same table comes back from `.mdq-reader/snapshots/` (git-ignored in this sample) |
 | [07-rich](07-rich/) | `index.mdq` (open the folder) | every rich construct in the reader: all five callouts, highlights, details, columns, an extension container, inline and display maths, two Mermaid diagrams, `:::if`/`:::for`, footnotes and citations |
 
 ## Build them by hand

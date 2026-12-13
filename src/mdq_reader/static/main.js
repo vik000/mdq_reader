@@ -3,6 +3,10 @@
 import { renderDocument, source, tree } from "./api.js";
 import { showData } from "./data.js";
 import { enhance } from "./rich.js";
+import { onSettingsSaved, showSettings } from "./settings.js";
+import { sourcesSection } from "./sources.js";
+import { initPermission } from "./permission.js";
+import "./audit.js"; // R5.5: adds the audit log to the Settings view
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -29,6 +33,9 @@ const ui = {
   data: document.getElementById("mdqr-data"),
   dataToggle: document.getElementById("mdqr-data-toggle"),
   calc: document.getElementById("mdqr-calc"),
+  settings: document.getElementById("mdqr-settings"),
+  settingsToggle: document.getElementById("mdqr-settings-toggle"),
+  settingsClose: document.getElementById("mdqr-settings-close"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -122,6 +129,34 @@ function showProblems(diagnostics) {
 /** The diagnostic mdq gives for a host-supplied variable without a value (R4.8). */
 function isMissingInput(d) {
   return d.code === "MDQ_SOURCE_UNRESOLVED" && d.hint && d.hint.includes("under Inputs");
+}
+
+/** The diagnostics R5.2 turns into a card: a sourced value not recorded yet, or recorded for an older declaration. */
+function isMissingSource(d) {
+  return d.code === "MDQ_SOURCE_UNRESOLVED" && d.hint && d.hint.includes("under Sources");
+}
+
+/** R5.2: a document whose network values are not recorded yet says so: nothing was fetched, and how to refresh. */
+function showNeedsRefresh(names, sources) {
+  const box = document.createElement("div");
+  box.className = "mdqr-needs-inputs mdqr-needs-refresh";
+  const title = document.createElement("p");
+  title.className = "title";
+  title.textContent = "This document gets values from the network";
+  const what = document.createElement("p");
+  const hosts = [...new Set(sources.filter((s) => names.includes(s.name) && s.host).map((s) => s.host))];
+  names.forEach((n, i) => {
+    const code = document.createElement("code");
+    code.textContent = n;
+    what.append(i === 0 ? "" : i === names.length - 1 ? " and " : ", ", code);
+  });
+  what.append(names.length === 1 ? " is not recorded yet" : " are not recorded yet");
+  if (hosts.length) what.append(` (from ${hosts.join(", ")})`);
+  what.append(". Nothing has been fetched: opening a document never uses the network.");
+  const how = document.createElement("p");
+  how.textContent = "To record them, approve this document and press Refresh under Sources, on the right.";
+  box.append(title, what, how);
+  ui.doc.replaceChildren(box);
 }
 
 /** R4.8: a document that waits for the user's values says so, instead of showing an error and an empty page. */
@@ -266,6 +301,7 @@ function sourceLine(text, number, line, column) {
 
 /** Show the source of root-relative `path`, scrolled to `line` (and `column`) if given. */
 async function openSource(path, line = null, column = null) {
+  closeSettings();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
   ui.sourcePath.textContent = path;
@@ -313,6 +349,34 @@ function toggleSource() {
 }
 
 ui.viewSource.addEventListener("click", toggleSource);
+
+// --- settings view (R5.1) -----------------------------------------------------------------------------------
+
+function openSettings() {
+  closeSource();
+  ui.doc.hidden = true;
+  ui.settings.hidden = false;
+  ui.settingsToggle.setAttribute("aria-pressed", "true");
+  window.scrollTo(0, 0);
+  return showSettings();
+}
+
+function closeSettings() {
+  if (ui.settings.hidden) return;
+  ui.settings.hidden = true;
+  ui.doc.hidden = false;
+  ui.settingsToggle.setAttribute("aria-pressed", "false");
+}
+
+function toggleSettings() {
+  if (ui.settings.hidden) openSettings();
+  else closeSettings();
+}
+
+ui.settingsToggle.addEventListener("click", toggleSettings);
+ui.settingsClose.addEventListener("click", closeSettings);
+onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
+initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
@@ -362,19 +426,24 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       onApply: (values) => applyInputs(shownPath, values),
       onOpenSource: (path, line) => openSource(path, line),
       onValuation: setValuation,
+      extra: [sourcesSection],
     });
     const needs = result.needs_inputs || [];
-    if (needs.length) {
-      // R4.8: the document only waits for values from the user. Not a failure: ask for them, panel open.
+    const refresh = result.needs_refresh || [];
+    if (needs.length || refresh.length) {
+      // R4.8, R5.2: the document only waits for values (from the user, or from a refresh). Not a failure: say
+      // what is needed, panel open.
       dataShown = true;
     }
     updateDataPanel();
     if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
-    showProblems(needs.length ? result.diagnostics.filter((d) => !isMissingInput(d)) : result.diagnostics);
+    showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))
+      && !(refresh.length && isMissingSource(d))));
     if (result.path === null) showMessage("Pick a document from the files list.");
     else if (needs.length) showNeedsInputs(needs);
+    else if (refresh.length) showNeedsRefresh(refresh, result.sources.declared);
     else showDocument(result.html);
     showOutline();
     markCurrentFile();
@@ -405,6 +474,7 @@ function remember(push, anchor) {
  *  document), optionally at `anchor`. */
 export async function openDocument(path, anchor = null) {
   closeSource();
+  closeSettings();
   currentPath = path;
   remember(true, anchor);
   await load({ anchor });
@@ -416,6 +486,7 @@ window.addEventListener("popstate", (e) => {
   if (!state || !("path" in state)) return;
   if (state.path !== currentPath) {
     closeSource();
+    closeSettings();
     currentPath = state.path;
     load({ anchor: state.anchor });
   } else if (state.anchor) {
@@ -498,8 +569,13 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();
+  } else if (e.key === ",") {
+    e.preventDefault();
+    toggleSettings();
   } else if (e.key === "Escape" && !ui.source.hidden) {
     closeSource();
+  } else if (e.key === "Escape" && !ui.settings.hidden) {
+    closeSettings();
   }
 });
 

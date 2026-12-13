@@ -1,0 +1,53 @@
+---
+title: Crate watch
+# R5 sample: values that come from the network. Opening this document never fetches anything; the reader shows
+# what it asks for, you approve it, and Refresh records the values in .mdq-reader/snapshots/index.mdq.json.
+requirements:
+  network: optional
+  hosts: [crates.io]
+sources:
+  crate_version:
+    kind: http
+    url: https://crates.io/api/v1/crates/{name}?include=
+    format: json
+    select: /crate/default_version
+  crate_downloads:
+    kind: http
+    url: https://crates.io/api/v1/crates/{name}?include=
+    format: json
+    select: /crate/downloads
+variables:
+  pyo3_version:
+    type: string
+    source: crate_version
+    arguments: {name: pyo3}
+  pyo3_downloads:
+    type: number
+    source: crate_downloads
+    arguments: {name: pyo3}
+  serde_version:
+    type: string
+    source: crate_version
+    arguments: {name: serde}
+  serde_downloads:
+    type: number
+    source: crate_downloads
+    arguments: {name: serde}
+---
+# {{document.title}}
+
+Two Rust crates this project depends on, as crates.io reports them.
+
+```calc
+pyo3_millions = pyo3_downloads / 1000000
+serde_millions = serde_downloads / 1000000
+```
+
+| Crate | Current version | Downloads (millions) |
+|---|---|--:|
+| pyo3 (the Rust side of the mdq Python bindings) | {{pyo3_version}} | {{calc.pyo3_millions}} |
+| serde | {{serde_version}} | {{calc.serde_millions}} |
+
+> [!NOTE]
+> These numbers were recorded by a Refresh, not fetched when you opened this page. Reopen it offline and you see
+> exactly the same table: the reader replays the snapshot.

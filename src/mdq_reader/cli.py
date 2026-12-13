@@ -29,6 +29,7 @@ from pathlib import Path
 
 from mdq_reader.host.mdq_adapter import compile_file
 from mdq_reader.host.project import default_entry
+from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import render
 from mdq_reader.render.page import format_diagnostic, page
 
@@ -139,7 +140,7 @@ def _render(args: argparse.Namespace) -> int:
     file = root / entry
 
     rich = not args.plain
-    outcome = compile_file(root, entry, rich=rich)
+    outcome = compile_file(root, entry, rich=rich, snapshot=recorded(root, entry))  # R5.2: replayed, never fetched
     for d in outcome.diagnostics:
         print(format_diagnostic(d), file=sys.stderr)
         if d.hint:
@@ -194,13 +195,17 @@ def _serve(args: argparse.Namespace) -> int:
         return 2
     port = sock.getsockname()[1]
     token = new_token()
-    app = create_app(root, entry, Guard(port, token))
+    from mdq_reader.host.policy import UserPolicy, default_user_dir
+
+    user_dir = default_user_dir()
+    app = create_app(root, entry, Guard(port, token), user=UserPolicy(user_dir))
 
     base = f"http://127.0.0.1:{port}"
     print(
         f"mdq-reader serving {entry or 'a folder with no index document'} from {root}\n"
         f"  open: {base}/#t={token}\n"
         f"  (127.0.0.1 only; Ctrl+C to stop)\n"
+        f"  network settings: {user_dir} (MDQ_READER_HOME)\n"
         f"  token: {token}\n\n"
         f"Try:\n"
         f"  curl -s -X POST {base}/api/render -H '{TOKEN_HEADER}: {token}' -H 'Content-Type: application/json' -d '{{}}'\n",

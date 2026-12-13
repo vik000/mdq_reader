@@ -70,6 +70,40 @@ export function tree() {
   return call("GET", "/api/tree");
 }
 
+/** The user's network settings (R5.1): {network: "off" | "on", trusted_hosts: [...], timeout, max_bytes,
+ *  limits: {timeout, max_bytes} (what mdq really applies), stored, saved, diagnostics}. */
+export function settings() {
+  return call("GET", "/api/settings");
+}
+
+/** Save the settings; resolves to the same shape as settings(), with `saved` false and a diagnostic if mdq
+ *  refused a value (nothing is saved then). */
+export function saveSettings({ network, trusted_hosts, timeout, max_bytes }) {
+  return call("PUT", "/api/settings", { network, trusted_hosts, timeout, max_bytes });
+}
+
+/** Approve (`allow` true) or withdraw (false) a document's network request (R5.3). The server decides which hosts
+ *  an approval covers (the ones the document's sources use). Resolves to {path, changed, permission}. */
+export function setPermission(path, allow) {
+  return call("POST", "/api/permission", { path, allow });
+}
+
+/** Fetch and record an approved document's network values (R5.4): the only call that uses the network.
+ *  Resolves to {path, refreshed, snapshot, fetched: [{name, host, ok, code}], diagnostics, permission}. */
+export function refresh(path) {
+  return call("POST", "/api/refresh", { path });
+}
+
+/** The user's audit log, newest first (R5.5): {records: [{at, event, document?, ...}], stored}. */
+export function auditLog(limit = 200) {
+  return call("GET", `/api/audit?limit=${encodeURIComponent(String(limit))}`);
+}
+
+/** Withdraw an approval listed in the settings (`grants[].key`). Resolves to {changed, settings}. */
+export function revoke(key) {
+  return call("POST", "/api/revoke", { document: key });
+}
+
 /** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");

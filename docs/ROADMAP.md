@@ -116,9 +116,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R8.1 Settings location: the OS's app settings folder (`dev.mdq.reader`), `MDQ_READER_HOME` still wins, one-time copy from `~/.mdq-reader` | done | | 0 |
-| R8.2 Recent files: File > Open Recent, list in the start window | | | 1 |
+| R8.2 Recent files: `recent.json` (10, paths only), File > Open Recent with Clear Menu, list in the start window with Remove for missing paths | done | | 0 |
 | R8.3 One app at a time on Linux and Windows | | | 1 |
 | R8.4 View > Reload (Cmd+R) | | | 1 |
 | R8.5 Reopen windows at launch | | | 1 |
 | R8.6 Gate | | | 1 |
-| **Total** | | | **5** |
+| **Total** | | | **4** |

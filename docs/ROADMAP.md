@@ -12,7 +12,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
-| R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4): mdq b31ed38 |
+| R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | not started | F20, F21 |
 | R7 Tauri app | not started | stable Rust crates |
 

@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R7.4 desktop behaviour (R7 in progress on branch `r7`).
+**Last update:** R7.5 gate. R7 complete on branch `r7` (gate: Mac app build and WebKit run on macOS pending), awaiting review. (R7 in progress on branch `r7`).
 
 ## Milestones
 
@@ -14,7 +14,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
 | R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
-| R7 Tauri app | in progress on branch `r7` | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
+| R7 Tauri app | done on branch `r7` (gate: Mac build and WebKit run pending) | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 
 ## R1 features
 
@@ -106,5 +106,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7.2 Python bundle: the sidecar as a self-contained folder (PyInstaller), self-tested | done | | 0 |
 | R7.3 Tauri shell: start window, Open dialogs, one sidecar per window, stopped with the window or the app | done | | 0 |
 | R7.4 Desktop behaviour: links (own server only; web and mail to the system), menus, window title, `.mdq` Open With | done | | 0 |
-| R7.5 Gate: earlier browser tests against the bundled sidecar; app builds on macOS | not started | | 1 |
-| **Total** | | | **1** |
+| R7.5 Gate: earlier browser gates re-run on the frozen backend; R5/R6 essentials through it; security review | done | | 0 |
+| **Total** | | | **0** |

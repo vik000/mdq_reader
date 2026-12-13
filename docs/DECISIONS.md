@@ -1097,3 +1097,51 @@ Per feature. Veto by editing or telling me.
 - A second launch on Linux/Windows (e.g. double-clicking another `.mdq`) starts a second app process rather than
   a new window in the first. macOS does not have this problem. A single-instance plugin can fix it later.
 - No "Recent files" menu, no Reload menu item (the page has Reload).
+
+## R7.5 Gate
+Roadmap M7 gate: "Installable on target platforms; every earlier milestone gate re-run on the Tauri build; security
+review done".
+
+**How each part is met**
+- "**Every earlier milestone gate re-run on the Tauri build**": the app's backend IS the frozen program, so the
+  gates run against it. `MDQ_READER_GATE_SIDECAR=<program>` makes the shared `serve` browser fixture start the
+  frozen program the way the app does (`tests/r7_helpers.py`); `test_r7_5_gate.py` re-runs the R1-R4 browser gates
+  and browser feature tests that way (14 files; here 42 passed in Chromium, WebKit skipped). R5 and R6 gates use
+  test doubles (clock, fake network), so their essentials are checked through the frozen program's API instead:
+  default deny and no fetch on open; packages, wrong key, passphrase and identity unlock, a hostile archive.
+  The page shown in the app's window is the same page from the same server, so what the browser gates check is
+  what the window shows. The window itself (WebKit on macOS) is checked by hand (see Open).
+- "**Installable**": Linux `.deb` built and its installed backend starts (`--sidecar-check`). macOS: `cargo tauri
+  build` makes `MDQ Reader.app` and a `.dmg` on Victor's Mac (not possible here: no macOS). The Mac and Windows code
+  type-checks. Windows is not built or tried.
+- "**Security review**", below.
+
+**Security review (R7 changes)**
+- *Document windows have no native powers.* No capability names them; our commands are denied by default
+  (`build.rs` app manifest) and allowed only for the `start` window; the page's CSP (`connect-src 'self'`) also
+  blocks Tauri's IPC channel. `withGlobalTauri` puts a `window.__TAURI__` object in every window, but calls from
+  document windows are refused, and document HTML cannot run scripts anyway (sanitised, `script-src 'self'`).
+- *Navigation is pinned*: a document window loads only its own `127.0.0.1:PORT`; no second webview is ever created;
+  other local servers and non-web schemes are refused (tested list of 20 URLs).
+- *The token never appears on a command line or in a terminal.* The app gets it through the stdout pipe and puts
+  it in the window's URL fragment (never sent over HTTP, removed from the address by `api.js`). Other local users
+  can reach the port but not the token. Host/Origin checks and CSP are unchanged from `serve`.
+- *No orphaned servers*: the sidecar stops when the pipe closes; tested by SIGKILL and SIGTERM of the app.
+- *Environment overrides* (`MDQ_READER_DEV_PYTHON`, `MDQ_READER_SIDECAR`) let whoever sets the app's environment run
+  another program as the backend. Not an escalation: they can already run programs as the user. Kept in release
+  builds so the installed app can be tested against a development backend.
+- *Finder "Open With" on a downloaded file*: the root is the file's folder (or its outermost `.mdq.yaml` project),
+  as for `serve FILE`. A hostile `.mdq` in `~/Downloads` can import other text files from `~/Downloads` and show them
+  to the user. Nothing leaves the machine without the user (network off by default, refresh needs approval, images
+  only from the root, external links only on click). Accepted for now; see Open.
+- *Unsigned app*: macOS integrity checks (Gatekeeper, notarisation) are not used. Building it yourself is fine.
+
+**Open**
+- **Victor's Mac run**: build and use the app (`desktop/README.md`), and the WebKit browser gate:
+  `uv run python scripts/build_sidecar.py && MDQ_READER_SIDECAR=desktop/src-tauri/sidecar/mdq-reader-sidecar/mdq-reader-sidecar uv run pytest -q tests/test_r7_5_gate.py`.
+  Things only a Mac shows: the start window, Open dialogs, Cmd+C/Cmd+O, external links opening Safari, Dock reopen,
+  double-clicking a `.mdq`, and that WKWebView loads `http://127.0.0.1` (App Transport Security allows local
+  addresses, as `cargo tauri dev` relies on).
+- Possibly narrower roots for files opened from Finder (e.g. only the file itself unless it has a `.mdq.yaml`
+  project): a product decision.
+- Signing/notarisation, Windows build, single-instance on Linux/Windows, auto-update: later.

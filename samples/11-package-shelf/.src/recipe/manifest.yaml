@@ -1,0 +1,14 @@
+format: mdq
+version: '0.1'
+entrypoint: recipe.md
+features: [core, package]
+title: Smoky bean stew
+author: Victor
+variables:
+  base_servings: 4
+  beans: 400 g
+  stock: 750 mL
+  tomatoes: 800 g
+  simmer: 35 min
+  servings:
+    type: number

@@ -1,0 +1,95 @@
+---
+title: Maths and diagrams
+---
+# {{document.title}}
+
+## Inline
+
+Euler: $e^{i\pi} + 1 = 0$. A fraction $\tfrac{1}{2}$, a root $\sqrt[3]{x}$, Greek $\alpha\beta\gamma\Omega$,
+and a price of $20 that is not maths.
+
+## Display
+
+$$
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+$$
+
+$$
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}
+\begin{pmatrix} x \\ y \end{pmatrix}
+=
+\begin{pmatrix} ax + by \\ cx + dy \end{pmatrix}
+$$
+
+$$
+f(x) = \begin{cases} x^2 & x \ge 0 \\ -x & x < 0 \end{cases}
+$$
+
+$$
+\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}
+$$
+
+A broken formula should show as an error, not break the page: $\frac{1}{$.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+  Open[Open a file] --> Kind{Package?}
+  Kind -->|zip| Zip[Read members]
+  Kind -->|age| Key[Ask for key]
+  Kind -->|no| Plain[Compile]
+  Key --> Zip
+  Zip --> Plain
+```
+
+## Sequence
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Sidecar
+  App->>Sidecar: start
+  Sidecar-->>App: handshake line
+  App->>Sidecar: close stdin
+```
+
+## Gantt
+
+```mermaid
+gantt
+  title Reader milestones
+  dateFormat YYYY-MM-DD
+  section Reader
+  R1 render   :done, 2026-12-09, 2d
+  R6 packages :done, 2026-12-12, 1d
+  R7 desktop  :active, 2026-12-13, 2d
+```
+
+## Class diagram
+
+```mermaid
+classDiagram
+  class Package {
+    +manifest
+    +members()
+  }
+  class Document
+  Package "1" --> "*" Document
+```
+
+## Pie
+
+```mermaid
+pie title Where the time went
+  "Writing" : 45
+  "Testing" : 35
+  "Fixing" : 20
+```
+
+## Broken diagram
+
+```mermaid
+graph LR
+  A --> 
+```

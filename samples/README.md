@@ -1,6 +1,6 @@
 # Sample documents
 
-Nine small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
+Twelve small projects that show what the mdq library can do, plus a folder of problem documents. Each folder is a root: paths in a document are
 relative to it, and nothing outside it can be read.
 
 | Sample | Entry | Shows |
@@ -15,6 +15,9 @@ relative to it, and nothing outside it can be read.
 | [09-sources](09-sources/) | `index.mdq` (open the folder) | R5: values from the network (crates.io). Opening never fetches: the page says what it asks for; turn the network on in Settings, approve the document, press Refresh; reopen it offline and the same table comes back from `.mdq-reader/snapshots/` (git-ignored in this sample) |
 | [10-packages](10-packages/) | `index.md` (open the folder) | R6: `report.mdq`, a ZIP package (manifest, three documents, a data file, an SVG) opened in place; links, the image, calc and the source view work inside it. `secret.mdq.age` is encrypted (passphrase `harbour cafe`) and `keyed.mdq.age` to the published sample identity in `sample-identity.txt`: the reader asks for the key. Built from `.src/` by `scripts/build_sample_packages.py` |
 | [07-rich](07-rich/) | `index.mdq` (open the folder) | every rich construct in the reader: all five callouts, highlights, details, columns, an extension container, inline and display maths, two Mermaid diagrams, `:::if`/`:::for`, footnotes and citations |
+| [11-package-shelf](11-package-shelf/) | `index.md` (open the folder) | five more one-page packages: a recipe with a required input and an import inside the package, a rich field guide (maths, Mermaid, columns), a quote with inputs and currency conversion, `diary.mdq.age` (passphrase `lighthouse keeper`) and `ledger.mdq.age` (paste `sample-identity.txt`) |
+| [12-package-problems](12-package-problems/) | `index.md` (open the folder) | packages broken on purpose (not a ZIP, truncated, no manifest, missing entrypoint, `../` member, undefined variable, hostile HTML, garbled `.age`): each must show a clear problem |
+| [13-loose-documents](13-loose-documents/) | any file (Open File) | single files: plain-Markdown kitchen sink, meeting notes with a boolean input, maths and five Mermaid diagram kinds, a long page, every kind of link, an accented file name, an empty file |
 
 ## Build them by hand
 

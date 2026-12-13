@@ -107,4 +107,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7.3 Tauri shell: start window, Open dialogs, one sidecar per window, stopped with the window or the app | done | | 0 |
 | R7.4 Desktop behaviour: links (own server only; web and mail to the system), menus, window title, `.mdq` Open With | done | | 0 |
 | R7.5 Gate: earlier browser gates re-run on the frozen backend; R5/R6 essentials through it; security review | done | | 0 |
+| R7.6 Samples for testing the app by hand: `samples/11-package-shelf`, `12-package-problems`, `13-loose-documents` | done | | 0 |
 | **Total** | | | **0** |

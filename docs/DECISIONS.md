@@ -888,3 +888,16 @@ Per feature. Veto by editing or telling me.
 **Sacrifices**
 - `mdq-reader render report.mdq` (the dev tool's static page) cannot show images inside a package (they are not
   files); `serve` can.
+
+## R6.3 Manifest view
+**Decisions**
+- `POST /api/render` answers with `package` (null outside a package): `path`, `member` shown, `state` (`open`,
+  `locked`: encrypted and no accepted key, `broken`: mdq refused it), `encrypted`, `manifest` (format, version,
+  entrypoint, features), `files` (name, kind, uncompressed size) and `requests` (`requirements`, `security`). Built by
+  `host/packages.py: package_view` from the opened package; nothing is read for a package that does not open.
+- Member kinds decide what the page offers: `document` (`.md`, `.mdq`) opens in the reader, `text` (yaml, json, bib,
+  csv, tsv, txt, toml) opens in the source view, `image` and `other` are listed only.
+- Page: a **Package** section first in the data panel (`static/package.js`): the package path, a manifest table
+  (`encrypted: yes (age)`, the network request marked "(a request)": never a grant), and the files with sizes, the
+  entrypoint and the shown member marked. Manifest metadata (title, author, variables) is already in Variables
+  (`document.*`), so it is not repeated.

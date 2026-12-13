@@ -196,7 +196,7 @@ def test_cli_check_the_sample(capsys):
 
 def test_sample_package_is_its_build():
     r = subprocess.run([sys.executable, str(REPO / "scripts" / "build_sample_packages.py"), "--check"],
-                       capture_output=True, text=True)
+                       check=False, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 

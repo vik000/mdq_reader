@@ -22,10 +22,17 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import Outcome, Package, compile_file, open_package
+from mdq_reader.host.mdq_adapter import (
+    ENCRYPTED_HINT,
+    KEY_REJECTED_HINT,
+    Outcome,
+    Package,
+    compile_file,
+    open_package,
+)
 
-__all__ = ["MAX_PACKAGE_BYTES", "PACKAGE_SUFFIXES", "Credential", "Located", "PackageStore", "compile_document", "is_package_file",
-           "looks_like_package"]
+__all__ = ["MAX_PACKAGE_BYTES", "PACKAGE_SUFFIXES", "Credential", "Located", "MemberInfo", "PackageStore",
+           "PackageView", "compile_document", "is_package_file", "looks_like_package", "package_view"]
 
 PACKAGE_SUFFIXES = (".mdq", ".mdq.age")
 ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")  # a local file header, or the end record of an empty archive
@@ -190,3 +197,55 @@ def compile_document(store: PackageStore, path: str, **options: object) -> tuple
     if package is not None and package.member(path) == "":
         path = package.entry_path
     return path, compile_file(store.root, path, package=package, **options)  # type: ignore[arg-type]
+
+
+# --- the manifest view (R6.3) -------------------------------------------------------------------------------------
+
+_DOCUMENT_MEMBERS = (".md", ".mdq")
+_IMAGE_MEMBERS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")
+_TEXT_MEMBERS = (".yaml", ".yml", ".json", ".bib", ".csv", ".tsv", ".txt", ".toml")
+
+
+@dataclass(frozen=True)
+class MemberInfo:
+    name: str  # as stored in the archive
+    kind: str  # document | image | text | other: what the page can do with it (open, show, show as text, nothing)
+    size: int  # bytes, uncompressed
+
+
+@dataclass(frozen=True)
+class PackageView:
+    """What the page's Package section shows for a document in a package."""
+
+    path: str  # the package file, root-relative
+    member: str  # the member shown ("" if the package could not be opened)
+    state: str  # open | locked (encrypted, no accepted key yet) | broken (mdq refused it)
+    encrypted: bool
+    manifest: dict[str, object] | None = None  # format, version, entrypoint, features
+    files: tuple[MemberInfo, ...] = ()
+    requests: dict[str, object] | None = None  # requirements and security, as requests
+    problem: str | None = None  # why it is locked or broken (mdq's message)
+
+
+def _kind(name: str) -> str:
+    lower = name.lower()
+    if lower.endswith(_DOCUMENT_MEMBERS):
+        return "document"
+    if lower.endswith(_IMAGE_MEMBERS):
+        return "image"
+    return "text" if lower.endswith(_TEXT_MEMBERS) else "other"
+
+
+def package_view(store: PackageStore, path: str) -> PackageView | None:
+    """The Package section for root-relative document `path`, or None if it is not in a package."""
+    where = store.locate(path)
+    if where.package is None:
+        return None
+    opened = store.open(where.package)
+    if isinstance(opened, Diagnostic):
+        locked = opened.hint in (ENCRYPTED_HINT, KEY_REJECTED_HINT)
+        return PackageView(where.package, "", "locked" if locked else "broken",
+                           locked or where.package.lower().endswith(".mdq.age"), problem=opened.message)
+    files = tuple(MemberInfo(n, _kind(n), len(opened.read(n) or b"")) for n in opened.files)
+    return PackageView(opened.path, where.member or opened.entrypoint, "open", opened.encrypted, dict(opened.manifest),
+                       files, dict(opened.requests))

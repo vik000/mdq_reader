@@ -6,6 +6,7 @@ import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
 import { initPermission } from "./permission.js";
+import { initPackage, packageSection } from "./package.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
@@ -380,6 +381,8 @@ ui.settingsToggle.addEventListener("click", toggleSettings);
 ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
+// R6.3: members listed in the Package section open like files of the project
+initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
@@ -429,7 +432,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       onApply: (values) => applyInputs(shownPath, values),
       onOpenSource: (path, line) => openSource(path, line),
       onValuation: setValuation,
-      extra: [sourcesSection],
+      extra: [packageSection, sourcesSection],
     });
     const needs = result.needs_inputs || [];
     const refresh = result.needs_refresh || [];

@@ -1074,3 +1074,26 @@ Per feature. Veto by editing or telling me.
 - No file associations yet (double-clicking a `.mdq` in Finder): needs macOS "open file" events; can follow.
 - Tests drive real windows only on Linux (xvfb): the app is SIGKILLed and SIGTERMed and its sidecar must go. The
   GTK Open dialog itself was checked by hand (the start window's button opens it); the macOS run is by hand.
+
+## R7.4 Desktop behaviour
+**Decisions**
+- **Links** (`desktop/src-tauri/src/links.rs`): a document window may only load its own server's pages (same
+  scheme, host and port). `https`/`http` links to websites and `mailto:` go to the default browser or mail app.
+  Everything else is refused: other local addresses (another sidecar or another program's server: `127.0.0.1`,
+  `localhost`, `*.localhost`, `::1`, `0.0.0.0` on any port), `file:`, `javascript:`, `data:`, custom schemes.
+  The page is unchanged: it still calls `window.open(url, "_blank")`; the shell intercepts both new-window requests
+  (always denied as windows) and in-window navigation. `--classify-link ORIGIN URL...` prints the decision (tests).
+- **Window title** follows the page's own title (`guides/setup.md · mdq-reader`), so it changes as you navigate.
+- **Menus**: File (Open File… Cmd+O, Open Folder… Shift+Cmd+O, Close Window), Edit (undo, redo, cut, copy, paste,
+  select all; on macOS a web view needs these menu items for Cmd+C to work), Window (minimise, full screen), and on
+  macOS the app menu (About, Hide, Quit).
+- **Finder "Open With" / double-click**: `.mdq` files are associated with the app (role Viewer). `.md` is not: the
+  app should not claim every Markdown file on the machine. On macOS the file arrives as an "opened" event; on
+  Linux and Windows as a command-line argument (both open a window).
+- The Mac and Windows builds were type-checked here (`cargo check --target aarch64-apple-darwin`, and
+  `x86_64-pc-windows-msvc`); only Linux was run.
+
+**Sacrifices**
+- A second launch on Linux/Windows (e.g. double-clicking another `.mdq`) starts a second app process rather than
+  a new window in the first. macOS does not have this problem. A single-instance plugin can fix it later.
+- No "Recent files" menu, no Reload menu item (the page has Reload).

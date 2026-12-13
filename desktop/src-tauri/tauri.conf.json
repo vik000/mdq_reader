@@ -31,6 +31,17 @@
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mdq"
+        ],
+        "name": "MDQ document",
+        "description": "MDQ document or package",
+        "role": "Viewer",
+        "mimeType": "application/x-mdq"
+      }
+    ]
   }
 }

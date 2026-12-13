@@ -16,6 +16,7 @@
 //! - `Mutex<HashMap<..>>` is a dict protected by a lock, because windows close on other threads.
 //! - `move |...| { ... }` is a closure (a lambda) that takes ownership of what it uses.
 
+mod links;
 mod sidecar;
 
 use std::collections::HashMap;
@@ -23,9 +24,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
+pub use links::{classify, LinkAction};
 pub use sidecar::{parse_line, Program, Ready, Sidecar, PROTOCOL, STARTUP_TIMEOUT};
 
 const START: &str = "start";
@@ -67,10 +71,22 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
     let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "MDQ Reader".into());
     // Keep the sidecar BEFORE the window exists, so closing the window always finds (and stops) it.
     app.state::<Sidecars>().0.lock().unwrap().insert(label.clone(), sidecar);
+    let origin = url.clone();
+    let origin_for_new = url.clone();
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(format!("{title} · MDQ Reader"))
         .inner_size(1200.0, 850.0)
         .min_inner_size(480.0, 360.0)
+        // R7.4: the window only ever shows its own server's pages; web and mail links go to the system.
+        .on_navigation(move |to| follow_link(to, &origin))
+        .on_new_window(move |to, _features| {
+            follow_link(&to, &origin_for_new);
+            NewWindowResponse::Deny // never a second webview: same-origin pages stay in this window
+        })
+        // R7.4: the window title follows the page's (e.g. "guides/setup.md · mdq-reader").
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
         .build();
     match built {
         Ok(_) => {
@@ -83,6 +99,23 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
         Err(e) => {
             app.state::<Sidecars>().0.lock().unwrap().remove(&label); // dropping it stops the server
             Err(e.to_string())
+        }
+    }
+}
+
+/// `true` if the window may load `to`; otherwise opens it outside the app when that is allowed.
+fn follow_link(to: &Url, origin: &Url) -> bool {
+    match classify(to, origin) {
+        LinkAction::Stay => true,
+        LinkAction::External => {
+            if let Err(e) = tauri_plugin_opener::open_url(to.as_str(), None::<&str>) {
+                eprintln!("mdq-reader-app: cannot open {to}: {e}");
+            }
+            false
+        }
+        LinkAction::Refuse => {
+            eprintln!("mdq-reader-app: refused to open {to}");
+            false
         }
     }
 }
@@ -107,6 +140,16 @@ fn error_box(app: &AppHandle, message: &str) {
 /// Called by the start window's "Open file…" button.
 #[tauri::command]
 fn open_file(app: AppHandle) {
+    pick_file(&app);
+}
+
+/// Called by the start window's "Open folder…" button.
+#[tauri::command]
+fn open_folder(app: AppHandle) {
+    pick_folder(&app);
+}
+
+fn pick_file(app: &AppHandle) {
     let handle = app.clone();
     app.dialog()
         .file()
@@ -119,15 +162,97 @@ fn open_file(app: AppHandle) {
         });
 }
 
-/// Called by the start window's "Open folder…" button.
-#[tauri::command]
-fn open_folder(app: AppHandle) {
+fn pick_folder(app: &AppHandle) {
     let handle = app.clone();
     app.dialog().file().set_title("Open a folder of MDQ documents").pick_folder(move |chosen| {
         if let Some(path) = chosen.and_then(|p| p.into_path().ok()) {
             open_path(&handle, path);
         }
     });
+}
+
+/// The menu bar (R7.4). On macOS it is the app's menu at the top of the screen; on Windows and Linux it is shown in
+/// each window. The Edit menu is what makes Copy (Cmd+C) and Select All work in a macOS web view.
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let open_file = MenuItem::with_id(app, "open-file", "Open File…", true, Some("CmdOrCtrl+O"))?;
+    let open_folder = MenuItem::with_id(app, "open-folder", "Open Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
+    let file = Submenu::with_items(
+        app,
+        "File",
+        true,
+        &[&open_file, &open_folder, &PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::close_window(app, None)?],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::fullscreen(app, None)?],
+    )?;
+    #[cfg(target_os = "macos")]
+    {
+        let about = PredefinedMenuItem::about(app, Some("About MDQ Reader"), None)?;
+        let app_menu = Submenu::with_items(
+            app,
+            "MDQ Reader",
+            true,
+            &[
+                &about,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::hide(app, None)?,
+                &PredefinedMenuItem::hide_others(app, None)?,
+                &PredefinedMenuItem::show_all(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, None)?,
+            ],
+        )?;
+        return Menu::with_items(app, &[&app_menu, &file, &edit, &window]);
+    }
+    #[allow(unreachable_code)]
+    Menu::with_items(app, &[&file, &edit, &window])
+}
+
+/// Paths the operating system asks us to open (macOS: double-click or "Open With" in Finder).
+#[cfg(target_os = "macos")]
+fn open_urls(app: &AppHandle, urls: Vec<Url>) {
+    for url in urls {
+        match url.to_file_path() {
+            Ok(path) => open_path(app, path),
+            Err(_) => eprintln!("mdq-reader-app: not a file: {url}"),
+        }
+    }
+}
+
+/// `mdq-reader-app --classify-link ORIGIN URL...`: print what a document window would do with each URL (JSON).
+fn classify_links(args: &[String]) -> i32 {
+    let Some(origin) = args.first().and_then(|o| o.parse::<Url>().ok()) else {
+        println!("{}", serde_json::json!({"error": "usage: --classify-link ORIGIN URL..."}));
+        return 2;
+    };
+    let answers: serde_json::Map<String, serde_json::Value> = args[1..]
+        .iter()
+        .map(|u| {
+            let action = u.parse::<Url>().map(|url| classify(&url, &origin).name()).unwrap_or("refuse");
+            (u.clone(), serde_json::Value::from(action))
+        })
+        .collect();
+    println!("{}", serde_json::Value::Object(answers));
+    0
 }
 
 /// `mdq-reader-app --sidecar-check PATH`: start the sidecar exactly as a window would, print its ready line as
@@ -162,12 +287,22 @@ pub fn run() {
         let path = args.get(1).map(PathBuf::from).unwrap_or_default();
         std::process::exit(sidecar_check(&path));
     }
+    if args.first().map(String::as_str) == Some("--classify-link") {
+        std::process::exit(classify_links(&args[1..]));
+    }
     // A path on the command line opens directly (also how Linux and Windows "Open with" call the app).
     let initial: Option<PathBuf> = args.iter().find(|a| !a.starts_with('-')).map(PathBuf::from);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())
+        .menu(build_menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open-file" => pick_file(app),
+            "open-folder" => pick_folder(app),
+            _ => {}
+        })
         .invoke_handler(tauri::generate_handler![open_file, open_folder])
         .setup(move |app| {
             match initial.clone() {
@@ -192,6 +327,8 @@ pub fn run() {
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => show_start(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => open_urls(app, urls),
         RunEvent::Exit => {
             // Stop every server before the process ends.
             app.state::<Sidecars>().0.lock().unwrap().clear();

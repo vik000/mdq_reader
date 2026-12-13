@@ -91,8 +91,11 @@ def test_the_gate_switch_really_uses_the_frozen_program(sidecar_exe):  # noqa: F
 
 # --- R5 essentials through the frozen program ---------------------------------------------------------------
 
-def test_r5_default_deny_and_no_fetch_on_open(served):
-    base, h = served(SAMPLES / "09-sources")
+def test_r5_default_deny_and_no_fetch_on_open(served, tmp_path):
+    # A copy without .mdq-reader/: a Refresh you ran by hand on the sample leaves a snapshot there (git-ignored),
+    # and a snapshot is replayed on open, which is right but not what this test checks.
+    (tmp_path / "index.mdq").write_bytes((SAMPLES / "09-sources" / "index.mdq").read_bytes())
+    base, h = served(tmp_path)
     settings = httpx.get(f"{base}/api/settings", headers=h).json()
     assert settings["network"] == "off" and settings["trusted_hosts"] == []
     page = httpx.post(f"{base}/api/render", headers=h, json={}).json()

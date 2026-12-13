@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import signal
-import socket
 import sys
 import tempfile
 import threading
@@ -28,12 +27,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mdq_reader.host.packages import PackageStore, compile_document
-from mdq_reader.host.project import default_entry
 from mdq_reader.host.snapshots import recorded
+from mdq_reader.launch import LaunchError, bind_loopback, default_root, locate_file, locate_folder
 from mdq_reader.render.html import render
 from mdq_reader.render.page import format_diagnostic, page
 
-__all__ = ["main"]
+__all__ = ["bind_loopback", "default_root", "main"]  # the last two re-exported from launch.py (R7.1)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -63,54 +62,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     return commands[args.command](args)
 
 
-def default_root(file: Path) -> Path:
-    """The folder a document may read from when no --root is given: its project folder.
-
-    Walks up from the file's folder and keeps the OUTERMOST folder that holds a `.mdq.yaml` (mdq's project and
-    directory metadata), because a document may read anything under its project. It never climbs above the
-    enclosing git repository or the home folder. Without any `.mdq.yaml` it is the file's own folder."""
-    start = file.resolve().parent
-    home = Path.home().resolve()
-    chosen = start
-    for folder in (start, *start.parents):
-        if (folder / ".mdq.yaml").is_file():
-            chosen = folder
-        if (folder / ".git").exists() or folder == home:
-            break
-    return chosen
-
-
 def _locate(file_arg: Path, root_arg: Path | None) -> tuple[Path, str] | None:
     """(root, entry relative to root), or None after printing a usage error."""
-    file = file_arg.resolve()
-    if not file.is_file():
-        # Without this, a mistyped path (or a folder path on an older checkout) was served as a document
-        # named after the folder and showed only MDQ_MISSING_IMPORT.
-        print(f"mdq-reader: no such file or folder: {file_arg}", file=sys.stderr)
+    try:
+        return locate_file(file_arg, root_arg)
+    except LaunchError as e:
+        print(f"mdq-reader: {e}", file=sys.stderr)
         return None
-    root = (root_arg.resolve() if root_arg else default_root(file))
-    if not root.is_dir():
-        print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
-        return None
-    if not file.is_relative_to(root):
-        print(f"mdq-reader: {file_arg} is not inside --root {root}", file=sys.stderr)
-        return None
-    return root, file.relative_to(root).as_posix()
 
 
 def _locate_folder(folder_arg: Path, root_arg: Path | None) -> tuple[Path, str | None] | None:
-    """(root, its index document or None) for `serve FOLDER`. The folder is the root unless --root says
-    otherwise; then the folder must be inside it."""
-    folder = folder_arg.resolve()
-    root = root_arg.resolve() if root_arg else folder
-    if not root.is_dir():
-        print(f"mdq-reader: --root is not a folder: {root}", file=sys.stderr)
+    """(root, its index document or None) for `serve FOLDER`, or None after printing a usage error."""
+    try:
+        return locate_folder(folder_arg, root_arg)
+    except LaunchError as e:
+        print(f"mdq-reader: {e}", file=sys.stderr)
         return None
-    if not folder.is_relative_to(root):
-        print(f"mdq-reader: {folder_arg} is not inside --root {root}", file=sys.stderr)
-        return None
-    rel = folder.relative_to(root).as_posix()
-    return root, default_entry(root, "" if rel == "." else rel)
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -170,16 +137,6 @@ def _render(args: argparse.Namespace) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-def bind_loopback(port: int = 0) -> socket.socket:
-    """A listening socket on 127.0.0.1 only (port 0: the OS picks a free one). Binding it here, before the
-    server starts, tells us the real port, which the Host check needs."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("127.0.0.1", port))
-    sock.listen()
-    return sock
 
 
 def _serve(args: argparse.Namespace) -> int:

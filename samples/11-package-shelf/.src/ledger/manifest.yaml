@@ -1,0 +1,11 @@
+format: mdq
+version: '0.1'
+entrypoint: ledger.md
+features: [core, package]
+title: Household ledger, December
+author: Victor
+variables:
+  rent: 1150 EUR
+  energy: 96.40 EUR
+  internet: 35 EUR
+  salary: 3200 EUR

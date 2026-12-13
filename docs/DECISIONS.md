@@ -980,3 +980,168 @@ Per feature. Veto by editing or telling me.
 - The mdq library only decrypts (`PackageFS(data, identities=, passphrase=)`); it has no writer. Packages are
   encrypted with the `age` tool (or `rage`, or `pyrage` from Python): the whole `.mdq` ZIP becomes one age file.
 - A package explorer in the files list was built and parked on branch `r6.6-explorer` (Victor: not now).
+
+## R7 plan (decided 2026-12-13)
+- Built unsupervised on the epic branch `r7`: one PR per feature into `r7`, then one PR `r7` -> `main`.
+- **Changed from the roadmap doc** (agreed with Victor 2026-12-13): the doc said M7 ports the backend to Rust
+  (comrak + ammonia). Instead, R7 is a **thin Tauri shell** around the same page, with the same Python server bundled
+  as a "sidecar" (a child process the app starts). Reasons: no second renderer to keep in step; bundling Python is
+  the riskiest part, so it is tackled first, before more features are built on it.
+- **Later, the same page and server also become a hosted web app.** So the page must never assume it runs on the
+  desktop. Decision: **the page gets no native API at all** (no Tauri `invoke`, no `window.__TAURI__`). Everything
+  desktop-specific (open dialog, menus, links to the outside, starting and stopping the server) lives in the Rust
+  shell, and the shell talks to the backend only through the sidecar protocol (R7.1). The page stays a plain web
+  page served by the server, unchanged. This also keeps native powers away from the one place that shows
+  untrusted documents.
+  - Sacrifice: features that need the page to ask the shell for something (e.g. a "Save as" button inside the page)
+    are not possible yet. When one is needed (editing, v2), add ONE small `host.js` module with a browser and a
+    desktop implementation, chosen at start-up, like `api.js` is for the server.
+- Out of scope (v2 or undecided): editing, sync, how the web app and the desktop app "connect", code signing and
+  notarisation, auto-update.
+- Features: R7.1 sidecar, R7.2 Python bundle, R7.3 Tauri shell, R7.4 desktop behaviour (links, menus, title),
+  R7.5 gate (earlier browser tests against the bundled build).
+
+## R7.1 Sidecar
+**Decisions**
+- `python -m mdq_reader.sidecar PATH [--root DIR]` runs the same locked-down server as `mdq-reader serve` (127.0.0.1,
+  per-launch token, Host/Origin checks, CSP). No new console script: the sidecar is internal, not a product CLI.
+- **Handshake**: exactly one line on stdout, `MDQ-READER-READY {json}` (protocol 1: url, port, root, entry,
+  version) once the server accepts connections, or `MDQ-READER-ERROR {json}` (code, message) and exit 2. Nothing
+  else ever goes to stdout; logs go to stderr. The shell opens `url` (token in the `#t=` fragment, as before).
+- **It can never outlive the app**: it stops when its stdin is closed. The shell keeps that pipe open and never
+  writes to it, so when the shell exits or crashes the OS closes it. Works the same on macOS, Linux and Windows
+  (no parent-PID polling). SIGTERM and Ctrl+C also stop it.
+- One sidecar per opened file or folder (per window). The server's root is fixed at launch, as with `serve`, so
+  nothing in the server had to change; opening something else starts another sidecar.
+- `--self-test` checks a build has what it needs (mdq's compiled core with the rich profile, the page and its
+  vendored KaTeX and Mermaid, a real render, the server stack) and prints JSON. Used to test the bundle (R7.2).
+- `launch.py` now holds `locate`, `default_root` and `bind_loopback`, shared by `cli.py` and the sidecar, so the
+  app never imports the development tool (tested). `cli.py` re-exports the old names.
+- Settings, grants and the audit log stay in `~/.mdq-reader` (or `$MDQ_READER_HOME`), shared with `serve`.
+
+**Open**
+- On macOS an app would normally keep settings in `~/Library/Application Support/`. Kept `~/.mdq-reader` so the
+  dev server and the app share settings; can move later.
+
+## R7.2 Python bundle
+**Decisions**
+- **PyInstaller, one folder.** `uv run python scripts/build_sidecar.py [--check]` freezes `desktop/sidecar_main.py`
+  (which just calls `mdq_reader.sidecar.main`) into `desktop/src-tauri/sidecar/mdq-reader-sidecar/`: a launcher
+  program plus `_internal/` holding a Python interpreter, the reader, the page and its vendored assets, mdq's
+  compiled core and every dependency. Nothing has to be installed on the user's machine. About 60 MB on Linux.
+  - Not "one file": that unpacks itself to a temporary folder on every launch (slower start; antivirus tools dislike
+    it). Not python-build-standalone + a copied virtualenv: more moving parts for the same result.
+  - Package data is collected explicitly (`--collect-data mdq_reader`, `--collect-all mdq`) and uvicorn's
+    name-based imports (`--collect-submodules uvicorn`). Dev tools are excluded, and so is `mdq_reader.cli`.
+- The build is for the machine it runs on (a Mac builds the Mac app; there is no cross-building). The folder is
+  ignored by git.
+- `--self-test` gained an `https` check: Refresh (R5.4) needs truststore's native bindings to read the operating
+  system's trust store; the check builds the TLS context (no network).
+- Tests (`-m bundle`) build the bundle into a temporary folder once per run (about 15 s here), then run the frozen
+  program with a clean environment (no virtualenv, no PYTHONPATH): self-test, a rich sample served end to end, the
+  protocol error, no dev tools inside. `MDQ_READER_SIDECAR=path/to/program` tests an existing build instead.
+
+**Open**
+- macOS will refuse to run an unsigned app downloaded from the internet. Building it yourself is fine; signing and
+  notarisation (an Apple Developer account) are out of scope for R7.
+
+## R7.3 Tauri shell
+**Decisions**
+- Tauri 2 (2.13), in `desktop/src-tauri` (Rust). How to build and run it: `desktop/README.md`.
+- **What the shell does**: a small start window ("Open file…", "Open folder…"), or the path given on the command
+  line; for each opened file or folder, one sidecar and one window on its address; the sidecar is stopped when its
+  window closes and when the app quits. On macOS the app stays open with no window (as Mac apps do) and clicking
+  the Dock icon shows the start window again.
+- **Permissions**: our two commands are declared in `build.rs`, so they are denied unless a capability allows
+  them. `capabilities/start.json` gives them to the window labelled `start` only. Document windows (`doc-1`, ...)
+  load `http://127.0.0.1:PORT/` and have no capability at all; their CSP (`connect-src 'self'`) also blocks the IPC
+  channel. `withGlobalTauri` is on so the start page can call `invoke` without a JavaScript bundler.
+- The window title is the opened file or folder's name (R7.4 makes it follow the page).
+- The start page has its own CSP (`default-src 'self'`, IPC only).
+- **Finding the backend**: `MDQ_READER_DEV_PYTHON` (`python -m mdq_reader.sidecar`, for development: Python changes
+  show without rebuilding), else `MDQ_READER_SIDECAR` (a built program), else the bundled one in the app's resources
+  (`sidecar/mdq-reader-sidecar/`). `build.rs` creates an empty `sidecar/` folder so the app compiles before the
+  backend is built; it then says "the reader's backend is missing" instead of failing.
+- **Handshake checks**: protocol must be 1, the URL must be on `127.0.0.1:<port>`; an error line, garbage, an early
+  exit or 90 s of silence is a native error box, and the child is stopped (dropping the `Sidecar` stops it).
+- `--sidecar-check PATH` runs the shell's own sidecar code with no window and prints JSON, so Python tests can check
+  the Rust side on any machine (CLAUDE.md: all tests are Python).
+- Icon: drawn by `scripts/make_app_icon.py` (no dependencies), turned into platform icons with `cargo tauri icon`.
+- Identifier `dev.mdq.reader`, product name "MDQ Reader", binary `mdq-reader-app`.
+
+**Sacrifices**
+- No signing or notarisation: the app runs on the Mac that built it; a downloaded copy is blocked by Gatekeeper.
+- No file associations yet (double-clicking a `.mdq` in Finder): needs macOS "open file" events; can follow.
+- Tests drive real windows only on Linux (xvfb): the app is SIGKILLed and SIGTERMed and its sidecar must go. The
+  GTK Open dialog itself was checked by hand (the start window's button opens it); the macOS run is by hand.
+
+## R7.4 Desktop behaviour
+**Decisions**
+- **Links** (`desktop/src-tauri/src/links.rs`): a document window may only load its own server's pages (same
+  scheme, host and port). `https`/`http` links to websites and `mailto:` go to the default browser or mail app.
+  Everything else is refused: other local addresses (another sidecar or another program's server: `127.0.0.1`,
+  `localhost`, `*.localhost`, `::1`, `0.0.0.0` on any port), `file:`, `javascript:`, `data:`, custom schemes.
+  The page is unchanged: it still calls `window.open(url, "_blank")`; the shell intercepts both new-window requests
+  (always denied as windows) and in-window navigation. `--classify-link ORIGIN URL...` prints the decision (tests).
+- **Window title** follows the page's own title (`guides/setup.md · mdq-reader`), so it changes as you navigate.
+- **Menus**: File (Open File… Cmd+O, Open Folder… Shift+Cmd+O, Close Window), Edit (undo, redo, cut, copy, paste,
+  select all; on macOS a web view needs these menu items for Cmd+C to work), Window (minimise, full screen), and on
+  macOS the app menu (About, Hide, Quit).
+- **Finder "Open With" / double-click**: `.mdq` files are associated with the app (role Viewer). `.md` is not: the
+  app should not claim every Markdown file on the machine. On macOS the file arrives as an "opened" event; on
+  Linux and Windows as a command-line argument (both open a window).
+- The Mac and Windows builds were type-checked here (`cargo check --target aarch64-apple-darwin`, and
+  `x86_64-pc-windows-msvc`); only Linux was run.
+
+**Sacrifices**
+- A second launch on Linux/Windows (e.g. double-clicking another `.mdq`) starts a second app process rather than
+  a new window in the first. macOS does not have this problem. A single-instance plugin can fix it later.
+- No "Recent files" menu, no Reload menu item (the page has Reload).
+
+## R7.5 Gate
+Roadmap M7 gate: "Installable on target platforms; every earlier milestone gate re-run on the Tauri build; security
+review done".
+
+**How each part is met**
+- "**Every earlier milestone gate re-run on the Tauri build**": the app's backend IS the frozen program, so the
+  gates run against it. `MDQ_READER_GATE_SIDECAR=<program>` makes the shared `serve` browser fixture start the
+  frozen program the way the app does (`tests/r7_helpers.py`); `test_r7_5_gate.py` re-runs the R1-R4 browser gates
+  and browser feature tests that way (14 files; here 42 passed in Chromium, WebKit skipped). R5 and R6 gates use
+  test doubles (clock, fake network), so their essentials are checked through the frozen program's API instead:
+  default deny and no fetch on open; packages, wrong key, passphrase and identity unlock, a hostile archive.
+  The page shown in the app's window is the same page from the same server, so what the browser gates check is
+  what the window shows. The window itself (WebKit on macOS) is checked by hand (see Open).
+- "**Installable**": Linux `.deb` built and its installed backend starts (`--sidecar-check`). macOS: `cargo tauri
+  build` makes `MDQ Reader.app` and a `.dmg` on Victor's Mac (not possible here: no macOS). The Mac and Windows code
+  type-checks. Windows is not built or tried.
+- "**Security review**", below.
+
+**Security review (R7 changes)**
+- *Document windows have no native powers.* No capability names them; our commands are denied by default
+  (`build.rs` app manifest) and allowed only for the `start` window; the page's CSP (`connect-src 'self'`) also
+  blocks Tauri's IPC channel. `withGlobalTauri` puts a `window.__TAURI__` object in every window, but calls from
+  document windows are refused, and document HTML cannot run scripts anyway (sanitised, `script-src 'self'`).
+- *Navigation is pinned*: a document window loads only its own `127.0.0.1:PORT`; no second webview is ever created;
+  other local servers and non-web schemes are refused (tested list of 20 URLs).
+- *The token never appears on a command line or in a terminal.* The app gets it through the stdout pipe and puts
+  it in the window's URL fragment (never sent over HTTP, removed from the address by `api.js`). Other local users
+  can reach the port but not the token. Host/Origin checks and CSP are unchanged from `serve`.
+- *No orphaned servers*: the sidecar stops when the pipe closes; tested by SIGKILL and SIGTERM of the app.
+- *Environment overrides* (`MDQ_READER_DEV_PYTHON`, `MDQ_READER_SIDECAR`) let whoever sets the app's environment run
+  another program as the backend. Not an escalation: they can already run programs as the user. Kept in release
+  builds so the installed app can be tested against a development backend.
+- *Finder "Open With" on a downloaded file*: the root is the file's folder (or its outermost `.mdq.yaml` project),
+  as for `serve FILE`. A hostile `.mdq` in `~/Downloads` can import other text files from `~/Downloads` and show them
+  to the user. Nothing leaves the machine without the user (network off by default, refresh needs approval, images
+  only from the root, external links only on click). Accepted for now; see Open.
+- *Unsigned app*: macOS integrity checks (Gatekeeper, notarisation) are not used. Building it yourself is fine.
+
+**Open**
+- **Victor's Mac run**: build and use the app (`desktop/README.md`), and the WebKit browser gate:
+  `uv run python scripts/build_sidecar.py && MDQ_READER_SIDECAR=desktop/src-tauri/sidecar/mdq-reader-sidecar/mdq-reader-sidecar uv run pytest -q tests/test_r7_5_gate.py`.
+  Things only a Mac shows: the start window, Open dialogs, Cmd+C/Cmd+O, external links opening Safari, Dock reopen,
+  double-clicking a `.mdq`, and that WKWebView loads `http://127.0.0.1` (App Transport Security allows local
+  addresses, as `cargo tauri dev` relies on).
+- Possibly narrower roots for files opened from Finder (e.g. only the file itself unless it has a `.mdq.yaml`
+  project): a product decision.
+- Signing/notarisation, Windows build, single-instance on Linux/Windows, auto-update: later.

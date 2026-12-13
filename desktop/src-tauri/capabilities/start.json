@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "start",
+  "description": "The start window may ask for the Open dialogs. Document windows have no capability at all.",
+  "windows": ["start"],
+  "permissions": ["allow-open-file", "allow-open-folder"]
+}

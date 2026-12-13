@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R6.5 gate. R6 complete on branch `r6` (gate: WebKit run on macOS pending), awaiting review.
+**Last update:** R7.5 gate. R7 complete on branch `r7` (gate: Mac app build and WebKit run on macOS pending), awaiting review. (R7 in progress on branch `r7`).
 
 ## Milestones
 
@@ -12,9 +12,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
-| R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
-| R6 Packages | done on branch `r6` (gate: WebKit run on macOS pending) | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
-| R7 Tauri app | not started | stable Rust crates |
+| R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
+| R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
+| R7 Tauri app | done on branch `r7` (gate: Mac build and WebKit run pending) | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 
 ## R1 features
 
@@ -96,4 +96,16 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.4 Encrypted packages: unlock prompt (passphrase or age identity), kept in memory only; wrong or missing key is a clean error | done | | 0 |
 | R6.5 Gate: round-trip fixture, hostile archives, keys; no network; browser tests | done | | 0 |
 | R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
+| **Total** | | | **0** |
+
+## R7 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R7.1 Sidecar: `python -m mdq_reader.sidecar PATH`, one-line handshake, stops when the app goes, `--self-test` | done | | 0 |
+| R7.2 Python bundle: the sidecar as a self-contained folder (PyInstaller), self-tested | done | | 0 |
+| R7.3 Tauri shell: start window, Open dialogs, one sidecar per window, stopped with the window or the app | done | | 0 |
+| R7.4 Desktop behaviour: links (own server only; web and mail to the system), menus, window title, `.mdq` Open With | done | | 0 |
+| R7.5 Gate: earlier browser gates re-run on the frozen backend; R5/R6 essentials through it; security review | done | | 0 |
+| R7.6 Samples for testing the app by hand: `samples/11-package-shelf`, `12-package-problems`, `13-loose-documents` | done | | 0 |
 | **Total** | | | **0** |

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120" viewBox="0 0 300 120" role="img">
+  <title>Three bars</title>
+  <rect x="20" y="60" width="60" height="50" fill="#5b8c5a"/>
+  <rect x="120" y="30" width="60" height="80" fill="#5b8c5a"/>
+  <rect x="220" y="10" width="60" height="100" fill="#3e6b3d"/>
+</svg>

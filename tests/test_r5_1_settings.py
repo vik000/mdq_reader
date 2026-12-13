@@ -1,7 +1,6 @@
 """R5.1: the user's network policy. Default deny; settings live in the user's folder, never in a project; mdq judges
 host patterns and limits; the Settings view changes them."""
 import json
-import os
 import re
 import stat
 
@@ -58,8 +57,8 @@ def test_user_folder_default(monkeypatch, tmp_path):
     monkeypatch.setenv("MDQ_READER_HOME", str(tmp_path))
     assert default_user_dir() == tmp_path
     monkeypatch.delenv("MDQ_READER_HOME")
-    assert default_user_dir() == os.path.join(os.path.expanduser("~"), ".mdq-reader") or \
-        str(default_user_dir()).endswith(".mdq-reader")
+    # R8.1: the default moved from ~/.mdq-reader to the OS's app settings folder (tests/test_r8_1_settings_dir.py).
+    assert default_user_dir().name == "dev.mdq.reader"
 
 
 def test_clock_format():

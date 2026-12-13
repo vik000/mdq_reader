@@ -14,6 +14,7 @@ dependencies = [
   "nh3>=0.2",
   "linkify-it-py>=2.2.0",
   "truststore>=0.10",          # R5.4: HTTPS certificates checked against the operating system's trust store
+  "platformdirs>=4.3",
 ]
 
 [project.scripts]

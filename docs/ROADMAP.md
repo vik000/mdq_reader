@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete: R7 merged to `main` (PR 60, samples PR 62) after Victor built and used the Mac app. Next roadmap (R8+) is being planned in the "mdq_reader — Roadmap 2" doc.
+**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete. Roadmap 2 (the "mdq_reader — Roadmap 2" doc, R8-R21) started: R8 Desktop polish in progress on branch `r8`.
 
 ## Milestones
 
@@ -15,6 +15,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
+| R8 Desktop polish (Roadmap 2) | in progress on branch `r8` | none |
 
 ## R1 features
 
@@ -109,3 +110,15 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7.5 Gate: earlier browser gates re-run on the frozen backend; R5/R6 essentials through it; security review | done | | 0 |
 | R7.6 Samples for testing the app by hand: `samples/11-package-shelf`, `12-package-problems`, `13-loose-documents` | done | | 0 |
 | **Total** | | | **0** |
+
+## R8 features (Roadmap 2)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R8.1 Settings location: the OS's app settings folder (`dev.mdq.reader`), `MDQ_READER_HOME` still wins, one-time copy from `~/.mdq-reader` | done | | 0 |
+| R8.2 Recent files: File > Open Recent, list in the start window | | | 1 |
+| R8.3 One app at a time on Linux and Windows | | | 1 |
+| R8.4 View > Reload (Cmd+R) | | | 1 |
+| R8.5 Reopen windows at launch | | | 1 |
+| R8.6 Gate | | | 1 |
+| **Total** | | | **5** |

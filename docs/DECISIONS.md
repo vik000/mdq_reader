@@ -1145,3 +1145,32 @@ review done".
 - Possibly narrower roots for files opened from Finder (e.g. only the file itself unless it has a `.mdq.yaml`
   project): a product decision.
 - Signing/notarisation, Windows build, single-instance on Linux/Windows, auto-update: later.
+
+## R8 plan (Roadmap 2, started 2026-12-13)
+- Built unsupervised on the epic branch `r8`: one PR per feature into `r8`, then one PR `r8` -> `main` for review.
+- Scope from the Roadmap 2 doc (R8 tab): settings location, recent files, one app at a time, reload, reopen
+  windows, gate. Distribution (signing, Windows builds, PyPI) stays deferred. Desktop-only code stays in the Rust
+  shell; the page keeps no native API (R7), so a hosted web app can share it later.
+- **D4 (decided by Victor 2026-12-13): encrypted packages are allowed in Recent files, by path only.** The key or
+  passphrase is never stored; it is asked again each time (R6.4 keeps keys in the server's memory only).
+
+## R8.1 Settings location
+**Decisions**
+- The user's folder (settings, approvals, audit log) is the OS's settings folder for the app, named after the Tauri
+  identifier: macOS `~/Library/Application Support/dev.mdq.reader`, Linux `$XDG_CONFIG_HOME/dev.mdq.reader`
+  (`~/.config/...`), Windows `%APPDATA%\dev.mdq.reader` (roaming). Python finds it with `platformdirs`
+  (`host/userdir.py`); the shell repeats the rule in `desktop/src-tauri/src/appdir.rs` for its own files (R8.2,
+  R8.5). `mdq-reader-app --app-dir` prints the shell's answer and a test compares the two.
+  - Not Tauri's `app_config_dir()`: it needs a running app and does not know `MDQ_READER_HOME`.
+- `MDQ_READER_HOME` still overrides it, for the dev `serve`, the sidecar and the shell alike.
+- **One-time move**: when the server starts (sidecar or `serve`) and `MDQ_READER_HOME` is not set, the files of
+  `~/.mdq-reader` are copied into the new folder. A file the new folder already has is never overwritten. Only
+  regular files directly in the folder are copied (no links, no sub-folders). The old folder stays where it was
+  with a `MOVED.txt` note saying where the files went; the note also marks the move as done, so it never runs
+  twice. A failure is reported on stderr and the reader starts anyway.
+  - Copy, not move: if anything goes wrong the old folder is still complete, and an older build of the app keeps
+    working.
+- `policy.default_user_dir()` stays pure (no folder created, no copy); only the server's start-up calls
+  `userdir.prepare()`.
+- Changed an R5.1 test: it asserted the old default (`~/.mdq-reader`).
+- Fixed on the way: `python -m mdq_reader.cli` failed (the `__main__` guard was in the middle of the file).

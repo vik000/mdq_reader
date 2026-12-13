@@ -16,6 +16,7 @@
 //! - `Mutex<HashMap<..>>` is a dict protected by a lock, because windows close on other threads.
 //! - `move |...| { ... }` is a closure (a lambda) that takes ownership of what it uses.
 
+mod appdir;
 mod links;
 mod sidecar;
 
@@ -29,6 +30,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
+pub use appdir::{app_dir, APP_ID};
 pub use links::{classify, LinkAction};
 pub use sidecar::{parse_line, Program, Ready, Sidecar, PROTOCOL, STARTUP_TIMEOUT};
 
@@ -289,6 +291,11 @@ pub fn run() {
     }
     if args.first().map(String::as_str) == Some("--classify-link") {
         std::process::exit(classify_links(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--app-dir") {
+        // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
+        println!("{}", serde_json::json!({"dir": app_dir().map(|d| d.to_string_lossy().into_owned())}));
+        std::process::exit(0);
     }
     // A path on the command line opens directly (also how Linux and Windows "Open with" call the app).
     let initial: Option<PathBuf> = args.iter().find(|a| !a.starts_with('-')).map(PathBuf::from);

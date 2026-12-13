@@ -172,10 +172,18 @@ def self_test() -> dict[str, object]:
 
         return f"fastapi {fastapi.__version__}, uvicorn {uvicorn.__version__}"
 
+    def https() -> str:
+        # Refresh (R5.4) checks certificates against the operating system's trust store; that needs its native
+        # bindings in the bundle. Only builds the TLS context: no network.
+        from mdq_reader.host import transport
+
+        return type(transport._trust_store_context()).__module__
+
     check("mdq", compiled)
     check("page", page)
     check("render", renders)
     check("server", server_stack)
+    check("https", https)
     return {"ok": all(c["ok"] for c in checks.values()), "version": __version__,
             "python": sys.version.split()[0], "frozen": bool(getattr(sys, "frozen", False)), "checks": checks}
 

@@ -1248,3 +1248,42 @@ review done".
   are clamped (480 x 360 up to 20000), absurd positions dropped; at most 20 windows. The server checks the
   document path again anyway. Writes are atomic and private, like recent.json.
 - `mdq-reader-app --session-check write JSON | plan | reopen on|off` runs the same code with no window (tests).
+
+## R8.6 Gate
+Roadmap 2 R8 gate: "Recent list survives restart and drops missing files; old settings migrate once; one process on
+a second launch; dev serve still works".
+
+**How each part is met** (`tests/test_r8_6_gate.py`, plus each feature's tests)
+- Runs as the shipped app does: the **frozen backend** (R7.2) and no `MDQ_READER_HOME`, so the shell and the server
+  must find the same folder by themselves (Linux: `XDG_CONFIG_HOME`).
+- "**Old settings migrate once**": the frozen backend copies `~/.mdq-reader` into the app folder; a second start
+  copies nothing; the old folder stays with its note.
+- "**One process on a second launch**": open a folder, launch again with another path: the second launch exits 0,
+  one app runs, two windows show (virtual display, private D-Bus session).
+- "**Recent list survives restart**": stop the app, launch it with no path: both windows come back on their
+  documents, and Recent lists both, newest first.
+- "**Drops missing files**": read as "missing files are not opened". A gone path stays in the list, greyed with
+  Remove (as the R8 tab's workflow says), and is skipped with a notice when windows reopen. `prune` exists for
+  the shell's own use but the list is never pruned behind the user's back.
+- "**Dev serve still works**": `mdq-reader serve` uses the same folder (R8.1 test); the whole suite passes.
+- R8.4's browser tests also pass against the frozen backend.
+- Fixed on the way: the R8.3 window tests counted every `mdq-reader-app` on the machine; they now count only their
+  own session's.
+
+**Security review (R8 changes)**
+- *The start window gained three commands* (`recent_list`, `open_recent`, `forget_recent`). Still denied to
+  document windows (only `capabilities/start.json` names them, for the `start` window). `open_recent` opens only
+  a path already in the list, so even the start page cannot open arbitrary paths through it.
+- *New files written by the shell* (`recent.json`, `session.json`, `desktop.json`) hold paths and window geometry
+  only, never keys, passphrases or content (D4). Private (0600 in a 0700 folder), atomic, size-capped when read,
+  and every field checked when read.
+- *The page's `?doc=` address* is only a hint: the server checks the path against the root as for every request.
+  The token still lives in the fragment and `sessionStorage`, never in the query.
+- *Single instance*: a second launch can only ask the running app to open a path or show the start window, the
+  same as a double-click. On Linux this goes over the user's session D-Bus, which other users cannot reach.
+
+**Open**
+- **Victor's Mac run** (by hand): settings moved to `~/Library/Application Support/dev.mdq.reader`; Open Recent and
+  the start window list; Cmd+R after editing a file elsewhere; quit with three windows and relaunch; the Reopen
+  Windows setting; plus `uv run pytest -q` (WebKit).
+- Windows: `\\?\` path prefixes in Recent, single instance untested (Windows builds deferred).

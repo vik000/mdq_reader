@@ -19,6 +19,7 @@
 mod appdir;
 mod links;
 mod recent;
+mod session;
 mod sidecar;
 mod store;
 
@@ -26,9 +27,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
@@ -50,6 +52,13 @@ struct RecentState(Mutex<Recent>);
 /// R8.2: the File > Open Recent submenu, kept so it can be refilled when the list changes.
 struct RecentMenu(Submenu<Wry>);
 
+/// R8.5: what each document window opened (its label -> the real path), for session.json.
+#[derive(Default)]
+struct Opened(Mutex<HashMap<String, PathBuf>>);
+
+/// R8.5: when session.json was last written because a window moved or was resized (to write at most once a second).
+struct LastMove(Mutex<Instant>);
+
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
 /// Document extensions offered by the Open dialog (`.age` = encrypted packages, `report.mdq.age`).
@@ -62,13 +71,18 @@ fn resource_dir(app: &AppHandle) -> Option<PathBuf> {
 /// Open a file or folder in a new window. Starting the sidecar takes a moment, so it runs on its own thread and
 /// the window appears when the server is ready. Problems are shown in a native message box.
 fn open_path(app: &AppHandle, path: PathBuf) {
+    open_window(app, path, None);
+}
+
+/// `open_path`, or (R8.5) reopen a window from the last session: `restore` gives its size, position and document.
+fn open_window(app: &AppHandle, path: PathBuf, restore: Option<session::Window>) {
     let app = app.clone();
     std::thread::spawn(move || {
         let started = Program::choose(resource_dir(&app).as_deref())
             .and_then(|program| Sidecar::start(&program, &path, STARTUP_TIMEOUT));
         match started {
             Ok(sidecar) => {
-                if let Err(e) = show_document(&app, &path, sidecar) {
+                if let Err(e) = show_document(&app, &path, sidecar, restore.as_ref()) {
                     error_box(&app, &format!("Cannot open a window for {}: {e}", path.display()));
                 }
             }
@@ -77,18 +91,27 @@ fn open_path(app: &AppHandle, path: PathBuf) {
     });
 }
 
-fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), String> {
+fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option<&session::Window>) -> Result<(), String> {
     let label = format!("doc-{}", NEXT_WINDOW.fetch_add(1, Ordering::SeqCst));
-    let url: tauri::Url = sidecar.ready.url.parse().map_err(|e| format!("{e}"))?;
+    let ready: tauri::Url = sidecar.ready.url.parse().map_err(|e| format!("{e}"))?;
+    // R8.5: a reopened window comes back on the document it was showing (`/?doc=`, R8.4).
+    let url = session::address(&ready, restore.and_then(|w| w.document.as_deref()));
     let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "MDQ Reader".into());
     // Keep the sidecar BEFORE the window exists, so closing the window always finds (and stops) it.
     app.state::<Sidecars>().0.lock().unwrap().insert(label.clone(), sidecar);
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    app.state::<Opened>().0.lock().unwrap().insert(label.clone(), real);
     let origin = url.clone();
     let origin_for_new = url.clone();
-    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let (width, height) = restore.map_or((session::DEFAULT_WIDTH, session::DEFAULT_HEIGHT), |w| (w.width, w.height));
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(format!("{title} · MDQ Reader"))
-        .inner_size(1200.0, 850.0)
-        .min_inner_size(480.0, 360.0)
+        .inner_size(width, height)
+        .min_inner_size(session::MIN_WIDTH, session::MIN_HEIGHT);
+    if let Some((x, y)) = restore.and_then(|w| on_screen(app, w)) {
+        builder = builder.position(x, y);
+    }
+    let built = builder
         // R7.4: the window only ever shows its own server's pages; web and mail links go to the system.
         .on_navigation(move |to| follow_link(to, &origin))
         .on_new_window(move |to, _features| {
@@ -98,11 +121,16 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
         // R7.4: the window title follows the page's (e.g. "guides/setup.md · mdq-reader").
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
+            // R8.5: the title changes when the page shows another document: remember which.
+            save_session(window.app_handle(), None);
         })
         .build();
     match built {
         Ok(_) => {
-            remember(app, path);
+            if restore.is_none() {
+                remember(app, path); // a reopened window does not reorder the recent list
+            }
+            save_session(app, None);
             // The start window has done its job.
             if let Some(start) = app.get_webview_window(START) {
                 let _ = start.close();
@@ -110,11 +138,103 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
             Ok(())
         }
         Err(e) => {
+            app.state::<Opened>().0.lock().unwrap().remove(&label);
             app.state::<Sidecars>().0.lock().unwrap().remove(&label); // dropping it stops the server
             Err(e.to_string())
         }
     }
 }
+
+/// R8.5: the position to give a reopened window, if it still lands on a screen (a monitor may have gone since).
+fn on_screen(app: &AppHandle, window: &session::Window) -> Option<(f64, f64)> {
+    let (x, y) = (window.x?, window.y?);
+    let monitors = app.available_monitors().ok()?;
+    let visible = monitors.iter().any(|m| {
+        let scale = m.scale_factor();
+        let at = m.position().to_logical::<f64>(scale);
+        let size = m.size().to_logical::<f64>(scale);
+        // At least the top-left corner of the title bar must be on this monitor.
+        x + 40.0 >= at.x && x + 40.0 <= at.x + size.width && y + 10.0 >= at.y && y + 10.0 <= at.y + size.height
+    });
+    visible.then_some((x, y))
+}
+
+/// R8.5: the document windows as they are now, oldest first, without `leaving` (a window being closed).
+fn current_windows(app: &AppHandle, leaving: Option<&str>) -> Vec<session::Window> {
+    let opened = app.state::<Opened>().0.lock().unwrap().clone();
+    let mut windows: Vec<(usize, session::Window)> = Vec::new();
+    for (label, window) in app.webview_windows() {
+        let Some(path) = opened.get(&label) else { continue };
+        if Some(label.as_str()) == leaving {
+            continue;
+        }
+        let number: usize = label.trim_start_matches("doc-").parse().unwrap_or(usize::MAX);
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let size = window.inner_size().map(|s| s.to_logical::<f64>(scale));
+        let position = window.outer_position().map(|p| p.to_logical::<f64>(scale));
+        windows.push((
+            number,
+            session::Window {
+                path: path.to_string_lossy().into_owned(),
+                document: window.url().ok().as_ref().and_then(session::document_of),
+                width: size.as_ref().map_or(session::DEFAULT_WIDTH, |s| s.width),
+                height: size.as_ref().map_or(session::DEFAULT_HEIGHT, |s| s.height),
+                x: position.as_ref().ok().map(|p| p.x),
+                y: position.as_ref().ok().map(|p| p.y),
+            },
+        ));
+    }
+    windows.sort_by_key(|(n, _)| *n);
+    windows.into_iter().map(|(_, w)| w).collect()
+}
+
+/// R8.5: write session.json from the open windows (none if the user turned reopening off).
+fn save_session(app: &AppHandle, leaving: Option<&str>) {
+    let Some(folder) = app_dir() else { return };
+    let windows = if session::load_prefs(&folder).reopen_windows { current_windows(app, leaving) } else { Vec::new() };
+    if let Err(e) = session::save(&folder, &windows, false) {
+        eprintln!("mdq-reader-app: {e}");
+    }
+}
+
+/// R8.5, at launch: reopen the last session's windows. Returns false if there was nothing to reopen.
+fn reopen_windows(app: &AppHandle) -> bool {
+    let Some(folder) = app_dir() else { return false };
+    if !session::load_prefs(&folder).reopen_windows {
+        return false;
+    }
+    let plan = session::plan(session::load(&folder));
+    if !plan.skipped.is_empty() {
+        let list = plan.skipped.iter().map(|p| format!("• {p}")).collect::<Vec<_>>().join("\n");
+        app.dialog()
+            .message(format!("These were open last time but are no longer there, so they were not reopened:\n\n{list}"))
+            .title("MDQ Reader")
+            .kind(MessageDialogKind::Info)
+            .show(|_| {});
+    }
+    let reopened = !plan.open.is_empty();
+    for window in plan.open {
+        open_window(app, PathBuf::from(&window.path), Some(window));
+    }
+    reopened
+}
+
+/// R8.5: File > Reopen Windows at Launch (a check mark). Off also forgets the current session.
+fn toggle_reopen(app: &AppHandle) {
+    let Some(folder) = app_dir() else { return };
+    let mut prefs = session::load_prefs(&folder);
+    prefs.reopen_windows = !prefs.reopen_windows;
+    if let Err(e) = session::save_prefs(&folder, prefs) {
+        eprintln!("mdq-reader-app: {e}");
+    }
+    if let Some(item) = app.try_state::<ReopenItem>() {
+        let _ = item.0.set_checked(prefs.reopen_windows);
+    }
+    save_session(app, None);
+}
+
+/// R8.5: the check mark item, kept to update it.
+struct ReopenItem(CheckMenuItem<Wry>);
 
 /// R8.2: put `path` first in the recent list (it just opened) and refresh the menu.
 fn remember(app: &AppHandle, path: &Path) {
@@ -305,6 +425,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     // R8.2: filled by refresh_recent_menu once the app is set up.
     let open_recent = Submenu::with_id(app, "open-recent", "Open Recent", true)?;
     app.manage(RecentMenu(open_recent.clone()));
+    // R8.5: the setting that turns reopening windows off.
+    let reopen_on = app_dir().map_or(true, |f| session::load_prefs(&f).reopen_windows);
+    let reopen = CheckMenuItem::with_id(app, "reopen-windows", "Reopen Windows at Launch", true, reopen_on, None::<&str>)?;
+    app.manage(ReopenItem(reopen.clone()));
     let file = Submenu::with_items(
         app,
         "File",
@@ -313,6 +437,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &open_file,
             &open_folder,
             &open_recent,
+            &PredefinedMenuItem::separator(app)?,
+            &reopen,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::close_window(app, None)?,
         ],
@@ -470,6 +596,43 @@ fn recent_check(args: &[String]) -> i32 {
     }
 }
 
+/// `mdq-reader-app --session-check write JSON | plan | reopen on|off [--crash-before-rename]`: the session file
+/// code without a window (R8.5 tests). `write` stores a list of windows as the app would; `plan` prints what a
+/// launch would reopen (with each window's address on a stand-in server and whether it comes back locked).
+fn session_check(args: &[String]) -> i32 {
+    let Some(folder) = app_dir() else {
+        println!("{}", serde_json::json!({"ok": false, "error": "no app folder"}));
+        return 1;
+    };
+    let crash = args.iter().any(|a| a == "--crash-before-rename");
+    let words: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let done: Result<(), String> = match (words.first().map(|w| w.as_str()), words.get(1)) {
+        (Some("write"), Some(json)) => serde_json::from_str::<Vec<session::Window>>(json)
+            .map_err(|e| format!("bad windows: {e}"))
+            .and_then(|windows| session::save(&folder, &windows, crash)),
+        (Some("plan"), None) => Ok(()),
+        (Some("reopen"), Some(on)) => session::save_prefs(&folder, session::Prefs { reopen_windows: on.as_str() == "on", ..Default::default() }),
+        _ => Err("usage: --session-check write JSON | plan | reopen on|off".into()),
+    };
+    if let Err(e) = done {
+        println!("{}", serde_json::json!({"ok": false, "error": e}));
+        return 1;
+    }
+    let prefs = session::load_prefs(&folder);
+    let plan = session::plan(if prefs.reopen_windows { session::load(&folder) } else { Vec::new() });
+    let stand_in: Url = "http://127.0.0.1:1/#t=TOKEN".parse().expect("a valid address");
+    let open: Vec<serde_json::Value> = plan
+        .open
+        .iter()
+        .map(|w| {
+            serde_json::json!({"window": w, "locked": session::locked(w),
+                               "address": session::address(&stand_in, w.document.as_deref()).as_str()})
+        })
+        .collect();
+    println!("{}", serde_json::json!({"ok": true, "reopen": prefs.reopen_windows, "open": open, "skipped": plan.skipped}));
+    0
+}
+
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--sidecar-check") {
@@ -481,6 +644,9 @@ pub fn run() {
     }
     if args.first().map(String::as_str) == Some("--recent-check") {
         std::process::exit(recent_check(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--session-check") {
+        std::process::exit(session_check(&args[1..]));
     }
     if args.first().map(String::as_str) == Some("--app-dir") {
         // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
@@ -500,12 +666,15 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())
+        .manage(Opened::default())
+        .manage(LastMove(Mutex::new(Instant::now())))
         .manage(RecentState(Mutex::new(Recent::load(app_dir().as_deref()))))
         .menu(build_menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
             "reload" => reload_front_window(app),
+            "reopen-windows" => toggle_reopen(app),
             id if id.starts_with("recent-") => on_recent_menu(app, id),
             _ => {}
         })
@@ -514,12 +683,45 @@ pub fn run() {
             refresh_recent_menu(app.handle());
             match initial.clone() {
                 Some(path) => open_path(app.handle(), path),
-                None => show_start(app.handle()),
+                // R8.5: no path given: the windows of last time, or the start window.
+                None => {
+                    if !reopen_windows(app.handle()) {
+                        show_start(app.handle());
+                    }
+                }
             }
             Ok(())
         })
         .on_window_event(|window, event| {
+            let is_document = window.label().starts_with("doc-");
+            match event {
+                // R8.5: a window the user closes is not reopened next time, except the last one on Linux and
+                // Windows (closing it quits the app there, like Quit on macOS).
+                WindowEvent::CloseRequested { .. } if is_document => {
+                    let app = window.app_handle();
+                    let others = app.webview_windows().keys().filter(|l| l.starts_with("doc-") && *l != window.label()).count();
+                    let quitting = others == 0 && !cfg!(target_os = "macos");
+                    save_session(app, if quitting { None } else { Some(window.label()) });
+                }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) if is_document => {
+                    let app = window.app_handle();
+                    let due = {
+                        let state = app.state::<LastMove>();
+                        let mut last = state.0.lock().unwrap();
+                        let due = last.elapsed() >= Duration::from_secs(1);
+                        if due {
+                            *last = Instant::now();
+                        }
+                        due
+                    };
+                    if due {
+                        save_session(app, None);
+                    }
+                }
+                _ => {}
+            }
             if let WindowEvent::Destroyed = event {
+                window.state::<Opened>().0.lock().unwrap().remove(window.label());
                 // Removing the sidecar from the map drops it, which stops its server.
                 let removed = window.state::<Sidecars>().0.lock().unwrap().remove(window.label());
                 drop(removed);
@@ -537,6 +739,11 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => open_urls(app, urls),
         RunEvent::Exit => {
+            // R8.5: last chance to record sizes and positions (Quit on macOS closes no window first). Only if
+            // windows are still there: otherwise the file already holds the right list.
+            if !current_windows(app, None).is_empty() {
+                save_session(app, None);
+            }
             // Stop every server before the process ends.
             app.state::<Sidecars>().0.lock().unwrap().clear();
         }

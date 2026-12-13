@@ -1226,3 +1226,25 @@ review done".
   - Deviation from the Roadmap 2 doc ("nothing changes in the page"): needed for the window to come back on the
     same document; the page still has no native API.
 - The page's own Reload button and `r` key (R1.4: re-render without reloading the page) are unchanged.
+
+## R8.5 Reopen windows
+**Decisions**
+- `session.json` in the app's folder lists the document windows: `{path, document, width, height, x, y}` (path =
+  what the window opened, real path; document = the page's `?doc=` from R8.4, or null for the launch document;
+  logical pixels). `desktop.json` holds `{"reopen_windows": true}`, switched by File > Reopen Windows at Launch.
+- **Kept up to date while the app runs**, not only at quit: when a window opens, when its page shows another
+  document (the title changes), when it moves or is resized (at most once a second), and at exit if windows are
+  still there. So Quit from the Dock, a crash or a forced stop still leave the last state.
+  - Not "write at quit only": macOS Quit closes no window first and a crash runs nothing.
+- **Closing a window** removes it from the session. Exception: closing the last document window on Linux and
+  Windows, which is how the app quits there, keeps it (like Quit on macOS keeps every window).
+- **At launch with no path**: the windows come back with their size, position and document. A path that is gone
+  is skipped and listed in one notice. A position that no longer lands on any screen is dropped (the system
+  places the window). Reopened windows do not reorder Recent files. With nothing to reopen, or the setting off,
+  the start window shows. **With a path** (command line, Finder): only that path opens.
+- **Encrypted packages come back locked**: only the path is stored (D4); the key lived in the old server's memory.
+- **Never trusted**: a damaged file reopens nothing; relative paths are dropped; a document with `..`, a leading
+  `/`, a backslash, control characters or empty parts is dropped (the window opens its launch document); sizes
+  are clamped (480 x 360 up to 20000), absurd positions dropped; at most 20 windows. The server checks the
+  document path again anyway. Writes are atomic and private, like recent.json.
+- `mdq-reader-app --session-check write JSON | plan | reopen on|off` runs the same code with no window (tests).

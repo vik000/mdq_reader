@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
 from pathlib import Path, PurePath
@@ -29,8 +29,9 @@ from mdq_reader.host.data import (
 )
 from mdq_reader.host.diagnostics import Diagnostic
 
-__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "PolicyView", "RequestLayer", "check_policy_layer", "compile_file",
-           "declared_sources", "document_policy", "fetch_source", "rich_profile_supported", "unit_catalogue_version"]
+__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "Package", "PolicyView", "RequestLayer", "check_policy_layer",
+           "compile_file", "declared_sources", "document_policy", "fetch_source", "open_package",
+           "rich_profile_supported", "unit_catalogue_version"]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
 # (the `commonmark` profile turns maths into code spans). mdq applies its plain-Markdown fallbacks: details
@@ -85,10 +86,83 @@ class Outcome:
         return tuple(i.name for i in self.inputs if i.value is None)
 
 
+@dataclass(frozen=True, eq=False)
+class Package:
+    """An opened `.mdq` package (R6): its manifest and member names, checked by mdq. Read-only, in memory.
+
+    `path` is where the package file is, root-relative (set by host/packages.py). A document inside it is addressed
+    as `<path>/<member>`, e.g. `report.mdq/sections/costs.md`, so relative links between members work as in a
+    folder. Every reader function below takes such a path plus the Package."""
+
+    path: str
+    manifest: dict[str, object]  # format, version, entrypoint, features (as declared)
+    entrypoint: str  # the entrypoint member, as stored in the archive
+    files: tuple[str, ...]  # member names (UTF-8, checked: no `..`, no absolute paths, no duplicates)
+    encrypted: bool  # a whole-package `age` file (`.mdq.age`), decrypted with the user's key
+    metadata: dict[str, object]  # the manifest's metadata (title, author, variables, ...)
+    requests: dict[str, object]  # its network requests (`requirements`, `security`): requests, never grants
+    _fs: object = field(repr=False, default=None)  # the mdq.PackageFS; used by this module only
+
+    @property
+    def entry_path(self) -> str:
+        """The root-relative path of the entrypoint document."""
+        return f"{self.path}/{self.entrypoint}"
+
+    def member(self, path: str) -> str | None:
+        """The member name of root-relative `path` inside this package ("" for the package itself), or None if
+        `path` is not inside it."""
+        if path == self.path:
+            return ""
+        prefix = self.path + "/"
+        return path[len(prefix):] if path.startswith(prefix) else None
+
+    def read(self, member: str) -> bytes | None:
+        """The bytes of a member (None if there is no such member)."""
+        return self._fs.read(member)  # type: ignore[attr-defined]
+
+
+ENCRYPTED_HINT = "Unlock the package with its passphrase or age identity under Package, on the right."
+
+
+def open_package(path: str, data: bytes, *, passphrase: str | None = None,
+                 identities: Sequence[str] = ()) -> Package | Diagnostic:
+    """Open the package bytes `data` (from root-relative `path`) with mdq, offline. mdq checks everything first:
+    a hostile archive (`..` or absolute names, duplicates, symbolic links, zip bombs, oversized members), the
+    manifest and the entrypoint. A whole-package encrypted file (`.mdq.age`) is decrypted with `passphrase` or
+    `identities` (`AGE-SECRET-KEY-1...`; the caller checks their form). Problems become one diagnostic."""
+    try:
+        fs = mdq.PackageFS(data, passphrase=passphrase, identities=list(identities) or None)
+    except mdq.MdqError as e:
+        d = _diagnostic(e)
+        hint = ENCRYPTED_HINT if e.code == "MDQ_SECURITY_DENIED" and "encrypted" in str(e) else None
+        if "passphrase does not match" in str(e) or "no identity matches" in str(e):
+            hint = "The key was not accepted: try again with another passphrase or identity."
+        return Diagnostic(d.code, f"package {path}: {d.message}", path=path, hint=hint or d.hint)
+    return Package(path, dict(fs.manifest), fs.entrypoint, tuple(fs.files), fs.encrypted, dict(fs.metadata),
+                   dict(fs.requests), fs)
+
+
+def _target(root: str | os.PathLike[str], path: str, package: Package | None) -> tuple[str, object, str]:
+    """(entry, mdq file system, prefix): where mdq reads `path` from. In a package, the entry is the member and
+    `prefix` (`<package>/`) is put back in front of the paths mdq reports."""
+    if package is None:
+        return path, mdq.DirectoryFS(Path(root)), ""
+    member = package.member(path)
+    if member is None:
+        raise ValueError(f"{path!r} is not inside the package {package.path!r}")
+    return member or package.entrypoint, package._fs, package.path + "/"
+
+
+def _prefixed(d: Diagnostic, prefix: str) -> Diagnostic:
+    if not prefix or d.path is None:
+        return d
+    return Diagnostic(d.code, d.message, prefix + d.path, d.line, d.column, d.severity, d.hint)
+
+
 def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bool = True,
                  inputs: Mapping[str, str] | None = None, observations: Sequence[Mapping[str, str]] = (),
                  valuation: str | None = None, show_calc: bool = False,
-                 snapshot: Sequence[Mapping[str, object]] = ()) -> Outcome:
+                 snapshot: Sequence[Mapping[str, object]] = (), package: Package | None = None) -> Outcome:
     """Compile the document `path` (relative to `root`, `/`-separated) offline.
 
     `rich`: keep MDQ's rich constructs for the rich renderer (profile `rich`, when this mdq has it); False gives
@@ -99,6 +173,10 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
     `show_calc`: keep the ```calc blocks' source in the Markdown (the calc source toggle, R4.5).
     `snapshot`: recorded values of the document's sourced variables (host/snapshots.py, R5.2). Compiling never
     fetches: a sourced variable without an entry stops compiling (Outcome.needs_refresh says which).
+
+    `package`: the opened package `path` is in (R6; host/packages.py finds and opens it). The package's own path
+    compiles its entrypoint. mdq reads only the package's members then, never the folder around it; an encrypted
+    package was unlocked by the user, which is the host's permission to show its plaintext (`allow_plaintext`).
 
     File access is confined to `root` by mdq itself: absolute paths, `..` escapes and symlinks leading out are
     reported as MDQ_SECURITY_DENIED. Problems in the document become diagnostics; only programming errors
@@ -113,8 +191,8 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
         raise TypeError("path must be a str or a path")
 
     profile = RICH_PROFILE if rich and rich_profile_supported() else PROFILE
-    fs = mdq.DirectoryFS(root_path)
-    declarations = _declarations(path, fs)
+    entry, fs, prefix = _target(root_path, path, package)
+    declarations = _declarations(entry, fs)
     specs = _host_inputs(declarations, inputs or {})
     entries, unused = _usable_entries(declarations, snapshot)
     sources = _sources(declarations, entries)
@@ -122,17 +200,17 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
     if problems:
         return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused)
     try:
-        result = mdq.compile(path, fs, profile=profile, inputs=typed or None,
+        result = mdq.compile(entry, fs, profile=profile, allow_plaintext=package is not None and package.encrypted, inputs=typed or None,
                              calc_blocks="keep" if show_calc else "remove",
                              observations=[dict(o) for o in observations] or None, valuation=valuation,
                              snapshot=[dict(e) for e in entries] or None)
     except mdq.MdqError as e:
         # Only document problems are caught: any other exception is a bug and should surface as a traceback.
-        d = _diagnostic(e, bool(observations), bool(entries))
+        d = _prefixed(_diagnostic(e, bool(observations), bool(entries)), prefix)
         if d.hint == CHANGED_HINT:
             sources = tuple(_changed(s) if f"'{s.name}'" in d.message else s for s in sources)
         return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused)
-    return Outcome(result.markdown, (), profile, _data(result), specs, sources, unused)
+    return Outcome(result.markdown, (), profile, _data(result, prefix), specs, sources, unused)
 
 
 @cache
@@ -174,30 +252,31 @@ class PolicyView:
 
 
 def document_policy(root: str | os.PathLike[str], path: str, host_layer: Mapping[str, object],
-                    reader_layer: Mapping[str, object]) -> PolicyView | Diagnostic:
+                    reader_layer: Mapping[str, object], package: Package | None = None) -> PolicyView | Diagnostic:
     """What `path` asks for and what mdq would allow (offline: mdq.source_policy). A document whose requests are
     malformed gives the diagnostic instead (compiling reports the same problem)."""
+    entry, fs, prefix = _target(root, path, package)
     try:
-        p = mdq.source_policy(path, mdq.DirectoryFS(Path(root)), host_policy=dict(host_layer),
-                              library_policy=dict(reader_layer))
+        p = mdq.source_policy(entry, fs, host_policy=dict(host_layer), library_policy=dict(reader_layer))
     except mdq.MdqError as e:
-        return _diagnostic(e)
-    return PolicyView(tuple(RequestLayer(r.file, r.network, r.hosts, r.security_network) for r in p.requests),
+        return _prefixed(_diagnostic(e), prefix)
+    return PolicyView(tuple(RequestLayer(prefix + r.file, r.network, r.hosts, r.security_network) for r in p.requests),
                       p.requested_network, p.requested_hosts, dict(p.effective))
 
 
 def fetch_source(root: str | os.PathLike[str], path: str, name: str, *, transport: Callable[[dict], dict],
                  retrieved_at: str, host_layer: Mapping[str, object], reader_layer: Mapping[str, object],
-                 headers: Mapping[str, str]) -> dict[str, object] | Diagnostic:
+                 headers: Mapping[str, str], package: Package | None = None) -> dict[str, object] | Diagnostic:
     """One authorised retrieval of the sourced variable `name` (R5.4): mdq.test_source checks the policy (the two
     trusted layers and the document's requests), every DNS answer, the pinned address, limits and the value's type,
     and calls `transport` only if all of that allows it. Returns the snapshot entry, or what went wrong."""
+    target, fs, prefix = _target(root, path, package)
     try:
-        entry = mdq.test_source(path, mdq.DirectoryFS(Path(root)), name=name, transport=transport,
+        entry = mdq.test_source(target, fs, name=name, transport=transport,
                                 retrieved_at=retrieved_at, host_policy=dict(host_layer),
                                 library_policy=dict(reader_layer), headers=dict(headers))
     except mdq.MdqError as e:
-        return _diagnostic(e)
+        return _prefixed(_diagnostic(e), prefix)
     return dict(entry)
 
 
@@ -206,7 +285,7 @@ def unit_catalogue_version() -> str:
     return _catalogue().version
 
 
-def _declarations(path: str, fs: mdq.DirectoryFS) -> tuple[mdq.SourceDeclaration, ...]:
+def _declarations(path: str, fs: object) -> tuple[mdq.SourceDeclaration, ...]:
     """The document's declared variables (offline). If they cannot be read, compiling reports the same problem, so
     none are offered here."""
     try:
@@ -248,9 +327,11 @@ def _sources(declarations: tuple[mdq.SourceDeclaration, ...], entries: tuple[Map
     return tuple(out)
 
 
-def declared_sources(root: str | os.PathLike[str], path: str) -> tuple[SourceSpec, ...]:
+def declared_sources(root: str | os.PathLike[str], path: str, package: Package | None = None
+                     ) -> tuple[SourceSpec, ...]:
     """The document's sourced variables (offline, nothing recorded looked at): what an approval covers."""
-    return _sources(_declarations(path, mdq.DirectoryFS(Path(root))), ())
+    entry, fs, _ = _target(root, path, package)
+    return _sources(_declarations(entry, fs), ())
 
 
 def _changed(s: SourceSpec) -> SourceSpec:
@@ -297,7 +378,7 @@ def _typed_inputs(specs: tuple[InputSpec, ...], given: Mapping[str, str]) -> tup
     return typed, tuple(problems)
 
 
-def _data(result: mdq.Result) -> DocumentData:
+def _data(result: mdq.Result, prefix: str = "") -> DocumentData:
     metadata = dict(result.metadata)
     variables = metadata.pop("variables", {})
     document, t1 = rows(metadata)
@@ -308,7 +389,7 @@ def _data(result: mdq.Result) -> DocumentData:
         None if v.source is None else " ".join(str(x) for x in (v.source.get("kind"), v.source.get("named"),
                                                                  v.source.get("origin")) if x),
     ) for v in result.values)
-    blocks = tuple(CalcBlockData(b.path, b.line, b.source, tuple(CalcResult(
+    blocks = tuple(CalcBlockData(prefix + b.path, b.line, b.source, tuple(CalcResult(
         r.name, r.line, r.column, r.type, decimal_text(r.value), r.unit,
         None if r.unit is None or cat.get(r.unit) is None else cat.get(r.unit).name,  # type: ignore[union-attr]
         r.currency, r.display,

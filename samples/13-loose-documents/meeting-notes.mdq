@@ -1,0 +1,43 @@
+---
+title: Weekly sync
+date: 2026-12-14
+variables:
+  attendees: [Ana, Rui, Marta, Victor]
+  standup: 15 min
+  demo: 45 min
+  retro: 0.5 h
+  actions:
+    - {who: Ana, what: Book the room for January}
+    - {who: Rui, what: Fix the flaky test}
+    - {who: Victor, what: Try the desktop app on the Mac}
+  show_private:
+    type: boolean
+---
+# {{document.title}}, {{document.date}}
+
+## Who came
+
+:::for {each="attendees" as="name"}
+- {{name}}
+:::
+
+## Agenda
+
+```calc
+total = standup + demo + retro
+total_h = total to h
+```
+
+Stand-up {{standup}}, demo {{demo}}, retro {{retro}}: {{calc.total}} in all ({{calc.total_h}}).
+
+## Actions
+
+:::for {each="actions" as="a"}
+- [ ] **{{a.who}}**: {{a.what}}
+:::
+
+:::if {var="show_private" equals="true"}
+## Private notes
+
+Only shown when the input `show_private` is true. Toggle it in the **Data** panel (`D`).
+:::

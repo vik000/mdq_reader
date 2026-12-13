@@ -1,0 +1,11 @@
+format: mdq
+version: '0.1'
+entrypoint: guide.md
+features: [core, package]
+title: A walk along the cliffs
+author: Victor
+variables:
+  distance: 11.5 km
+  climb: 420 m
+  pace: 4 km/h
+  season: spring

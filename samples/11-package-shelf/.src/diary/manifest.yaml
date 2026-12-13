@@ -1,0 +1,9 @@
+format: mdq
+version: '0.1'
+entrypoint: diary.md
+features: [core, package]
+title: Lighthouse diary
+author: Keeper
+variables:
+  lamp_height: 52 m
+  eye_height: 2 m

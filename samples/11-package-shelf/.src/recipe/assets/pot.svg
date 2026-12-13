@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140" role="img">
+  <title>A pot of stew</title>
+  <path d="M60 30 q10 -15 0 -25 M120 30 q10 -15 0 -25 M180 30 q10 -15 0 -25" stroke="#999" stroke-width="3" fill="none"/>
+  <rect x="40" y="45" width="160" height="80" rx="14" fill="#b5523b"/>
+  <rect x="25" y="40" width="190" height="14" rx="6" fill="#7a3324"/>
+  <rect x="10" y="62" width="30" height="10" rx="4" fill="#7a3324"/>
+  <rect x="200" y="62" width="30" height="10" rx="4" fill="#7a3324"/>
+</svg>

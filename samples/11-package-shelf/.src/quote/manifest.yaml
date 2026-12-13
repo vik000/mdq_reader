@@ -1,0 +1,16 @@
+format: mdq
+version: '0.1'
+entrypoint: quote.md
+features: [core, package]
+title: Website quote
+author: Victor
+variables:
+  day_rate: 520 EUR
+  design_days: 4
+  build_days: 9
+  hosting: 18 EUR
+  vat: 21
+  client:
+    type: string
+  discount:
+    type: number

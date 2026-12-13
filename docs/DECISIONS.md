@@ -823,3 +823,42 @@ Per feature. Veto by editing or telling me.
   `uv run playwright install webkit && uv run pytest -q -m browser`.
 - mdq PR 4 (E8.1f) must be merged before `r5` goes to main; then pin the merge commit and re-sync the library
   vectors (`uv run python scripts/sync_library_vectors.py ../mdq`).
+
+## R6 plan (decided 2026-12-13)
+- Built unsupervised on the epic branch `r6` like R2-R5: one PR per feature into `r6`, then one PR `r6` -> `main`.
+- Roadmap M6: "Open `.mdq` packages, manifest view, decryption prompts via host key callbacks". Gate: "Round-trip
+  fixture opens; hostile-archive fixtures fail safely; wrong or missing key shows a clean error".
+- Features: R6.1 packages in the host layer, R6.2 packages in the API and page (tree, links, images, source view,
+  sources), R6.3 manifest view, R6.4 encrypted packages (unlock prompt), R6.5 gate.
+- **No library change needed**: mdq already has `PackageFS(data, identities=, passphrase=)` (E7.1-E7.3, E8.1c),
+  which checks the whole archive on open, and `compile`/`source_policy`/`test_source` accept it. Pinned mdq stays
+  `c1d908f`.
+
+## R6.1 Packages in the host layer
+**Decisions**
+- **Which files are packages.** The spec says a `.mdq` MUST be a ZIP archive, but R1-R5 (and every sample) open
+  Markdown text saved as `.mdq`. The reader decides by content: a `*.mdq` whose first bytes are a ZIP header
+  (`PK\x03\x04`, or `PK\x05\x06` for an empty archive) or an `age` header is a package; any other `*.mdq` stays a text
+  document, as before. Every `*.mdq.age` is a package (mdq then says what is wrong with it if it is not one).
+  Nothing else is sniffed.
+- **Addressing.** A package is addressed like a folder: `report.mdq` (its entrypoint), `report.mdq/sections/costs.md`
+  (a member). `PackageStore.locate(path)` finds the first component that is a package file under the root (symlinks
+  resolved, never outside the root, `..` never). The package's own path compiles its entrypoint and the reader then
+  uses the entrypoint's path (`report.mdq/document.md`), so links that mdq exports relative to the compiled member
+  resolve inside the package (the same rule as a folder opening its index document, R2.1).
+- **Opening.** `mdq_adapter.open_package(path, data, passphrase=, identities=)` wraps `mdq.PackageFS`; it is the only
+  place that sees the PackageFS (still the only module importing `mdq`). mdq checks everything on open (hostile
+  names, duplicates, symbolic links, zip bombs, member sizes, manifest, entrypoint); any refusal is ONE diagnostic,
+  `package <path>: <mdq message>`, at the package's path. Members are never extracted to disk.
+- **Inside a package mdq reads only its members**: imports such as `![[../outside.md]]` cannot reach the folder
+  around it. Diagnostics and calc-block locations from mdq are member paths; the adapter prefixes `<package>/`, so a
+  problem in a member points to `report.mdq/sections/bad.md:3`.
+- **Memory.** A package file is read whole (at most 256 MiB, `MAX_PACKAGE_BYTES`; beyond that `MDQ_RESOURCE_LIMIT`)
+  and kept opened in memory while its size and modification time are unchanged (8 packages at most, least recently
+  used dropped first), so clicking between members does not unzip it again.
+- Tests build packages in memory (`tests/r6_helpers.py`, fixed timestamps); hostile archives are written by hand
+  where Python's zipfile would refuse them (duplicates, symbolic links, a 200 MiB zip bomb of a few hundred KB).
+- `pyrage` (dev dependency only) makes `age` test files; the reader itself never encrypts.
+
+**Sacrifices**
+- A leading `/` in a link inside a package still means the project root (R2.2), not the package root.

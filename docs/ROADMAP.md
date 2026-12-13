@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R7.3 Tauri shell (R7 in progress on branch `r7`).
+**Last update:** R7.4 desktop behaviour (R7 in progress on branch `r7`).
 
 ## Milestones
 
@@ -105,6 +105,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7.1 Sidecar: `python -m mdq_reader.sidecar PATH`, one-line handshake, stops when the app goes, `--self-test` | done | | 0 |
 | R7.2 Python bundle: the sidecar as a self-contained folder (PyInstaller), self-tested | done | | 0 |
 | R7.3 Tauri shell: start window, Open dialogs, one sidecar per window, stopped with the window or the app | done | | 0 |
-| R7.4 Desktop behaviour: external links in the system browser, menus, window title | not started | | 1 |
+| R7.4 Desktop behaviour: links (own server only; web and mail to the system), menus, window title, `.mdq` Open With | done | | 0 |
 | R7.5 Gate: earlier browser tests against the bundled sidecar; app builds on macOS | not started | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |

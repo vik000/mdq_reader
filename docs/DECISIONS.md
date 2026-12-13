@@ -1022,3 +1022,25 @@ Per feature. Veto by editing or telling me.
 **Open**
 - On macOS an app would normally keep settings in `~/Library/Application Support/`. Kept `~/.mdq-reader` so the
   dev server and the app share settings; can move later.
+
+## R7.2 Python bundle
+**Decisions**
+- **PyInstaller, one folder.** `uv run python scripts/build_sidecar.py [--check]` freezes `desktop/sidecar_main.py`
+  (which just calls `mdq_reader.sidecar.main`) into `desktop/src-tauri/sidecar/mdq-reader-sidecar/`: a launcher
+  program plus `_internal/` holding a Python interpreter, the reader, the page and its vendored assets, mdq's
+  compiled core and every dependency. Nothing has to be installed on the user's machine. About 60 MB on Linux.
+  - Not "one file": that unpacks itself to a temporary folder on every launch (slower start; antivirus tools dislike
+    it). Not python-build-standalone + a copied virtualenv: more moving parts for the same result.
+  - Package data is collected explicitly (`--collect-data mdq_reader`, `--collect-all mdq`) and uvicorn's
+    name-based imports (`--collect-submodules uvicorn`). Dev tools are excluded, and so is `mdq_reader.cli`.
+- The build is for the machine it runs on (a Mac builds the Mac app; there is no cross-building). The folder is
+  ignored by git.
+- `--self-test` gained an `https` check: Refresh (R5.4) needs truststore's native bindings to read the operating
+  system's trust store; the check builds the TLS context (no network).
+- Tests (`-m bundle`) build the bundle into a temporary folder once per run (about 15 s here), then run the frozen
+  program with a clean environment (no virtualenv, no PYTHONPATH): self-test, a rich sample served end to end, the
+  protocol error, no dev tools inside. `MDQ_READER_SIDECAR=path/to/program` tests an existing build instead.
+
+**Open**
+- macOS will refuse to run an unsigned app downloaded from the internet. Building it yourself is fine; signing and
+  notarisation (an Apple Developer account) are out of scope for R7.

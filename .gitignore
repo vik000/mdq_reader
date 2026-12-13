@@ -4,3 +4,7 @@ __pycache__/
 .ruff_cache/
 dist/
 *.egg-info/
+build/
+desktop/src-tauri/sidecar/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

@@ -119,6 +119,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R8.2 Recent files: `recent.json` (10, paths only), File > Open Recent with Clear Menu, list in the start window with Remove for missing paths | done | | 0 |
 | R8.3 One app at a time: a second launch (Linux, Windows) opens its path in a new window of the running app and exits 0 | done | | 0 |
 | R8.4 Reload: View > Reload (Cmd+R) reloads the front document window; the page keeps its token and its document (`/?doc=`) and re-reads the files | done | | 0 |
-| R8.5 Reopen windows at launch | | | 1 |
+| R8.5 Reopen windows: `session.json` kept up to date; windows come back with size, position and document; missing paths skipped with a notice; encrypted packages locked; File > Reopen Windows at Launch | done | | 0 |
 | R8.6 Gate | | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |

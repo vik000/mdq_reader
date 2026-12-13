@@ -901,3 +901,38 @@ Per feature. Veto by editing or telling me.
   (`encrypted: yes (age)`, the network request marked "(a request)": never a grant), and the files with sizes, the
   entrypoint and the shown member marked. Manifest metadata (title, author, variables) is already in Variables
   (`document.*`), so it is not repeated.
+
+## R6.4 Encrypted packages
+**Decisions**
+- **"Decryption prompts via host key callbacks" (roadmap M6)**: mdq takes the key up front
+  (`PackageFS(data, passphrase=, identities=)`), not through a callback. The reader's prompt plays the callback's
+  part: a locked package renders as a card ("This package is encrypted") and the Package section asks for a
+  passphrase or age identities (text like an age identity file: `AGE-SECRET-KEY-1...` lines, `#` comments).
+- `POST /api/unlock {path, passphrase | identity}`: exactly one; identities are checked for form first
+  (`MDQ_READER_BAD_KEY`, "Nothing was tried"), then mdq tries the key. **Only an accepted key is kept**, in the
+  server's memory (`PackageStore`), by the package's real path; a wrong key never replaces a good one. A package that
+  is not encrypted keeps no key. `POST /api/lock {path}` forgets the key and every decrypted copy (cache).
+- **Keys are never written, logged or sent back**: not to disk, not in the audit log (events `unlock` with
+  `key: passphrase|identity`, `ok`, mdq's code; `lock`), not in any answer (`package.key` says only which kind was
+  used), not in `repr()` (`Credential`, `UnlockRequest`). FastAPI's default 422 answer echoes the request's values,
+  so every 422 now answers `{"error": {"code": "MDQ_READER_BAD_REQUEST", "message": "<field>: <problem>"}}` without
+  them (status codes unchanged). The page empties the fields after each try and stores nothing.
+- Keys live per server launch: a second launch (or a restart) asks again. Not shared between projects.
+- **Plaintext**: compiling an encrypted package needs mdq's `allow_plaintext=True`; the reader passes it only for a
+  package the user unlocked in this session (the act of unlocking is the permission). While locked, nothing of the
+  package is served: render, `/doc/` images and the source view all refuse.
+- Wrong or missing key is a clean error: missing -> `MDQ_SECURITY_DENIED` with the hint "Unlock the package...", shown
+  as the card, not as a problem; wrong passphrase or identity -> mdq's message ("the passphrase does not match", "no
+  identity matches the encrypted package") in the unlock form; an identity mdq cannot parse -> `MDQ_READER_BAD_KEY`.
+- `mdq-reader check` cannot open a locked package: it prints a note (`MDQ_READER_LOCKED`, severity `info`) and does not
+  count it as a problem.
+- `samples/10-packages/secret.mdq.age` ("Harbour cafe pay review"): the sample passphrase is `harbour cafe`, written
+  in the sample (never protect anything real with a published passphrase). age encryption is random, so the build
+  script re-encrypts it only when its plaintext changed, and `--check` compares the plaintext.
+
+**Sacrifices**
+- No keychain or identity files from disk yet: the key is typed or pasted each launch (Tauri, R7, can use the OS
+  keychain).
+- A snapshot of a value fetched for an encrypted package is written in plain text in `.mdq-reader/snapshots/`, like
+  any snapshot (it holds fetched values, not package contents).
+- mdq caps the passphrase work factor at 2^20 (its default); a package encrypted with a higher one is refused.

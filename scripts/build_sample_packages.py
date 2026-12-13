@@ -5,6 +5,9 @@
 
 A package is a plain ZIP (spec/package.md): `manifest.yaml` first, then every other file in name order, with fixed
 timestamps and permissions, so the same sources always give the same bytes (the R6 gate's round-trip fixture).
+
+`secret.mdq.age` is that ZIP encrypted with `age` and the sample passphrase (needs the dev dependency `pyrage`).
+Encryption is random, so it is re-encrypted only when its plaintext changed, and `--check` compares the plaintext.
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ from pathlib import Path
 SAMPLE = Path(__file__).resolve().parents[1] / "samples" / "10-packages"
 FIXED_TIME = (2026, 12, 13, 0, 0, 0)
 PACKAGES = {"report.mdq": "report"}  # package file -> its source folder under .src/
+ENCRYPTED = {"secret.mdq.age": "secret"}  # encrypted with SAMPLE_PASSPHRASE
+SAMPLE_PASSPHRASE = "harbour cafe"  # a sample: never protect anything real with a published passphrase
 
 
 def members(folder: Path) -> list[tuple[str, bytes]]:
@@ -49,6 +54,23 @@ def main(argv: list[str]) -> int:
         else:
             target.write_bytes(data)
             print(f"wrote {target} ({len(data)} bytes)")
+    import pyrage  # dev dependency
+
+    for package, source in ENCRYPTED.items():
+        data = build(SAMPLE / ".src" / source)
+        target = SAMPLE / package
+        try:
+            current = pyrage.passphrase.decrypt(target.read_bytes(), SAMPLE_PASSPHRASE) if target.is_file() else None
+        except pyrage.DecryptError:
+            current = None
+        if current == data:
+            continue
+        if check:
+            print(f"{target} does not decrypt to a build of .src/{source}", file=sys.stderr)
+            stale += 1
+        else:
+            target.write_bytes(pyrage.passphrase.encrypt(data, SAMPLE_PASSPHRASE))
+            print(f"wrote {target} (encrypted)")
     return 1 if stale else 0
 
 

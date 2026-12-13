@@ -124,6 +124,9 @@ def _check(args: argparse.Namespace) -> int:
     problems = 0
     for diagnostics in results.values():
         for d in diagnostics:
+            if d.severity == "info":  # R6.4: e.g. an encrypted package that was not checked
+                print(f"note: {format_diagnostic(d)}", file=sys.stderr)
+                continue
             problems += 1
             print(f"{d.severity}: {format_diagnostic(d)}")
             if d.hint:

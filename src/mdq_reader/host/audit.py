@@ -1,5 +1,5 @@
 """The audit log (R5.5): every change to the user's network policy and every use of the network, in the user's folder
-(`~/.mdq-reader/audit.jsonl`, one JSON object per line, newest last). Never in a project.
+(`audit.jsonl` in the folder of host/userdir.py, one JSON object per line, newest last). Never in a project.
 
 What is written: the time, the event, the document (its real path), hosts, mdq's codes, the policy mdq applied, and
 each fetched value's source identity (origin and mdq's declaration key) with its retrieval time. What is never

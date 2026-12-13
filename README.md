@@ -19,7 +19,9 @@ A Tauri app around the same page, with the Python server bundled inside it. Buil
 The reader never fetches anything when it opens a document. A document's network values are replayed from the
 project's `.mdq-reader/snapshots/`; to record new ones, turn the network on in **Settings** (it is off by default),
 approve the document in its **Sources** section, and press **Refresh**. Settings, approvals and the audit log are
-yours, in `~/.mdq-reader/` (`MDQ_READER_HOME` to use another folder), never in a project.
+yours, in the app's settings folder (macOS `~/Library/Application Support/dev.mdq.reader`, Linux
+`~/.config/dev.mdq.reader`, Windows `%APPDATA%\dev.mdq.reader`; `MDQ_READER_HOME` to use another folder), never in
+a project. A `~/.mdq-reader/` folder from before R8 is copied there once.
 
 ## Setup
 

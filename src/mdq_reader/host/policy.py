@@ -2,7 +2,7 @@
 
 A document can only *ask* for the network (`requirements.network`, `requirements.hosts`, `security.network`); it
 never grants anything. What the reader may fetch is decided here, from two files in the user's own folder
-(`~/.mdq-reader/` by default, never inside a project, so a project cannot approve itself):
+(the OS's app settings folder, see host/userdir.py; never inside a project, so a project cannot approve itself):
 
     settings.json  {"version": 1, "network": "off" | "on", "trusted_hosts": [...], "timeout": 10,
                     "max_bytes": 1048576}
@@ -48,9 +48,11 @@ GRANTS_FILE = "grants.json"
 
 
 def default_user_dir() -> Path:
-    """Where the dev tool keeps the user's settings: `$MDQ_READER_HOME`, else `~/.mdq-reader`."""
-    env = os.environ.get("MDQ_READER_HOME")
-    return Path(env) if env else Path.home() / ".mdq-reader"
+    """Where the user's settings live: `$MDQ_READER_HOME`, else the OS's app settings folder (R8.1, host/userdir.py).
+    Pure: does not create or migrate anything (the server's start-up calls `userdir.prepare()` for that)."""
+    from mdq_reader.host.userdir import user_dir
+
+    return user_dir()
 
 
 @dataclass(frozen=True)

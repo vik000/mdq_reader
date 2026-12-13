@@ -135,9 +135,6 @@ def _render(args: argparse.Namespace) -> int:
     return 1 if outcome.diagnostics else 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
 
 def _serve(args: argparse.Namespace) -> int:
     # Imported here so `render` doesn't pay for loading the web stack.
@@ -157,9 +154,10 @@ def _serve(args: argparse.Namespace) -> int:
         return 2
     port = sock.getsockname()[1]
     token = new_token()
-    from mdq_reader.host.policy import UserPolicy, default_user_dir
+    from mdq_reader.host.policy import UserPolicy
+    from mdq_reader.host.userdir import prepare as prepare_user_dir
 
-    user_dir = default_user_dir()
+    user_dir = prepare_user_dir()
     app = create_app(root, entry, Guard(port, token), user=UserPolicy(user_dir))
 
     base = f"http://127.0.0.1:{port}"
@@ -216,3 +214,7 @@ def open_when_started(server: object, url: str, timeout: float = 10.0) -> thread
     thread = threading.Thread(target=wait_and_open, name="mdq-reader-open", daemon=True)
     thread.start()
     return thread
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

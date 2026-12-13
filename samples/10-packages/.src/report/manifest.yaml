@@ -1,0 +1,10 @@
+format: mdq
+version: '0.1'
+entrypoint: document.md
+features: [core, package]
+title: Harbour cafe, first quarter
+author: Ana Lima
+variables:
+  covers_per_day: 140
+  average_ticket: 11.50 EUR
+  open_days: 78

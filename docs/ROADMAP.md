@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R6.1 packages in the host layer, on branch `r6`.
+**Last update:** R6.2 packages in the API and page, on branch `r6`.
 
 ## Milestones
 
@@ -91,8 +91,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R6.1 Packages in the host layer: which files are packages, `report.mdq/member.md` paths, open with mdq, compile entrypoint and members; hostile archives are diagnostics | done | | 0 |
-| R6.2 Packages in the API and page: files list, links and images inside a package, source view, sources and refresh | not started | | 1 |
+| R6.2 Packages in the API and page: files list, links and images inside a package, source view, sources and refresh; `samples/10-packages` | done | | 0 |
 | R6.3 Manifest view: the Package section | not started | | 1 |
 | R6.4 Encrypted packages: unlock prompt (passphrase or age identity), kept in memory only; wrong or missing key is a clean error | not started | | 1 |
-| R6.5 Gate: round-trip fixture, hostile archives, keys; browser tests; `samples/10-packages` | not started | | 1 |
-| **Total** | | | **4** |
+| R6.5 Gate: round-trip fixture, hostile archives, keys; browser tests | not started | | 1 |
+| **Total** | | | **3** |

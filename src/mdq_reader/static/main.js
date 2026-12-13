@@ -215,7 +215,9 @@ function showOutline() {
 
 function markCurrentFile() {
   for (const [path, button] of fileButtons) {
-    if (path === currentPath) button.setAttribute("aria-current", "page");
+    // R6.2: a package is current while one of its documents is shown (report.mdq/sections/costs.md)
+    const inside = button.dataset.package === "true" && currentPath && currentPath.startsWith(`${path}/`);
+    if (path === currentPath || inside) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
 }
@@ -242,12 +244,13 @@ function buildTree(entries) {
       li.append(details);
       lists.set(entry.path, ul);
     } else {
-      li.className = "doc";
+      li.className = entry.kind === "package" ? "doc package" : "doc";
       const button = document.createElement("button");
       button.type = "button";
       button.className = "file";
-      button.title = entry.path;
+      button.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
       button.textContent = name;
+      button.dataset.package = String(entry.kind === "package");
       button.addEventListener("click", () => openDocument(entry.path));
       li.append(button);
       fileButtons.set(entry.path, button);

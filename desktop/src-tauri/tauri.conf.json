@@ -16,7 +16,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app"],
     "category": "Productivity",
     "shortDescription": "Reader for MDQ documents",
     "icon": [

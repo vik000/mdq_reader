@@ -29,6 +29,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R1.5 Dev launcher: `mdq-reader serve FILE --open` starts the server and opens the page (dev-only, replaced by Tauri in R7) | done | | 0 |
 | R1.6 Gate: Playwright tests in Chromium and WebKit (GFM, multi-file + image + TOC, problems, hostile HTML, reload, token) | done | | 0 |
 | R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R2 features
@@ -42,6 +43,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2.5 Broken-link check: missing documents, anchors and images become warnings; `mdq-reader check` | done | | 0 |
 | R2.6 Gate: no broken links in the multi-file samples; cycles and missing targets show diagnostics; browser tests | done | | 0 |
 | R2.7 Dev tool: a path that does not exist is a usage error; `serve FOLDER` tested from the repository root | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R3 features
@@ -56,6 +58,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3.6 Mermaid: bundled, diagrams shown as inert images | done | | 0 |
 | R3.7 Gate: shared fixtures pass in both renderers; browser tests; `samples/07-rich` | done | | 0 |
 | R3.8 Dev tool: Ctrl+C stops `serve` cleanly (fix after review) | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R4 features
@@ -72,6 +75,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R4.8 A document waiting for inputs asks for them instead of showing an error (fix after review) | done | | 0 |
 | R4.9 Mermaid diagrams draw without CSP refusals in WebKit, CSP unchanged (fix after review) | done | | 0 |
 | R4.10 Ctrl+C pressed many times always exits `serve` cleanly (fix after review) | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R5 features
@@ -84,6 +88,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5.4 Explicit refresh: pinned HTTPS transport, mdq resolver, snapshot written | done | | 0 |
 | R5.5 Audit log of settings, approvals and fetches | done | | 0 |
 | R5.6 Gate: default deny, no network call on open, offline replay reproduces a refreshed view; `samples/09-sources` | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
 
 ## R6 features
@@ -95,4 +100,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.3 Manifest view: the Package section (manifest, requests, members to open or show) | done | | 0 |
 | R6.4 Encrypted packages: unlock prompt (passphrase or age identity), kept in memory only; wrong or missing key is a clean error | done | | 0 |
 | R6.5 Gate: round-trip fixture, hostile archives, keys; no network; browser tests | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |

@@ -1174,3 +1174,27 @@ review done".
   `userdir.prepare()`.
 - Changed an R5.1 test: it asserted the old default (`~/.mdq-reader`).
 - Fixed on the way: `python -m mdq_reader.cli` failed (the `__main__` guard was in the middle of the file).
+
+## R8.2 Recent files
+**Decisions**
+- The shell keeps `recent.json` in the app's folder (R8.1): up to 10 entries, newest first, each `{path, kind,
+  opened}` (`kind` = file, folder or package; `opened` in seconds since 1970). Paths are stored absolute and real
+  (links resolved), so the same file opened two ways is one entry.
+- Something is remembered only once its window has opened (the server started), so a path that fails to open
+  never enters the list.
+- **Missing paths** stay in the list, greyed: disabled in File > Open Recent, and in the start window with a
+  Remove button. The list is not pruned by itself (a disconnected drive comes back); entries fall off the end.
+- **D4**: encrypted packages are listed by path; their passphrase or key is asked again (never stored).
+- File > Open Recent lists the entries ("name — folder", `~` for the home folder) and Clear Menu. The submenu is
+  refilled whenever the list changes. The start window shows the same list (name, kind, folder).
+- The start window gets three new commands (`recent_list`, `open_recent`, `forget_recent`), declared in
+  `build.rs` and allowed only for the `start` window. `open_recent` opens only a path that is in the list.
+  Document windows still have no commands. The R7.3 test that listed the start window's permissions was updated.
+- **Never trusted**: the file is the user's and may be damaged. Reading never fails: bad JSON, another version,
+  relative paths, duplicates, more than 10 entries or a file over 1 MiB are dropped (an empty list at worst).
+  Writing is atomic (temporary file, flushed, renamed) and private (0600, folder 0700); a test stops the program
+  between writing the temporary file and renaming it and finds the old list intact.
+- `mdq-reader-app --recent-check list|add PATH...|remove PATH|prune|clear` runs the same code with no window
+  (tests).
+- Known gap: on Windows, paths would be shown with the `\\?\` prefix that `canonicalize` adds (Windows builds are
+  deferred).

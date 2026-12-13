@@ -171,9 +171,12 @@ def test_only_the_start_window_may_call_the_app():
     assert [c.name for c in caps] == ["start.json"]
     start = json.loads(caps[0].read_text())
     assert start["windows"] == ["start"]
-    assert start["permissions"] == ["allow-open-file", "allow-open-folder"]
+    # R8.2 added the recent files commands (tests/test_r8_2_recent.py).
+    assert start["permissions"] == ["allow-open-file", "allow-open-folder", "allow-recent-list", "allow-open-recent",
+                                    "allow-forget-recent"]
     assert "remote" not in start  # no capability for http://127.0.0.1 pages
-    assert 'commands(&["open_file", "open_folder"])' in (TAURI / "build.rs").read_text()
+    assert 'commands(&["open_file", "open_folder", "recent_list", "open_recent", "forget_recent"])' in \
+        (TAURI / "build.rs").read_text()
 
 
 def test_the_page_never_assumes_the_desktop():

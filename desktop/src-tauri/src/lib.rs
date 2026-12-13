@@ -18,13 +18,16 @@
 
 mod appdir;
 mod links;
+mod recent;
 mod sidecar;
+mod store;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
@@ -32,6 +35,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub use appdir::{app_dir, APP_ID};
 pub use links::{classify, LinkAction};
+pub use recent::{Entry, Kind, Recent};
 pub use sidecar::{parse_line, Program, Ready, Sidecar, PROTOCOL, STARTUP_TIMEOUT};
 
 const START: &str = "start";
@@ -39,6 +43,12 @@ const START: &str = "start";
 /// One running sidecar per document window, keyed by the window's label ("doc-1", "doc-2", ...).
 #[derive(Default)]
 struct Sidecars(Mutex<HashMap<String, Sidecar>>);
+
+/// R8.2: the recent files list, shared by the menu, the start window and every opened window.
+struct RecentState(Mutex<Recent>);
+
+/// R8.2: the File > Open Recent submenu, kept so it can be refilled when the list changes.
+struct RecentMenu(Submenu<Wry>);
 
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
@@ -92,6 +102,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
         .build();
     match built {
         Ok(_) => {
+            remember(app, path);
             // The start window has done its job.
             if let Some(start) = app.get_webview_window(START) {
                 let _ = start.close();
@@ -102,6 +113,86 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar) -> Result<(), S
             app.state::<Sidecars>().0.lock().unwrap().remove(&label); // dropping it stops the server
             Err(e.to_string())
         }
+    }
+}
+
+/// R8.2: put `path` first in the recent list (it just opened) and refresh the menu.
+fn remember(app: &AppHandle, path: &Path) {
+    if let Err(e) = app.state::<RecentState>().0.lock().unwrap().add(path, recent::now()) {
+        eprintln!("mdq-reader-app: {e}");
+    }
+    refresh_recent_menu(app);
+}
+
+/// How a recent entry is shown: its name, and the folder it is in (`~` for the home folder).
+#[derive(Serialize)]
+struct RecentView {
+    path: String,
+    name: String,
+    folder: String,
+    kind: Kind,
+    missing: bool,
+}
+
+fn recent_view(entry: &Entry) -> RecentView {
+    let path = Path::new(&entry.path);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| entry.path.clone());
+    let mut folder = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    if let Some(home) = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned()).filter(|h| h.len() > 1) {
+        if folder == home || folder.starts_with(&format!("{home}/")) {
+            folder = format!("~{}", &folder[home.len()..]);
+        }
+    }
+    RecentView { path: entry.path.clone(), name, folder, kind: entry.kind, missing: entry.missing() }
+}
+
+/// Refill File > Open Recent: one item per entry (greyed if the path is missing), then Clear Menu.
+/// Item ids are `recent-<index>`; the menu is refilled whenever the list changes, so an index always matches.
+fn refresh_recent_menu(app: &AppHandle) {
+    let Some(menu) = app.try_state::<RecentMenu>() else { return };
+    let submenu = &menu.0;
+    if let Ok(items) = submenu.items() {
+        for item in items {
+            let _ = submenu.remove(&item);
+        }
+    }
+    let views: Vec<RecentView> = app.state::<RecentState>().0.lock().unwrap().entries().iter().map(recent_view).collect();
+    for (i, view) in views.iter().enumerate() {
+        let label = format!("{}  —  {}", view.name, view.folder);
+        if let Ok(item) = MenuItem::with_id(app, format!("recent-{i}"), label, !view.missing, None::<&str>) {
+            let _ = submenu.append(&item);
+        }
+    }
+    if let Ok(separator) = PredefinedMenuItem::separator(app) {
+        let _ = submenu.append(&separator);
+    }
+    if let Ok(clear) = MenuItem::with_id(app, "recent-clear", "Clear Menu", !views.is_empty(), None::<&str>) {
+        let _ = submenu.append(&clear);
+    }
+}
+
+/// Open the recent entry `path`, if it is in the list and still exists.
+fn open_recent_path(app: &AppHandle, path: &str) {
+    let known = app.state::<RecentState>().0.lock().unwrap().find(path).cloned();
+    match known {
+        Some(entry) if !entry.missing() => open_path(app, PathBuf::from(entry.path)),
+        Some(_) => error_box(app, &format!("{path} is no longer there.")),
+        None => {}
+    }
+}
+
+fn on_recent_menu(app: &AppHandle, id: &str) {
+    if id == "recent-clear" {
+        if let Err(e) = app.state::<RecentState>().0.lock().unwrap().clear() {
+            eprintln!("mdq-reader-app: {e}");
+        }
+        refresh_recent_menu(app);
+        return;
+    }
+    let index = id.strip_prefix("recent-").and_then(|i| i.parse::<usize>().ok());
+    let entry = index.and_then(|i| app.state::<RecentState>().0.lock().unwrap().entries().get(i).cloned());
+    if let Some(entry) = entry {
+        open_recent_path(app, &entry.path);
     }
 }
 
@@ -129,7 +220,7 @@ fn show_start(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, START, WebviewUrl::App("index.html".into()))
         .title("MDQ Reader")
-        .inner_size(560.0, 380.0)
+        .inner_size(560.0, 560.0)
         .resizable(false)
         .build();
 }
@@ -149,6 +240,27 @@ fn open_file(app: AppHandle) {
 #[tauri::command]
 fn open_folder(app: AppHandle) {
     pick_folder(&app);
+}
+
+/// R8.2, start window: the recent list.
+#[tauri::command]
+fn recent_list(app: AppHandle) -> Vec<RecentView> {
+    app.state::<RecentState>().0.lock().unwrap().entries().iter().map(recent_view).collect()
+}
+
+/// R8.2, start window: open an entry of the recent list (only a path that is in the list).
+#[tauri::command]
+fn open_recent(app: AppHandle, path: String) {
+    open_recent_path(&app, &path);
+}
+
+/// R8.2, start window: Remove (for a missing path, or any entry).
+#[tauri::command]
+fn forget_recent(app: AppHandle, path: String) {
+    if let Err(e) = app.state::<RecentState>().0.lock().unwrap().remove(&path) {
+        eprintln!("mdq-reader-app: {e}");
+    }
+    refresh_recent_menu(&app);
 }
 
 fn pick_file(app: &AppHandle) {
@@ -178,11 +290,20 @@ fn pick_folder(app: &AppHandle) {
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let open_file = MenuItem::with_id(app, "open-file", "Open File…", true, Some("CmdOrCtrl+O"))?;
     let open_folder = MenuItem::with_id(app, "open-folder", "Open Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
+    // R8.2: filled by refresh_recent_menu once the app is set up.
+    let open_recent = Submenu::with_id(app, "open-recent", "Open Recent", true)?;
+    app.manage(RecentMenu(open_recent.clone()));
     let file = Submenu::with_items(
         app,
         "File",
         true,
-        &[&open_file, &open_folder, &PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::close_window(app, None)?],
+        &[
+            &open_file,
+            &open_folder,
+            &open_recent,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
     )?;
     let edit = Submenu::with_items(
         app,
@@ -283,6 +404,39 @@ fn sidecar_check(path: &Path) -> i32 {
     }
 }
 
+/// `mdq-reader-app --recent-check list | add PATH... | remove PATH | prune | clear [--crash-before-rename]`:
+/// change the recent list in the app's folder exactly as the app does, then print it as JSON (R8.2 tests).
+fn recent_check(args: &[String]) -> i32 {
+    let Some(folder) = app_dir() else {
+        println!("{}", serde_json::json!({"ok": false, "error": "no app folder"}));
+        return 1;
+    };
+    let crash = args.iter().any(|a| a == "--crash-before-rename");
+    let words: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let mut recent = Recent::load(Some(&folder));
+    let done: Result<(), String> = match words.first().map(|w| w.as_str()) {
+        Some("list") => Ok(()),
+        Some("add") => words[1..].iter().try_for_each(|p| recent.push(Path::new(p.as_str()), recent::now())),
+        Some("remove") => words.get(1).map_or(Err("remove needs a path".into()), |p| recent.remove(p).map(|_| ())),
+        Some("prune") => recent.prune().map(|_| ()),
+        Some("clear") => recent.clear(),
+        _ => Err("usage: --recent-check list|add PATH...|remove PATH|prune|clear".into()),
+    };
+    // `add` only changes the list in memory (push); save it here, possibly "crashing" half-way for the test.
+    let saved = done.and_then(|_| if words.first().map(|w| w.as_str()) == Some("add") { recent.save(crash) } else { Ok(()) });
+    match saved {
+        Ok(()) => {
+            let entries: Vec<RecentView> = recent.entries().iter().map(recent_view).collect();
+            println!("{}", serde_json::json!({"ok": true, "entries": entries}));
+            0
+        }
+        Err(e) => {
+            println!("{}", serde_json::json!({"ok": false, "error": e}));
+            1
+        }
+    }
+}
+
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--sidecar-check") {
@@ -291,6 +445,9 @@ pub fn run() {
     }
     if args.first().map(String::as_str) == Some("--classify-link") {
         std::process::exit(classify_links(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--recent-check") {
+        std::process::exit(recent_check(&args[1..]));
     }
     if args.first().map(String::as_str) == Some("--app-dir") {
         // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
@@ -304,14 +461,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())
+        .manage(RecentState(Mutex::new(Recent::load(app_dir().as_deref()))))
         .menu(build_menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
+            id if id.starts_with("recent-") => on_recent_menu(app, id),
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![open_file, open_folder])
+        .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent])
         .setup(move |app| {
+            refresh_recent_menu(app.handle());
             match initial.clone() {
                 Some(path) => open_path(app.handle(), path),
                 None => show_start(app.handle()),

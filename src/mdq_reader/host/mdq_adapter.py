@@ -133,6 +133,11 @@ def open_package(path: str, data: bytes, *, passphrase: str | None = None,
     `identities` (`AGE-SECRET-KEY-1...`; the caller checks their form). Problems become one diagnostic."""
     try:
         fs = mdq.PackageFS(data, passphrase=passphrase, identities=list(identities) or None)
+    except ValueError as e:
+        if not identities:
+            raise
+        # mdq refuses a malformed identity as a programming error; here it is what the user typed.
+        return Diagnostic("MDQ_READER_BAD_KEY", f"package {path}: {e}", path=path, hint=KEY_REJECTED_HINT)
     except mdq.MdqError as e:
         d = _diagnostic(e)
         hint = ENCRYPTED_HINT if e.code == "MDQ_SECURITY_DENIED" and "encrypted" in str(e) else None

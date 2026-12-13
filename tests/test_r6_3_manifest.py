@@ -87,13 +87,13 @@ def test_package_section(serve5, open_page, tmp_path):  # noqa: F811
     expect(section.locator(".mdqr-manifest")).to_contain_text("entrypoint")
     expect(section.locator(".mdqr-manifest")).to_contain_text("core, package")
     expect(section.locator(".mdqr-members li")).to_have_count(6)
-    expect(p.locator(".tree .package .file")).to_have_attribute("aria-current", "page")
+    expect(p.locator(".tree .package .file", has_text="report.mdq")).to_have_attribute("aria-current", "page")
     expect(p.locator("#mdqr-document img")).to_have_js_property("naturalWidth", 320)  # the SVG, from the package
     # a member document opens in the reader; the package stays marked in the files list
     section.get_by_role("button", name="sections/team.md").click()
     expect(p.locator("#mdqr-path")).to_have_text("report.mdq/sections/team.md")
     expect(p.locator("#mdqr-document h2")).to_have_text("Who was on shift")
-    expect(p.locator(".tree .package .file")).to_have_attribute("aria-current", "page")
+    expect(p.locator(".tree .package .file", has_text="report.mdq")).to_have_attribute("aria-current", "page")
     # a text member opens in the source view
     p.locator(".mdqr-data-section").get_by_role("button", name="data/months.yaml").click()
     expect(p.locator("#mdqr-source-text")).to_contain_text("january: 38900")

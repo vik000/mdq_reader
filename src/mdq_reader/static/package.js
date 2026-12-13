@@ -15,10 +15,11 @@ export function addPackageControls(fn) {
   extras.push(fn);
 }
 
+/** A member's size, whole units only (sizes are integers from the server; no decimals are made here). */
 function size(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 10 * 1024) return `${bytes} B`;
+  if (bytes < 10 * 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${Math.round(bytes / 1024 / 1024)} MB`;
 }
 
 function text(value) {

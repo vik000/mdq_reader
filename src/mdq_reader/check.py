@@ -23,16 +23,18 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from mdq_reader.host.diagnostics import Diagnostic
+from mdq_reader.host.mdq_adapter import ENCRYPTED_HINT
 from mdq_reader.host.packages import PackageStore, compile_document
 from mdq_reader.host.project import default_entry, is_document, list_documents
 from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import element_ids, references, render
 from mdq_reader.render.links import Target, folder_of, resolve
 
-__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "MAX_DOCUMENTS", "Checker", "check_project"]
+__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "LOCKED", "MAX_DOCUMENTS", "Checker", "check_project"]
 
 BROKEN_LINK = "MDQ_READER_BROKEN_LINK"
 BROKEN_IMAGE = "MDQ_READER_BROKEN_IMAGE"
+LOCKED = "MDQ_READER_LOCKED"  # severity "info": an encrypted package the check could not open (R6.4)
 MAX_DOCUMENTS = 500  # documents compiled per check; beyond that, anchors in further targets are not checked
 
 
@@ -192,6 +194,11 @@ def check_project(root: str | os.PathLike[str], entry: str | None = None, store:
             continue
         _, outcome = compile_document(checker.store, document, snapshot=recorded(checker.root, document))
         if outcome.markdown is None:
+            if len(outcome.diagnostics) == 1 and outcome.diagnostics[0].hint == ENCRYPTED_HINT:
+                # R6.4: an encrypted package cannot be checked without its key; that is not a problem of the project
+                results[document] = (Diagnostic(LOCKED, "an encrypted package: not checked (no key)", document,
+                                                severity="info"),)
+                continue
             results[document] = outcome.diagnostics
             continue
         results[document] = outcome.diagnostics + checker.check(document, outcome.markdown)

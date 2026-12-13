@@ -16,6 +16,7 @@ a ZIP or `age` header. A `.mdq` holding Markdown text stays an ordinary document
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, replace
@@ -31,14 +32,19 @@ from mdq_reader.host.mdq_adapter import (
     open_package,
 )
 
-__all__ = ["MAX_PACKAGE_BYTES", "PACKAGE_SUFFIXES", "Credential", "Located", "MemberInfo", "PackageStore",
-           "PackageView", "compile_document", "is_package_file", "looks_like_package", "package_view"]
+__all__ = ["MAX_PACKAGE_BYTES", "MAX_PASSPHRASE", "PACKAGE_SUFFIXES", "BadKey", "Credential", "Located", "MemberInfo",
+           "PackageStore", "PackageView", "compile_document", "is_package_file", "looks_like_package",
+           "package_view", "parse_identities"]
 
 PACKAGE_SUFFIXES = (".mdq", ".mdq.age")
 ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")  # a local file header, or the end record of an empty archive
 AGE_MAGIC = (b"age-encryption.org/", b"-----BEGIN AGE ENCRYPTED FILE-----")
 MAX_PACKAGE_BYTES = 256 * 1024 * 1024  # read into memory whole; mdq limits what it expands to
 CACHE_SIZE = 8
+MAX_PASSPHRASE = 1024
+MAX_IDENTITY_TEXT = 64 * 1024
+# An age X25519 identity: "AGE-SECRET-KEY-1" then bech32 data (upper case).
+_IDENTITY = re.compile(r"AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{20,200}", re.ASCII)
 
 
 def looks_like_package(name: str, head: bytes) -> bool:
@@ -77,6 +83,35 @@ class Credential:
     passphrase: str | None = None
     identities: tuple[str, ...] = ()
 
+    def __repr__(self) -> str:  # never print a key, even in a traceback
+        return f"Credential(passphrase={'***' if self.passphrase else None}, identities={len(self.identities)})"
+
+    @property
+    def kind(self) -> str:
+        return "passphrase" if self.passphrase is not None else "identity"
+
+
+class BadKey(ValueError):
+    """What the user typed is not a usable key (not checked against any package yet)."""
+
+
+def parse_identities(text: str) -> tuple[str, ...]:
+    """The age identities in `text`, written like an age identity file: one `AGE-SECRET-KEY-1...` per line, blank
+    lines and `#` comments allowed. Raises BadKey (with a message for the page) for anything else."""
+    if len(text) > MAX_IDENTITY_TEXT:
+        raise BadKey("the identity text is too long")
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not _IDENTITY.fullmatch(line):
+            raise BadKey(f"line {number} is not an age identity (AGE-SECRET-KEY-1...)")
+        out.append(line)
+    if not out:
+        raise BadKey("no age identity (AGE-SECRET-KEY-1...) was given")
+    return tuple(dict.fromkeys(out))
+
 
 class PackageStore:
     """The packages under one root, opened on demand and kept while unchanged (at most CACHE_SIZE)."""
@@ -85,6 +120,8 @@ class PackageStore:
         self.root = Path(root).resolve()
         self._cache: OrderedDict[tuple, Package] = OrderedDict()
         self._lock = threading.Lock()  # FastAPI runs requests on several threads
+        # R6.4: keys the user gave, by the package's real path. In memory only: never written, logged or sent back.
+        self._keys: dict[str, Credential] = {}
 
     def locate(self, path: str) -> Located:
         """The package `path` is in, if any: the first component (from the left) that is a package file under the
@@ -106,7 +143,32 @@ class PackageStore:
 
     def credential(self, package: str) -> Credential | None:
         """The key the user gave for `package` (R6.4). None: no key."""
-        return None
+        with self._lock:
+            return self._keys.get(str((self.root / package).resolve()))
+
+    def unlock(self, package: str, credential: Credential) -> Package | Diagnostic:
+        """Try `credential` on the encrypted `package`; keep it (in memory) only if mdq accepts it. A package that is
+        not encrypted needs no key, and the key is not kept."""
+        real = str((self.root / package).resolve())
+        with self._lock:
+            previous = self._keys.get(real)
+            self._keys[real] = credential
+        opened = self.open(package)
+        if not isinstance(opened, Package) or not opened.encrypted:
+            with self._lock:
+                if previous is None:
+                    self._keys.pop(real, None)
+                else:
+                    self._keys[real] = previous
+        return opened
+
+    def lock(self, package: str) -> bool:
+        """Forget the key of `package` and its decrypted contents. True if there was a key."""
+        real = str((self.root / package).resolve())
+        with self._lock:
+            had = self._keys.pop(real, None) is not None
+        self.forget(package)
+        return had
 
     def open(self, package: str) -> Package | Diagnostic:
         """The package file at root-relative `package`, opened and checked by mdq, or why it cannot be opened."""
@@ -225,6 +287,7 @@ class PackageView:
     files: tuple[MemberInfo, ...] = ()
     requests: dict[str, object] | None = None  # requirements and security, as requests
     problem: str | None = None  # why it is locked or broken (mdq's message)
+    key: str | None = None  # R6.4: "passphrase" or "identity" if the user gave a key this session (never the key)
 
 
 def _kind(name: str) -> str:
@@ -242,10 +305,12 @@ def package_view(store: PackageStore, path: str) -> PackageView | None:
     if where.package is None:
         return None
     opened = store.open(where.package)
+    cred = store.credential(where.package)
     if isinstance(opened, Diagnostic):
         locked = opened.hint in (ENCRYPTED_HINT, KEY_REJECTED_HINT)
         return PackageView(where.package, "", "locked" if locked else "broken",
-                           locked or where.package.lower().endswith(".mdq.age"), problem=opened.message)
+                           locked or where.package.lower().endswith(".mdq.age"), problem=opened.message,
+                           key=cred.kind if cred else None)
     files = tuple(MemberInfo(n, _kind(n), len(opened.read(n) or b"")) for n in opened.files)
     return PackageView(opened.path, where.member or opened.entrypoint, "open", opened.encrypted, dict(opened.manifest),
-                       files, dict(opened.requests))
+                       files, dict(opened.requests), key=cred.kind if cred and opened.encrypted else None)

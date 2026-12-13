@@ -46,7 +46,7 @@ packages = ["src/mdq_reader"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["security: hostile-input tests", "bundle: tests that build and run the frozen desktop sidecar (R7.2)", "browser: real-browser tests (Playwright; skipped if a browser is not installed)"]
+markers = ["security: hostile-input tests", "bundle: tests that build and run the frozen desktop sidecar (R7.2)", "desktop: tests that run the compiled desktop app (R7.3; skipped if not built)", "browser: real-browser tests (Playwright; skipped if a browser is not installed)"]
 
 [tool.ruff]
 line-length = 120

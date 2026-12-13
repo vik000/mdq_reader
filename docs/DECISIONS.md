@@ -1044,3 +1044,33 @@ Per feature. Veto by editing or telling me.
 **Open**
 - macOS will refuse to run an unsigned app downloaded from the internet. Building it yourself is fine; signing and
   notarisation (an Apple Developer account) are out of scope for R7.
+
+## R7.3 Tauri shell
+**Decisions**
+- Tauri 2 (2.13), in `desktop/src-tauri` (Rust). How to build and run it: `desktop/README.md`.
+- **What the shell does**: a small start window ("Open file…", "Open folder…"), or the path given on the command
+  line; for each opened file or folder, one sidecar and one window on its address; the sidecar is stopped when its
+  window closes and when the app quits. On macOS the app stays open with no window (as Mac apps do) and clicking
+  the Dock icon shows the start window again.
+- **Permissions**: our two commands are declared in `build.rs`, so they are denied unless a capability allows
+  them. `capabilities/start.json` gives them to the window labelled `start` only. Document windows (`doc-1`, ...)
+  load `http://127.0.0.1:PORT/` and have no capability at all; their CSP (`connect-src 'self'`) also blocks the IPC
+  channel. `withGlobalTauri` is on so the start page can call `invoke` without a JavaScript bundler.
+- The window title is the opened file or folder's name (R7.4 makes it follow the page).
+- The start page has its own CSP (`default-src 'self'`, IPC only).
+- **Finding the backend**: `MDQ_READER_DEV_PYTHON` (`python -m mdq_reader.sidecar`, for development: Python changes
+  show without rebuilding), else `MDQ_READER_SIDECAR` (a built program), else the bundled one in the app's resources
+  (`sidecar/mdq-reader-sidecar/`). `build.rs` creates an empty `sidecar/` folder so the app compiles before the
+  backend is built; it then says "the reader's backend is missing" instead of failing.
+- **Handshake checks**: protocol must be 1, the URL must be on `127.0.0.1:<port>`; an error line, garbage, an early
+  exit or 90 s of silence is a native error box, and the child is stopped (dropping the `Sidecar` stops it).
+- `--sidecar-check PATH` runs the shell's own sidecar code with no window and prints JSON, so Python tests can check
+  the Rust side on any machine (CLAUDE.md: all tests are Python).
+- Icon: drawn by `scripts/make_app_icon.py` (no dependencies), turned into platform icons with `cargo tauri icon`.
+- Identifier `dev.mdq.reader`, product name "MDQ Reader", binary `mdq-reader-app`.
+
+**Sacrifices**
+- No signing or notarisation: the app runs on the Mac that built it; a downloaded copy is blocked by Gatekeeper.
+- No file associations yet (double-clicking a `.mdq` in Finder): needs macOS "open file" events; can follow.
+- Tests drive real windows only on Linux (xvfb): the app is SIGKILLed and SIGTERMed and its sidecar must go. The
+  GTK Open dialog itself was checked by hand (the start window's button opens it); the macOS run is by hand.

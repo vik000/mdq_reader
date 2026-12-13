@@ -971,3 +971,12 @@ Per feature. Veto by editing or telling me.
 **Open**
 - WebKit could not run in the development container. The gate needs one run on macOS:
   `uv run playwright install webkit && uv run pytest -q -m browser`.
+
+## R6.6 Sample age identity (after review)
+- Victor asked for an age key to try. `samples/10-packages/keyed.mdq.age` is the report encrypted to the X25519
+  identity in `samples/10-packages/sample-identity.txt`, which is published on purpose (its first line says so).
+  Paste the file into the identity box to unlock it. Built (and re-encrypted only when its plaintext changes) by
+  `scripts/build_sample_packages.py`.
+- The mdq library only decrypts (`PackageFS(data, identities=, passphrase=)`); it has no writer. Packages are
+  encrypted with the `age` tool (or `rage`, or `pyrage` from Python): the whole `.mdq` ZIP becomes one age file.
+- A package explorer in the files list was built and parked on branch `r6.6-explorer` (Victor: not now).

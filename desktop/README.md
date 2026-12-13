@@ -42,14 +42,15 @@ To also make a `.dmg` for a GitHub release, ask for it explicitly:
 cargo tauri build --bundles app,dmg                 # .dmg lands in target/release/bundle/dmg/
 ```
 
-If that fails with `hdiutil: couldn't unmount "diskN" - Resource busy`, something (usually Finder or Spotlight)
-is holding the temporary disk image open. Eject any leftover `MDQ Reader` volumes and try again:
+If that fails with `hdiutil: couldn't unmount "diskN" - Resource busy`, the step that lays out the DMG window
+in Finder (an AppleScript) is holding the temporary disk image open. Detach what the failed try left behind, then
+build with `CI=true`, which makes Tauri skip that Finder step (the DMG works the same, with a plain window):
 
 ```
-hdiutil info | grep -i "MDQ Reader"                 # any leftover mounts from an earlier try?
-diskutil eject "/Volumes/MDQ Reader"                # repeat for "MDQ Reader 1" etc. if listed
-rm -f target/release/bundle/dmg/rw.*.dmg            # leftover half-made image
-cargo tauri build --bundles app,dmg
+hdiutil info | grep -E "rw\.|/dev/disk"            # find the leftover rw.*.dmg and its /dev/diskN
+hdiutil detach -force /dev/diskN                    # N from the line above; repeat for each one
+find target/release/bundle -name 'rw.*.dmg' -delete # the half-made image(s)
+CI=true cargo tauri build --bundles app,dmg
 ```
 
 ## Try changes quickly

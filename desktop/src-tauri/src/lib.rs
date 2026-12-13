@@ -361,6 +361,20 @@ fn open_urls(app: &AppHandle, urls: Vec<Url>) {
     }
 }
 
+/// R8.3: another launch of the app passed us its command line (`argv[0]` is the program) and its working folder.
+/// Open its path in a new window, or show the start window if it gave none.
+fn second_launch(app: &AppHandle, argv: &[String], cwd: &str) {
+    match launch_path(argv.iter().skip(1)) {
+        Some(path) => open_path(app, Path::new(cwd).join(path)), // join keeps an absolute path as it is
+        None => show_start(app),
+    }
+}
+
+/// The path to open from command-line arguments: the first one that is not an option.
+fn launch_path<'a>(mut args: impl Iterator<Item = &'a String>) -> Option<PathBuf> {
+    args.find(|a| !a.starts_with('-')).map(PathBuf::from)
+}
+
 /// `mdq-reader-app --classify-link ORIGIN URL...`: print what a document window would do with each URL (JSON).
 fn classify_links(args: &[String]) -> i32 {
     let Some(origin) = args.first().and_then(|o| o.parse::<Url>().ok()) else {
@@ -455,9 +469,15 @@ pub fn run() {
         std::process::exit(0);
     }
     // A path on the command line opens directly (also how Linux and Windows "Open with" call the app).
-    let initial: Option<PathBuf> = args.iter().find(|a| !a.starts_with('-')).map(PathBuf::from);
+    let initial: Option<PathBuf> = launch_path(args.iter());
 
     let app = tauri::Builder::default()
+        // R8.3: one app at a time. A second launch (double-clicking a `.mdq` on Linux or Windows starts a new
+        // process) hands its command line to this one and exits; this one opens the path in a new window. It must
+        // be the first plugin, so the second process stops before anything else starts. macOS already sends a
+        // second open to the running app (RunEvent::Opened); there the plugin only catches a second launch from
+        // a terminal.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| second_launch(app, &argv, &cwd)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())

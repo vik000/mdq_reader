@@ -1198,3 +1198,16 @@ review done".
   (tests).
 - Known gap: on Windows, paths would be shown with the `\\?\` prefix that `canonicalize` adds (Windows builds are
   deferred).
+
+## R8.3 One app at a time
+**Decisions**
+- `tauri-plugin-single-instance` (Tauri 2), registered first. A second launch hands its command line and working
+  folder to the running app and exits with 0; the running app opens the path in a new window (a relative path is
+  resolved in the second launch's folder), or shows the start window if no path was given.
+- On Linux the plugin uses the session D-Bus (a name derived from the app identifier); on Windows a named mutex
+  and a hidden message window. Enabled on macOS too, where the system already sends a second open to the running
+  app (RunEvent::Opened, R7.4); there it only catches a second launch from a terminal.
+- The JSON checks (`--app-dir`, `--sidecar-check`, `--classify-link`, `--recent-check`) run before the app is built,
+  so they never talk to a running app.
+- Tests run each scenario inside its own `dbus-run-session` and `xvfb-run`, so they never reach a real session's
+  app. Windows is not tested here (Windows builds are deferred).

@@ -1,0 +1,3 @@
+# A SAMPLE age identity, published on purpose: never use it for anything real.
+# public key: age1ea4zkv22ynuhx54evq9kz4vdxr3dmtk20vdzd36ey0k8nzs48eeqwn5ecw
+AGE-SECRET-KEY-13Q57PENYJ9LXUJEL37L0J54SLERK3S38SRUYDJCGXR45FEWZTE4QA77ZZK

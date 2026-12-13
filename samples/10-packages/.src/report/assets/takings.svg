@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" role="img">
+  <title>Takings by month</title>
+  <rect x="30" y="50" width="60" height="70" fill="#4c8eda"/>
+  <rect x="130" y="45" width="60" height="75" fill="#4c8eda"/>
+  <rect x="230" y="25" width="60" height="95" fill="#2f6db5"/>
+  <text x="60" y="135" font-size="12" text-anchor="middle">Jan</text>
+  <text x="160" y="135" font-size="12" text-anchor="middle">Feb</text>
+  <text x="260" y="135" font-size="12" text-anchor="middle">Mar</text>
+</svg>

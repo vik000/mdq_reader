@@ -27,7 +27,7 @@ import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 
-from mdq_reader.host.mdq_adapter import compile_file
+from mdq_reader.host.packages import PackageStore, compile_document
 from mdq_reader.host.project import default_entry
 from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import render
@@ -124,6 +124,9 @@ def _check(args: argparse.Namespace) -> int:
     problems = 0
     for diagnostics in results.values():
         for d in diagnostics:
+            if d.severity == "info":  # R6.4: e.g. an encrypted package that was not checked
+                print(f"note: {format_diagnostic(d)}", file=sys.stderr)
+                continue
             problems += 1
             print(f"{d.severity}: {format_diagnostic(d)}")
             if d.hint:
@@ -140,7 +143,9 @@ def _render(args: argparse.Namespace) -> int:
     file = root / entry
 
     rich = not args.plain
-    outcome = compile_file(root, entry, rich=rich, snapshot=recorded(root, entry))  # R5.2: replayed, never fetched
+    store = PackageStore(root)
+    entry = store.canonical(entry)  # R6: a package renders its entrypoint
+    _, outcome = compile_document(store, entry, rich=rich, snapshot=recorded(root, entry))  # R5.2: replayed, never fetched
     for d in outcome.diagnostics:
         print(format_diagnostic(d), file=sys.stderr)
         if d.hint:

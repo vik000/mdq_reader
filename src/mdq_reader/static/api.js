@@ -104,6 +104,20 @@ export function revoke(key) {
   return call("POST", "/api/revoke", { document: key });
 }
 
+/** Unlock an encrypted package (R6.4) with `{passphrase}` or `{identity}` (age identity text). `path` is the package
+ *  or any document in it. The key stays in the server's memory only. Resolves to {path, unlocked, diagnostics}. */
+export function unlockPackage(path, { passphrase = null, identity = null }) {
+  const body = { path };
+  if (passphrase !== null) body.passphrase = passphrase;
+  if (identity !== null) body.identity = identity;
+  return call("POST", "/api/unlock", body);
+}
+
+/** Forget an encrypted package's key and its decrypted contents. Resolves to {path, locked}. */
+export function lockPackage(path) {
+  return call("POST", "/api/lock", { path });
+}
+
 /** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");

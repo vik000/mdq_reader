@@ -23,16 +23,18 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.mdq_adapter import compile_file
+from mdq_reader.host.mdq_adapter import ENCRYPTED_HINT
+from mdq_reader.host.packages import PackageStore, compile_document
 from mdq_reader.host.project import default_entry, is_document, list_documents
 from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import element_ids, references, render
 from mdq_reader.render.links import Target, folder_of, resolve
 
-__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "MAX_DOCUMENTS", "Checker", "check_project"]
+__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "LOCKED", "MAX_DOCUMENTS", "Checker", "check_project"]
 
 BROKEN_LINK = "MDQ_READER_BROKEN_LINK"
 BROKEN_IMAGE = "MDQ_READER_BROKEN_IMAGE"
+LOCKED = "MDQ_READER_LOCKED"  # severity "info": an encrypted package the check could not open (R6.4)
 MAX_DOCUMENTS = 500  # documents compiled per check; beyond that, anchors in further targets are not checked
 
 
@@ -66,10 +68,13 @@ class Checker:
     """Checks documents under one root, compiling each link target at most once."""
 
     root: Path
+    store: PackageStore | None = None  # R6: packages under the root (shared with the API, so they open once)
     _pages: dict[str, _Page] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.root = Path(self.root).resolve()
+        if self.store is None:
+            self.store = PackageStore(self.root)
 
     def _inside(self, rel: str) -> Path | None:
         target = (self.root / rel).resolve()
@@ -90,7 +95,10 @@ class Checker:
             return self._remember(document, _analyse(document, markdown))
         if len(self._pages) >= MAX_DOCUMENTS:
             return None
-        return self._remember(document, _analyse(document, compile_file(self.root, document, snapshot=recorded(self.root, document)).markdown))
+        shown = self.store.canonical(document)
+        _, outcome = compile_document(self.store, shown, snapshot=recorded(self.root, shown))
+        # A package compiles its entrypoint: its links are relative to that member (R6.1).
+        return self._remember(document, _analyse(shown, outcome.markdown))
 
     def document_path(self, target: Target) -> str | None:
         """The document a `document` target opens (a folder's index document), or None if there is none."""
@@ -99,8 +107,7 @@ class Checker:
             folder = path.rstrip("/")
             real = self._inside(folder)
             return default_entry(self.root, folder) if real is not None and real.is_dir() else None
-        real = self._inside(path)
-        return path if real is not None and real.is_file() else None
+        return path if self.store.is_file(path) else None
 
     def check(self, document: str, markdown: str) -> tuple[Diagnostic, ...]:
         """Warnings for the links and images of `document`, whose compiled Markdown is `markdown`."""
@@ -145,8 +152,7 @@ class Checker:
                     return f'no heading or anchor "{unquote(target.fragment)}" in {path}'
             return None
         if target.kind == "file":
-            real = self._inside(target.path or "")
-            return None if real is not None and real.is_file() else f"{target.path} does not exist"
+            return None if self.store.is_file(target.path or "") else f"{target.path} does not exist"
         return None  # external
 
     def _image_problem(self, target: Target, written: str) -> str | None:
@@ -156,8 +162,7 @@ class Checker:
             return "it is outside the project folder"
         if target.kind != "image":
             return "not an image type the reader shows (png, jpg, gif, webp, avif, svg)"
-        real = self._inside(target.path or "")
-        return None if real is not None and real.is_file() else f"{target.path} does not exist"
+        return None if self.store.is_file(target.path or "") else f"{target.path} does not exist"
 
 
 def _has_anchor(page: _Page, fragment: str) -> bool:
@@ -169,11 +174,12 @@ def _is_remote(src: str) -> bool:
     return v.startswith("//") or ":" in v.split("/", 1)[0]
 
 
-def check_project(root: str | os.PathLike[str], entry: str | None = None) -> dict[str, tuple[Diagnostic, ...]]:
+def check_project(root: str | os.PathLike[str], entry: str | None = None, store: PackageStore | None = None
+                  ) -> dict[str, tuple[Diagnostic, ...]]:
     """Every document reachable by links from `entry` (default: the root's index document; with none, every
     document in the folder), with its problems: compile errors and broken links. Documents are visited in
     breadth-first order; at most MAX_DOCUMENTS."""
-    checker = Checker(Path(root))
+    checker = Checker(Path(root), store)
     start = entry or default_entry(checker.root)
     queue: deque[str] = deque(
         [start] if start else [e.path for e in list_documents(checker.root).entries if e.kind == "doc"]
@@ -183,8 +189,16 @@ def check_project(root: str | os.PathLike[str], entry: str | None = None) -> dic
         document = queue.popleft()
         if document in results:
             continue
-        outcome = compile_file(checker.root, document, snapshot=recorded(checker.root, document))
+        document = checker.store.canonical(document)  # a package: its entrypoint
+        if document in results:
+            continue
+        _, outcome = compile_document(checker.store, document, snapshot=recorded(checker.root, document))
         if outcome.markdown is None:
+            if len(outcome.diagnostics) == 1 and outcome.diagnostics[0].hint == ENCRYPTED_HINT:
+                # R6.4: an encrypted package cannot be checked without its key; that is not a problem of the project
+                results[document] = (Diagnostic(LOCKED, "an encrypted package: not checked (no key)", document,
+                                                severity="info"),)
+                continue
             results[document] = outcome.diagnostics
             continue
         results[document] = outcome.diagnostics + checker.check(document, outcome.markdown)

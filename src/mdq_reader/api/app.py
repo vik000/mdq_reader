@@ -10,6 +10,9 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
+- R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
+  permission, refresh); the package's own path opens its entrypoint.
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -24,8 +27,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
@@ -38,12 +42,21 @@ from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     Outcome,
     check_policy_layer,
-    compile_file,
     declared_sources,
     document_policy,
     fetch_source,
     rich_profile_supported,
     unit_catalogue_version,
+)
+from mdq_reader.host.packages import (
+    MAX_PASSPHRASE,
+    BadKey,
+    Credential,
+    Located,
+    PackageStore,
+    compile_document,
+    package_view,
+    parse_identities,
 )
 from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
@@ -118,6 +131,27 @@ class RefreshRequest(BaseModel):
     path: str  # root-relative document
 
 
+class UnlockRequest(BaseModel):
+    """A key for an encrypted package (R6.4): a passphrase or age identities (exactly one of them)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str  # the package, or any document in it
+    passphrase: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PASSPHRASE)] | None = None
+    identity: Annotated[str, StringConstraints(min_length=1, max_length=64 * 1024)] | None = None
+
+    def __repr__(self) -> str:  # never print a key
+        return f"UnlockRequest(path={self.path!r})"
+
+    __str__ = __repr__
+
+
+class LockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+
+
 class RevokeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -173,11 +207,20 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
+    store = PackageStore(root)  # R6: packages opened once and kept while unchanged
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
     app.middleware("http")(guard.middleware)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """422 in the page's error shape, WITHOUT the values sent: FastAPI's default answer echoes them, and a
+        request may carry a passphrase or an age identity (R6.4)."""
+        where = "; ".join(f"{'.'.join(str(x) for x in e.get('loc', ())[1:]) or 'body'}: {e.get('msg', 'invalid')}"
+                          for e in exc.errors()[:5])
+        return JSONResponse({"error": {"code": "MDQ_READER_BAD_REQUEST", "message": where}}, status_code=422)
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -202,6 +245,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     def _render_document(req: RenderRequest) -> dict[str, object]:
         rich = req.mode == "rich"
         path = entry if req.path is None else req.path
+        if path is not None and path.endswith("/") and store.locate(path.rstrip("/")) == Located(path.rstrip("/")):
+            path = path.rstrip("/")  # `report.mdq/` is the package itself: its entrypoint, like a folder's index
         if path is not None and (path == "" or path.endswith("/")):
             # A link to a folder (`guides/`) opens its index document.
             folder = path.strip("/")
@@ -213,16 +258,19 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             path = index
         if path is None:
             return {"path": None, "html": "", "diagnostics": []}
+        path = store.canonical(path)  # R6: a package opens its entrypoint, `report.mdq/document.md`
         # R4: exchange rates are read fresh for every render (the file may have changed), like the documents.
         rates = load_rates(root)
         valuation, valuation_problem = choose_valuation(rates, req.valuation)
         # R5.2: recorded source values are replayed offline; opening a document never fetches anything.
         snapshot = load_snapshot(root, path) if _inside(root, path) else None
         notes = tuple(d for d in (rates.problem, valuation_problem, snapshot and snapshot.problem) if d is not None)
-        outcome = compile_file(root, path, rich=rich, inputs=req.inputs, observations=rates.observations,
-                               valuation=valuation.value, show_calc=req.show_calc,
-                               snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
+        _, outcome = compile_document(store, path, rich=rich, inputs=req.inputs, observations=rates.observations,
+                                      valuation=valuation.value, show_calc=req.show_calc,
+                                      snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
+        view = package_view(store, path)
         data = {
+            "package": None if view is None else asdict(view),  # R6.3: the Package section (manifest, members)
             "data": None if outcome.data is None else asdict(outcome.data),
             "inputs": [asdict(i) for i in outcome.inputs],
             # R4.8: inputs the document still needs before it can be shown (not a failure of the document)
@@ -236,6 +284,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "permission": _permission(path, outcome.sources),
             # R5.2: sourced values not recorded yet, when that is why the document cannot be shown
             "needs_refresh": list(outcome.needs_refresh),
+            # R6.4: the document is in an encrypted package with no accepted key yet
+            "needs_key": view is not None and view.state == "locked",
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
@@ -243,7 +293,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         calc = outcome.data.calc if outcome.data is not None and req.show_calc else ()
         html = render(outcome.markdown, document=path, rich=rich, calc=calc)
         # Links and images that go nowhere become warnings (R2.5). A new Checker per request: files change.
-        warnings = Checker(root).check(path, outcome.markdown)
+        warnings = Checker(root, store).check(path, outcome.markdown)
         return {"path": path, "html": html,
                 "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes, *warnings)],
                 "profile": outcome.profile, **data}
@@ -252,7 +302,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     def source(req: SourceRequest) -> dict[str, object]:
         """The text of a document or data file, for the source view. Problems are data, like /api/render."""
         try:
-            src = read_source(root, req.path)
+            src = read_source(root, req.path, store)
         except SourceError as e:
             return {"path": req.path, "text": None, "truncated": False,
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
@@ -276,6 +326,14 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         p = Path(key)
         return p.relative_to(root).as_posix() if p.is_relative_to(root) else key
 
+    def _package(path: str):
+        package, _ = store.resolve(path)
+        return package
+
+    def _exists(path: str) -> bool:
+        """A document the permission and refresh routes may act on: under the root, in the folder or a package."""
+        return _inside(root, path) and store.is_file(path)
+
     def _permission(path: str, sources: tuple) -> dict[str, object] | None:
         """R5.3: what the document asks for, what the user approved, and whether Refresh may fetch."""
         if not sources:
@@ -283,7 +341,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         settings, _ = user.load()
         grant = user.grant_for(_document_key(path))
         allowed = settings.trusted_hosts + (grant.hosts if grant else ())
-        view = document_policy(root, path, settings.layer(allowed), READER_POLICY)
+        view = document_policy(root, path, settings.layer(allowed), READER_POLICY, _package(path))
         if isinstance(view, Diagnostic):
             return {"state": "invalid", "message": view.message, "hosts": [], "missing": [], "trusted": [],
                     "network": settings.network, "grant": None, "requested": None, "effective": None}
@@ -338,9 +396,10 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     def permission(req: PermissionRequest) -> dict[str, object]:
         """Approve (or withdraw) the network request of one document. The hosts approved are the ones its sources
         use, computed here from its declarations: the page never chooses them."""
-        if not _inside(root, req.path) or not (root / req.path).is_file():
+        if not _exists(req.path):
             raise HTTPException(status_code=404)
-        sources = declared_sources(root, req.path)
+        req.path = store.canonical(req.path)
+        sources = declared_sources(root, req.path, _package(req.path))
         key = _document_key(req.path)
         if not req.allow:
             if user.revoke(key):
@@ -359,9 +418,10 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         """Fetch every sourced value of an approved document through mdq's resolver and record them in its
         snapshot (R5.4). All or nothing: if one value fails, the snapshot is left as it was (no stale value is
         mixed with fresh ones, and none replaces a failed one)."""
-        if not _inside(root, req.path) or not (root / req.path).is_file():
+        if not _exists(req.path):
             raise HTTPException(status_code=404)
-        sources = declared_sources(root, req.path)
+        req.path = store.canonical(req.path)
+        sources = declared_sources(root, req.path, _package(req.path))
         permission = _permission(req.path, sources)
         answer: dict[str, object] = {"path": req.path, "refreshed": False, "snapshot": None, "fetched": [],
                                      "diagnostics": [], "permission": permission}
@@ -380,7 +440,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         for s in sources:
             at = clock()
             got = fetch_source(root, req.path, s.name, transport=transport, retrieved_at=at, host_layer=layer,
-                               reader_layer=READER_POLICY, headers={"User-Agent": USER_AGENT})
+                               reader_layer=READER_POLICY, headers={"User-Agent": USER_AGENT},
+                               package=_package(req.path))
             if isinstance(got, Diagnostic):
                 problems.append(got)
                 fetched.append({"name": s.name, "host": s.host, "ok": False, "code": got.code})
@@ -406,6 +467,47 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                      recorded=answer["refreshed"], snapshot=answer["snapshot"])
         return answer
 
+    def _package_of(path: str) -> str:
+        where = store.locate(path)
+        if where.package is None:
+            raise HTTPException(status_code=404)
+        return where.package
+
+    @app.post("/api/unlock")
+    def unlock(req: UnlockRequest) -> dict[str, object]:
+        """Try a key on an encrypted package. Kept in memory for this server only if mdq accepts it: never written,
+        logged or sent back. The audit log records that a package was unlocked, and how, never the key."""
+        package = _package_of(req.path)
+        key = _document_key(package)
+        answer: dict[str, object] = {"path": package, "unlocked": False, "diagnostics": []}
+        try:
+            if (req.passphrase is None) == (req.identity is None):
+                raise BadKey("give a passphrase or an age identity")
+            cred = Credential(passphrase=req.passphrase) if req.passphrase is not None \
+                else Credential(identities=parse_identities(req.identity or ""))
+        except BadKey as e:
+            answer["diagnostics"] = [asdict(Diagnostic("MDQ_READER_BAD_KEY", str(e), path=package,
+                                                       hint="Nothing was tried."))]
+            return answer
+        opened = store.unlock(package, cred)
+        if isinstance(opened, Diagnostic):
+            answer["diagnostics"] = [asdict(opened)]
+            audit.append(clock(), "unlock", document=key, key=cred.kind, ok=False, code=opened.code)
+            return answer
+        answer["unlocked"] = opened.encrypted
+        if opened.encrypted:
+            audit.append(clock(), "unlock", document=key, key=cred.kind, ok=True)
+        return answer
+
+    @app.post("/api/lock")
+    def lock(req: LockRequest) -> dict[str, object]:
+        """Forget the key of a package and its decrypted contents."""
+        package = _package_of(req.path)
+        locked = store.lock(package)
+        if locked:
+            audit.append(clock(), "lock", document=_document_key(package))
+        return {"path": package, "locked": locked}
+
     @app.post("/api/revoke")
     def revoke(req: RevokeRequest) -> dict[str, object]:
         """Withdraw an approval listed in the Settings view (by its stored key)."""
@@ -423,8 +525,13 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return {"records": records, "stored": audit.folder is not None}
 
     @app.get("/doc/{path:path}", include_in_schema=False)
-    def document_file(path: str) -> FileResponse:
+    def document_file(path: str) -> Response:
         media_type = IMAGE_TYPES.get(Path(path).suffix.lower())
+        if media_type is not None and store.locate(path).package is not None:
+            data = store.member_bytes(path)  # R6.2: an image inside a package, from memory
+            if data is None:
+                raise HTTPException(status_code=404)
+            return Response(data, media_type=media_type, headers=_FILE_HEADERS)
         # resolve() follows symlinks and `..`, so the check below sees where the file really is.
         target = (root / path).resolve()
         if media_type is None or not _inside(root, path) or not target.is_file():

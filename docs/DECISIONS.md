@@ -823,3 +823,160 @@ Per feature. Veto by editing or telling me.
   `uv run playwright install webkit && uv run pytest -q -m browser`.
 - mdq PR 4 (E8.1f) must be merged before `r5` goes to main; then pin the merge commit and re-sync the library
   vectors (`uv run python scripts/sync_library_vectors.py ../mdq`).
+
+## R6 plan (decided 2026-12-13)
+- Built unsupervised on the epic branch `r6` like R2-R5: one PR per feature into `r6`, then one PR `r6` -> `main`.
+- Roadmap M6: "Open `.mdq` packages, manifest view, decryption prompts via host key callbacks". Gate: "Round-trip
+  fixture opens; hostile-archive fixtures fail safely; wrong or missing key shows a clean error".
+- Features: R6.1 packages in the host layer, R6.2 packages in the API and page (tree, links, images, source view,
+  sources), R6.3 manifest view, R6.4 encrypted packages (unlock prompt), R6.5 gate.
+- **No library change needed**: mdq already has `PackageFS(data, identities=, passphrase=)` (E7.1-E7.3, E8.1c),
+  which checks the whole archive on open, and `compile`/`source_policy`/`test_source` accept it. Pinned mdq stays
+  `c1d908f`.
+
+## R6.1 Packages in the host layer
+**Decisions**
+- **Which files are packages.** The spec says a `.mdq` MUST be a ZIP archive, but R1-R5 (and every sample) open
+  Markdown text saved as `.mdq`. The reader decides by content: a `*.mdq` whose first bytes are a ZIP header
+  (`PK\x03\x04`, or `PK\x05\x06` for an empty archive) or an `age` header is a package; any other `*.mdq` stays a text
+  document, as before. Every `*.mdq.age` is a package (mdq then says what is wrong with it if it is not one).
+  Nothing else is sniffed.
+- **Addressing.** A package is addressed like a folder: `report.mdq` (its entrypoint), `report.mdq/sections/costs.md`
+  (a member). `PackageStore.locate(path)` finds the first component that is a package file under the root (symlinks
+  resolved, never outside the root, `..` never). The package's own path compiles its entrypoint and the reader then
+  uses the entrypoint's path (`report.mdq/document.md`), so links that mdq exports relative to the compiled member
+  resolve inside the package (the same rule as a folder opening its index document, R2.1).
+- **Opening.** `mdq_adapter.open_package(path, data, passphrase=, identities=)` wraps `mdq.PackageFS`; it is the only
+  place that sees the PackageFS (still the only module importing `mdq`). mdq checks everything on open (hostile
+  names, duplicates, symbolic links, zip bombs, member sizes, manifest, entrypoint); any refusal is ONE diagnostic,
+  `package <path>: <mdq message>`, at the package's path. Members are never extracted to disk.
+- **Inside a package mdq reads only its members**: imports such as `![[../outside.md]]` cannot reach the folder
+  around it. Diagnostics and calc-block locations from mdq are member paths; the adapter prefixes `<package>/`, so a
+  problem in a member points to `report.mdq/sections/bad.md:3`.
+- **Memory.** A package file is read whole (at most 256 MiB, `MAX_PACKAGE_BYTES`; beyond that `MDQ_RESOURCE_LIMIT`)
+  and kept opened in memory while its size and modification time are unchanged (8 packages at most, least recently
+  used dropped first), so clicking between members does not unzip it again.
+- Tests build packages in memory (`tests/r6_helpers.py`, fixed timestamps); hostile archives are written by hand
+  where Python's zipfile would refuse them (duplicates, symbolic links, a 200 MiB zip bomb of a few hundred KB).
+- `pyrage` (dev dependency only) makes `age` test files; the reader itself never encrypts.
+
+**Sacrifices**
+- A leading `/` in a link inside a package still means the project root (R2.2), not the package root.
+
+## R6.2 Packages in the API and page
+**Decisions**
+- One `PackageStore` per server, shared by render, source, `/doc/`, permission, refresh and the link checker, so a
+  package is opened once while it is unchanged.
+- Routes take `<package>/<member>` paths. `POST /api/render` with `report.mdq` or `report.mdq/` answers with the
+  entrypoint's path (`report.mdq/document.md`), so the page, links, snapshots and approvals all use the member path.
+- Files list: `GET /api/tree` gives `kind: "package"` for packages (and lists `*.mdq.age`); the page shows a
+  "package" badge and keeps the package marked while any of its documents is shown. Members are not listed in the
+  tree (the manifest view lists them, R6.3).
+- `GET /doc/<package>/<member>` serves image members from memory with the same headers as files (`sandbox` CSP).
+  `POST /api/source` shows text members (manifest, documents, data); the package itself is "not text".
+- Sources in a package: `document_policy`, `declared_sources` and `fetch_source` read the package; the manifest's
+  `requirements` appear as `report.mdq/manifest.yaml`. Snapshots go to
+  `.mdq-reader/snapshots/<package>/<member>.json` beside the package (a package stays read-only). Approvals are
+  stored under the member's real path (`/abs/report.mdq/document.md`).
+- Link checks (R2.5) look inside packages: a missing member, anchor or image in a package is a warning, links from
+  the folder into a package are followed by `mdq-reader check`.
+- `samples/10-packages`: `report.mdq` ("Harbour cafe, first quarter": manifest metadata and variables, calc, two
+  sections, a YAML data file, an SVG) built from `.src/report/` (hidden, so not in the files list) by
+  `scripts/build_sample_packages.py`: manifest first, then name order, fixed timestamps, so the build is
+  byte-for-byte reproducible (`--check`; a test runs it).
+
+**Sacrifices**
+- `mdq-reader render report.mdq` (the dev tool's static page) cannot show images inside a package (they are not
+  files); `serve` can.
+
+## R6.3 Manifest view
+**Decisions**
+- `POST /api/render` answers with `package` (null outside a package): `path`, `member` shown, `state` (`open`,
+  `locked`: encrypted and no accepted key, `broken`: mdq refused it), `encrypted`, `manifest` (format, version,
+  entrypoint, features), `files` (name, kind, uncompressed size) and `requests` (`requirements`, `security`). Built by
+  `host/packages.py: package_view` from the opened package; nothing is read for a package that does not open.
+- Member kinds decide what the page offers: `document` (`.md`, `.mdq`) opens in the reader, `text` (yaml, json, bib,
+  csv, tsv, txt, toml) opens in the source view, `image` and `other` are listed only.
+- Page: a **Package** section first in the data panel (`static/package.js`): the package path, a manifest table
+  (`encrypted: yes (age)`, the network request marked "(a request)": never a grant), and the files with sizes, the
+  entrypoint and the shown member marked. Manifest metadata (title, author, variables) is already in Variables
+  (`document.*`), so it is not repeated.
+
+## R6.4 Encrypted packages
+**Decisions**
+- **"Decryption prompts via host key callbacks" (roadmap M6)**: mdq takes the key up front
+  (`PackageFS(data, passphrase=, identities=)`), not through a callback. The reader's prompt plays the callback's
+  part: a locked package renders as a card ("This package is encrypted") and the Package section asks for a
+  passphrase or age identities (text like an age identity file: `AGE-SECRET-KEY-1...` lines, `#` comments).
+- `POST /api/unlock {path, passphrase | identity}`: exactly one; identities are checked for form first
+  (`MDQ_READER_BAD_KEY`, "Nothing was tried"), then mdq tries the key. **Only an accepted key is kept**, in the
+  server's memory (`PackageStore`), by the package's real path; a wrong key never replaces a good one. A package that
+  is not encrypted keeps no key. `POST /api/lock {path}` forgets the key and every decrypted copy (cache).
+- **Keys are never written, logged or sent back**: not to disk, not in the audit log (events `unlock` with
+  `key: passphrase|identity`, `ok`, mdq's code; `lock`), not in any answer (`package.key` says only which kind was
+  used), not in `repr()` (`Credential`, `UnlockRequest`). FastAPI's default 422 answer echoes the request's values,
+  so every 422 now answers `{"error": {"code": "MDQ_READER_BAD_REQUEST", "message": "<field>: <problem>"}}` without
+  them (status codes unchanged). The page empties the fields after each try and stores nothing.
+- Keys live per server launch: a second launch (or a restart) asks again. Not shared between projects.
+- **Plaintext**: compiling an encrypted package needs mdq's `allow_plaintext=True`; the reader passes it only for a
+  package the user unlocked in this session (the act of unlocking is the permission). While locked, nothing of the
+  package is served: render, `/doc/` images and the source view all refuse.
+- Wrong or missing key is a clean error: missing -> `MDQ_SECURITY_DENIED` with the hint "Unlock the package...", shown
+  as the card, not as a problem; wrong passphrase or identity -> mdq's message ("the passphrase does not match", "no
+  identity matches the encrypted package") in the unlock form; an identity mdq cannot parse -> `MDQ_READER_BAD_KEY`.
+- `mdq-reader check` cannot open a locked package: it prints a note (`MDQ_READER_LOCKED`, severity `info`) and does not
+  count it as a problem.
+- `samples/10-packages/secret.mdq.age` ("Harbour cafe pay review"): the sample passphrase is `harbour cafe`, written
+  in the sample (never protect anything real with a published passphrase). age encryption is random, so the build
+  script re-encrypts it only when its plaintext changed, and `--check` compares the plaintext.
+
+**Sacrifices**
+- No keychain or identity files from disk yet: the key is typed or pasted each launch (Tauri, R7, can use the OS
+  keychain).
+- A snapshot of a value fetched for an encrypted package is written in plain text in `.mdq-reader/snapshots/`, like
+  any snapshot (it holds fetched values, not package contents).
+- mdq caps the passphrase work factor at 2^20 (its default); a package encrypted with a higher one is refused.
+
+## R6.5 Gate
+**Decisions**
+- "**Round-trip fixture opens**" = `tests/fixtures/r6/roundtrip/` is a folder project (`.mdq.yaml` metadata and
+  variables, calc, callout with highlight, `:::for`, display maths, footnote, a section import, an SVG, a CSV, links
+  with anchors). Packed into a `.mdq` (its `.mdq.yaml` becomes the manifest's metadata), the reader shows exactly
+  what it shows for the folder: same HTML, data, inputs, sources and diagnostics (none) in rich, plain and calc
+  modes, with links, images and paths pointing into the package. Encrypted with age and unlocked: the same again.
+  Members are served byte for byte (source view, images) and unpacking gives the folder's files. Both forms have no
+  broken links. `samples/10-packages` is its build (`--check`).
+- Packing needs a `.md` entrypoint: mdq refuses a `.mdq` entrypoint inside a package ("the entrypoint must be a
+  Markdown file (.md)"), so the R1-R5 samples, whose entries are text `.mdq` files, cannot be packed as they are.
+- "**Hostile-archive fixtures fail safely**" = 13 committed archives in `tests/fixtures/r6/hostile/` (made by
+  `make_hostile.py`): `..` and absolute names, backslashes, duplicates, a symbolic link, a 200 MiB zip bomb, a
+  truncated archive, not a zip, no manifest, a manifest that is not `format: mdq`, an entrypoint that escapes or is
+  missing, a YAML alias bomb in the manifest. For each, through the API: listed as a package; the package, `p/` and
+  `p/document.md` render as ONE diagnostic at the package's path (`state: broken`); nothing of it is served (image,
+  source), approval and unlock refuse; nothing is written anywhere under the temporary folder (sizes compared before
+  and after) or at the absolute name; another document still renders; `mdq-reader check` reports the same. A hostile
+  archive inside an encrypted package fails the same way after the right key, and the key is not kept.
+- "**Wrong or missing key shows a clean error**" = missing: the card (`needs_key`, the hint, not a problem); wrong
+  passphrase, wrong identity, a passphrase for an identity-encrypted file and the reverse, an identity mdq cannot
+  parse, text that is not an identity, a damaged encrypted file: each one diagnostic in the unlock answer (HTTP 200),
+  the package stays locked, and the key appears neither in the answer nor in the audit log.
+- A damaged `.mdq.age` ("the encrypted data was modified or truncated") is no longer shown as "unlock it": the unlock
+  hint is given only when mdq says no key was given.
+- No network: rendering every document of `samples/10-packages` in both modes, before and after unlocking, with the
+  network on and every host trusted, never calls the transport and never resolves a name.
+- Browser tour (Chromium here, WebKit on macOS): folder -> package link -> image from the package -> member link ->
+  Back; a hostile package shows one problem and "cannot be opened"; the files list still works; the encrypted package
+  shows the card, a bad identity gives a message, the passphrase shows it.
+
+**Open**
+- WebKit could not run in the development container. The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.
+
+## R6.6 Sample age identity (after review)
+- Victor asked for an age key to try. `samples/10-packages/keyed.mdq.age` is the report encrypted to the X25519
+  identity in `samples/10-packages/sample-identity.txt`, which is published on purpose (its first line says so).
+  Paste the file into the identity box to unlock it. Built (and re-encrypted only when its plaintext changes) by
+  `scripts/build_sample_packages.py`.
+- The mdq library only decrypts (`PackageFS(data, identities=, passphrase=)`); it has no writer. Packages are
+  encrypted with the `age` tool (or `rage`, or `pyrage` from Python): the whole `.mdq` ZIP becomes one age file.
+- A package explorer in the files list was built and parked on branch `r6.6-explorer` (Victor: not now).

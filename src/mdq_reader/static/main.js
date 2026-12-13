@@ -6,6 +6,8 @@ import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
 import { initPermission } from "./permission.js";
+import { initPackage, packageSection } from "./package.js";
+import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
@@ -159,6 +161,25 @@ function showNeedsRefresh(names, sources) {
   ui.doc.replaceChildren(box);
 }
 
+/** R6.4: a document in an encrypted package says so, and where to unlock it. */
+function showNeedsKey(pkg) {
+  const box = document.createElement("div");
+  box.className = "mdqr-needs-inputs mdqr-needs-key";
+  const title = document.createElement("p");
+  title.className = "title";
+  title.textContent = "This package is encrypted";
+  const what = document.createElement("p");
+  what.textContent = `${pkg.path} can only be shown with its key. Give its passphrase or age identity under `
+    + "Package, on the right. Nothing in it has been read.";
+  box.append(title, what);
+  ui.doc.replaceChildren(box);
+}
+
+/** The diagnostic that only says an encrypted package needs its key (shown as a card instead). */
+function isMissingKey(d) {
+  return d.code === "MDQ_SECURITY_DENIED" && d.hint && d.hint.startsWith("Unlock the package");
+}
+
 /** R4.8: a document that waits for the user's values says so, instead of showing an error and an empty page. */
 function showNeedsInputs(names) {
   const box = document.createElement("div");
@@ -215,7 +236,9 @@ function showOutline() {
 
 function markCurrentFile() {
   for (const [path, button] of fileButtons) {
-    if (path === currentPath) button.setAttribute("aria-current", "page");
+    // R6.2: a package is current while one of its documents is shown (report.mdq/sections/costs.md)
+    const inside = button.dataset.package === "true" && currentPath && currentPath.startsWith(`${path}/`);
+    if (path === currentPath || inside) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
 }
@@ -242,12 +265,13 @@ function buildTree(entries) {
       li.append(details);
       lists.set(entry.path, ul);
     } else {
-      li.className = "doc";
+      li.className = entry.kind === "package" ? "doc package" : "doc";
       const button = document.createElement("button");
       button.type = "button";
       button.className = "file";
-      button.title = entry.path;
+      button.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
       button.textContent = name;
+      button.dataset.package = String(entry.kind === "package");
       button.addEventListener("click", () => openDocument(entry.path));
       li.append(button);
       fileButtons.set(entry.path, button);
@@ -377,6 +401,9 @@ ui.settingsToggle.addEventListener("click", toggleSettings);
 ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
+// R6.3: members listed in the Package section open like files of the project
+initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
+initUnlock({ onChanged: () => load({ keepScroll: true }) }); // R6.4
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
@@ -426,22 +453,25 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       onApply: (values) => applyInputs(shownPath, values),
       onOpenSource: (path, line) => openSource(path, line),
       onValuation: setValuation,
-      extra: [sourcesSection],
+      extra: [packageSection, sourcesSection],
     });
     const needs = result.needs_inputs || [];
     const refresh = result.needs_refresh || [];
-    if (needs.length || refresh.length) {
+    const needsKey = result.needs_key === true;
+    if (needs.length || refresh.length || needsKey) {
       // R4.8, R5.2: the document only waits for values (from the user, or from a refresh). Not a failure: say
       // what is needed, panel open.
       dataShown = true;
     }
     updateDataPanel();
     if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
+    if (needsKey) ui.data.querySelector(".mdqr-unlock .passphrase")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
     showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))
-      && !(refresh.length && isMissingSource(d))));
+      && !(refresh.length && isMissingSource(d)) && !(needsKey && isMissingKey(d))));
     if (result.path === null) showMessage("Pick a document from the files list.");
+    else if (needsKey) showNeedsKey(result.package);
     else if (needs.length) showNeedsInputs(needs);
     else if (refresh.length) showNeedsRefresh(refresh, result.sources.declared);
     else showDocument(result.html);

@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R5.6 gate. R5 complete on branch `r5` (gate: WebKit run on macOS pending), awaiting review.
+**Last update:** R6.5 gate. R6 complete on branch `r6` (gate: WebKit run on macOS pending), awaiting review.
 
 ## Milestones
 
@@ -13,7 +13,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
 | R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
-| R6 Packages | not started | F20, F21 |
+| R6 Packages | done on branch `r6` (gate: WebKit run on macOS pending) | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | not started | stable Rust crates |
 
 ## R1 features
@@ -84,4 +84,16 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5.4 Explicit refresh: pinned HTTPS transport, mdq resolver, snapshot written | done | | 0 |
 | R5.5 Audit log of settings, approvals and fetches | done | | 0 |
 | R5.6 Gate: default deny, no network call on open, offline replay reproduces a refreshed view; `samples/09-sources` | done | | 0 |
+| **Total** | | | **0** |
+
+## R6 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R6.1 Packages in the host layer: which files are packages, `report.mdq/member.md` paths, open with mdq, compile entrypoint and members; hostile archives are diagnostics | done | | 0 |
+| R6.2 Packages in the API and page: files list, links and images inside a package, source view, sources and refresh; `samples/10-packages` | done | | 0 |
+| R6.3 Manifest view: the Package section (manifest, requests, members to open or show) | done | | 0 |
+| R6.4 Encrypted packages: unlock prompt (passphrase or age identity), kept in memory only; wrong or missing key is a clean error | done | | 0 |
+| R6.5 Gate: round-trip fixture, hostile archives, keys; no network; browser tests | done | | 0 |
+| R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |

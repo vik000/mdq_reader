@@ -42,7 +42,11 @@ const ui = {
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
 
-let currentPath = null; // null = the launch document
+// R8.4: the address carries the document being read (`/?doc=guides/setup.md`) unless it is the launch document,
+// so reloading the page (or a desktop window, R8.4/R8.5) comes back to the same document. Only a hint: the server
+// still checks the path against the root, as for any other request.
+let currentPath = new URLSearchParams(window.location.search).get("doc"); // null = the launch document
+let launchPath = null; // the launch document's real path, once known
 let mode = sessionStorage.getItem("mdq-reader-mode") === "plain" ? "plain" : "rich"; // R3.1
 let latest = 0; // number of the newest render request; answers to older ones are dropped
 const fileButtons = new Map(); // root-relative path -> its button in the files list
@@ -442,6 +446,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
+    if (asked === null) launchPath = result.path;
     if (asked === null && result.path !== null && Object.keys(inputsFor(result.path)).length) {
       // The launch document (asked for without a path, e.g. after reloading the tab) has inputs typed earlier
       // in this tab: render it again with them.
@@ -492,10 +497,12 @@ async function load({ keepScroll = false, anchor = null } = {}) {
 }
 
 // Browser Back/Forward move between documents: every history entry carries {path, anchor}. The address bar
-// stays at "/" (plus "#anchor"): the reader has no URL routes, so Tauri (R7) can keep this as it is.
+// stays at "/" (plus "?doc=" for another document than the launch one, R8.4, and "#anchor"): the reader has no URL
+// routes, so Tauri (R7) can keep this as it is.
 function remember(push, anchor) {
   const state = { path: currentPath, anchor: anchor || null };
-  const url = window.location.pathname + (anchor ? `#${anchor}` : "");
+  const query = currentPath && currentPath !== launchPath ? `?doc=${encodeURIComponent(currentPath)}` : "";
+  const url = window.location.pathname + query + (anchor ? `#${anchor}` : "");
   if (push) history.pushState(state, "", url);
   else history.replaceState(state, "", url);
 }

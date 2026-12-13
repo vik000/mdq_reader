@@ -196,6 +196,18 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// R8.4: reload the document window in front, like a browser's Reload. The window keeps its address, so the page
+/// comes back on the same document (`?doc=`), and its token (kept by the page for the tab's lifetime), and
+/// re-reads the files from disk. The start window is not reloaded (it has nothing to re-read).
+fn reload_front_window(app: &AppHandle) {
+    let front = app.webview_windows().into_values().find(|w| w.label().starts_with("doc-") && w.is_focused().unwrap_or(false));
+    if let Some(window) = front {
+        if let Err(e) = window.reload() {
+            eprintln!("mdq-reader-app: cannot reload {}: {e}", window.label());
+        }
+    }
+}
+
 /// `true` if the window may load `to`; otherwise opens it outside the app when that is allowed.
 fn follow_link(to: &Url, origin: &Url) -> bool {
     match classify(to, origin) {
@@ -319,6 +331,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
+    // R8.4: View > Reload (Cmd+R / Ctrl+R) reloads the document window in front.
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[&MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?],
+    )?;
     let window = Submenu::with_items(
         app,
         "Window",
@@ -344,10 +363,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 &PredefinedMenuItem::quit(app, None)?,
             ],
         )?;
-        return Menu::with_items(app, &[&app_menu, &file, &edit, &window]);
+        return Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window]);
     }
     #[allow(unreachable_code)]
-    Menu::with_items(app, &[&file, &edit, &window])
+    Menu::with_items(app, &[&file, &edit, &view, &window])
 }
 
 /// Paths the operating system asks us to open (macOS: double-click or "Open With" in Finder).
@@ -486,6 +505,7 @@ pub fn run() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
+            "reload" => reload_front_window(app),
             id if id.starts_with("recent-") => on_recent_menu(app, id),
             _ => {}
         })

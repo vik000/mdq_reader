@@ -54,6 +54,11 @@ MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run -- ../../samples/06-wiki 
 |---|---|
 | `src-tauri/src/lib.rs` | The app: start window, Open dialogs, one sidecar per document window, cleanup |
 | `src-tauri/src/sidecar.rs` | Starting the sidecar, reading its handshake line, stopping it |
+| `src-tauri/src/links.rs` | What a document window may load; web and mail links go to the system (R7.4) |
+| `src-tauri/src/appdir.rs` | The app's settings folder, the same one the Python server uses (R8.1) |
+| `src-tauri/src/store.rs` | Small JSON files: tolerant reading, atomic writing (R8.2, R8.5) |
+| `src-tauri/src/recent.rs` | Recent files, `recent.json` (R8.2) |
+| `src-tauri/src/session.rs` | Reopen windows, `session.json` and `desktop.json` (R8.5) |
 | `src-tauri/src/main.rs` | Entry point (calls `lib.rs`) |
 | `src-tauri/tauri.conf.json` | App name, identifier, icons, bundled resources (the sidecar folder) |
 | `src-tauri/capabilities/start.json` | What pages may ask the app: only the start window, only the two Open dialogs |
@@ -61,6 +66,22 @@ MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run -- ../../samples/06-wiki 
 | `ui/` | The start window's page |
 | `sidecar_main.py` | What PyInstaller freezes (calls `mdq_reader.sidecar.main`) |
 | `icon-src/icon.png` | Source icon (`scripts/make_app_icon.py`), turned into `src-tauri/icons/` by `cargo tauri icon` |
+
+## Desktop behaviour (R8)
+
+- **Settings folder**: macOS `~/Library/Application Support/dev.mdq.reader` (Linux `~/.config/dev.mdq.reader`,
+  Windows `%APPDATA%\dev.mdq.reader`; `MDQ_READER_HOME` overrides). It holds the server's `settings.json`,
+  `grants.json` and `audit.jsonl`, and the shell's `recent.json`, `session.json` and `desktop.json`. A
+  `~/.mdq-reader` from before R8 is copied there once (it stays, with a `MOVED.txt`).
+- **File > Open Recent** and the start window list the last 10 things opened (paths only; an encrypted package asks
+  for its key again).
+- **View > Reload** (Cmd+R) reloads the window in front and stays on its document.
+- **Windows come back** at the next launch (size, position, document). File > Reopen Windows at Launch turns it
+  off. Closing a window forgets it; quitting keeps them all.
+- **One app**: on Linux and Windows a second launch opens its file in the running app (macOS does this itself).
+
+Checks without a window (used by the tests): `--app-dir`, `--recent-check list|add|remove|prune|clear`,
+`--session-check write|plan|reopen`, besides R7's `--sidecar-check` and `--classify-link`.
 
 ## Rust and Tauri in five minutes (for a Python developer)
 

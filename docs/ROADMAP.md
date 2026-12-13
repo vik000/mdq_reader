@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete. Roadmap 2 (the "mdq_reader — Roadmap 2" doc, R8-R21) started: R8 Desktop polish in progress on branch `r8`.
+**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete. Roadmap 2 (the "mdq_reader — Roadmap 2" doc, R8-R21) started: R8 Desktop polish complete on branch `r8` (Mac run by hand pending), awaiting review.
 
 ## Milestones
 
@@ -15,7 +15,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
-| R8 Desktop polish (Roadmap 2) | in progress on branch `r8` | none |
+| R8 Desktop polish (Roadmap 2) | done on branch `r8` (gate: Mac run by hand pending) | none |
 
 ## R1 features
 
@@ -120,5 +120,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R8.3 One app at a time: a second launch (Linux, Windows) opens its path in a new window of the running app and exits 0 | done | | 0 |
 | R8.4 Reload: View > Reload (Cmd+R) reloads the front document window; the page keeps its token and its document (`/?doc=`) and re-reads the files | done | | 0 |
 | R8.5 Reopen windows: `session.json` kept up to date; windows come back with size, position and document; missing paths skipped with a notice; encrypted packages locked; File > Reopen Windows at Launch | done | | 0 |
-| R8.6 Gate | | | 1 |
-| **Total** | | | **1** |
+| R8.6 Gate: R8 on the frozen backend with no MDQ_READER_HOME (migration once, one process, windows and Recent survive a restart); security review | done | | 0 |
+| **Total** | | | **0** |

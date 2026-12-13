@@ -67,7 +67,7 @@ start=$(date +%s)
 "$APP" "{SAMPLES / '13-loose-documents'}"
 echo "SECOND EXIT $? after $(( $(date +%s) - start ))s"
 wait_sidecars 2 && echo "TWO WINDOWS"
-echo "APPS $(pgrep -c -x mdq-reader-app)"
+echo "APPS $(pgrep -c -s 0 -x mdq-reader-app)"
 kill $FIRST
 wait $FIRST 2>/dev/null
 """)
@@ -102,7 +102,7 @@ for i in $(seq 1 300); do pgrep -P "$FIRST" -f mdq_reader.sidecar >/dev/null && 
 "$APP"
 echo "SECOND EXIT $?"
 sleep 1
-echo "APPS $(pgrep -c -x mdq-reader-app)"
+echo "APPS $(pgrep -c -s 0 -x mdq-reader-app)"
 kill $FIRST
 wait $FIRST 2>/dev/null
 """)

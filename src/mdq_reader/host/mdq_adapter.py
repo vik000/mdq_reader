@@ -140,7 +140,10 @@ def open_package(path: str, data: bytes, *, passphrase: str | None = None,
         return Diagnostic("MDQ_READER_BAD_KEY", f"package {path}: {e}", path=path, hint=KEY_REJECTED_HINT)
     except mdq.MdqError as e:
         d = _diagnostic(e)
-        hint = ENCRYPTED_HINT if e.code == "MDQ_SECURITY_DENIED" and "encrypted" in str(e) else None
+        # Missing key ("...is encrypted and no identity or passphrase was given", "...encrypted with a passphrase and
+        # none was given"), as opposed to a damaged file ("the encrypted data was modified or truncated").
+        missing = e.code == "MDQ_SECURITY_DENIED" and "encrypted" in str(e) and str(e).endswith("was given")
+        hint = ENCRYPTED_HINT if missing else None
         if "passphrase does not match" in str(e) or "no identity matches" in str(e):
             hint = KEY_REJECTED_HINT
         return Diagnostic(d.code, f"package {path}: {d.message}", path=path, hint=hint or d.hint)

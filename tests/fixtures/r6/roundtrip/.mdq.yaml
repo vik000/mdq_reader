@@ -1,0 +1,6 @@
+title: Round trip
+author: Rui
+variables:
+  seats: 24
+  price: 7.25 EUR
+  dishes: [soup, bread, tart]

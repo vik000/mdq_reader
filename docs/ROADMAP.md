@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R7.5 gate. R7 complete on branch `r7` (gate: Mac app build and WebKit run on macOS pending), awaiting review. (R7 in progress on branch `r7`).
+**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete: R7 merged to `main` (PR 60, samples PR 62) after Victor built and used the Mac app. Next roadmap (R8+) is being planned in the "mdq_reader — Roadmap 2" doc.
 
 ## Milestones
 
@@ -14,7 +14,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
 | R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
-| R7 Tauri app | done on branch `r7` (gate: Mac build and WebKit run pending) | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
+| R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 
 ## R1 features
 

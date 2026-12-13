@@ -648,8 +648,8 @@ Per feature. Veto by editing or telling me.
 - **Library change (mdq PR 4, E8.1f)**: the reader must show a document's `requirements.network/hosts` as a request
   and log the policy it applies, but only `test_source` (which fetches) knew the combined requests.
   `mdq.source_policy(entry, fs, host_policy, library_policy)` returns them per file, combined, and the effective
-  policy, offline. The reader pins `b31ed38`, the head of that PR's branch `claude/project-thread-wcbez8`; once
-  Victor merges it, pin the merge commit on master and re-sync the library vectors (same 86 cases).
+  policy, offline. The reader first pinned `b31ed38` (that PR's head); after Victor merged it (R5.7)
+  the pin moved to the merge commit `c1d908f` on master and the library vectors were re-synced (same 86 cases).
 - **Who decides what (roadmap rule "policy lives in the reader, default deny")**: mdq computes the policy and makes
   every request (DNS check, pinned address, limits, redirects); the reader supplies the two trusted layers and the
   transport. Trusted layers: the user's (settings + approvals, R5.1/R5.3) and the reader's own ceiling

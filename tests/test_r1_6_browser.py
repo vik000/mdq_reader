@@ -16,6 +16,7 @@ import uvicorn
 from mdq_reader.api.app import create_app
 from mdq_reader.api.security import Guard, new_token
 from mdq_reader.cli import bind_loopback
+from r7_helpers import SidecarServed, gate_sidecar
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 expect = playwright_api.expect
@@ -75,7 +76,9 @@ def serve():
     started: list[Served] = []
 
     def start(root: Path, entry: str) -> Served:
-        s = Served(root, entry)
+        # R7.5: MDQ_READER_GATE_SIDECAR runs these gates against the frozen desktop backend (tests/r7_helpers.py).
+        exe = gate_sidecar()
+        s = SidecarServed(exe, root, entry) if exe else Served(root, entry)
         started.append(s)
         return s
 

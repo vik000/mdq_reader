@@ -980,3 +980,45 @@ Per feature. Veto by editing or telling me.
 - The mdq library only decrypts (`PackageFS(data, identities=, passphrase=)`); it has no writer. Packages are
   encrypted with the `age` tool (or `rage`, or `pyrage` from Python): the whole `.mdq` ZIP becomes one age file.
 - A package explorer in the files list was built and parked on branch `r6.6-explorer` (Victor: not now).
+
+## R7 plan (decided 2026-12-13)
+- Built unsupervised on the epic branch `r7`: one PR per feature into `r7`, then one PR `r7` -> `main`.
+- **Changed from the roadmap doc** (agreed with Victor 2026-12-13): the doc said M7 ports the backend to Rust
+  (comrak + ammonia). Instead, R7 is a **thin Tauri shell** around the same page, with the same Python server bundled
+  as a "sidecar" (a child process the app starts). Reasons: no second renderer to keep in step; bundling Python is
+  the riskiest part, so it is tackled first, before more features are built on it.
+- **Later, the same page and server also become a hosted web app.** So the page must never assume it runs on the
+  desktop. Decision: **the page gets no native API at all** (no Tauri `invoke`, no `window.__TAURI__`). Everything
+  desktop-specific (open dialog, menus, links to the outside, starting and stopping the server) lives in the Rust
+  shell, and the shell talks to the backend only through the sidecar protocol (R7.1). The page stays a plain web
+  page served by the server, unchanged. This also keeps native powers away from the one place that shows
+  untrusted documents.
+  - Sacrifice: features that need the page to ask the shell for something (e.g. a "Save as" button inside the page)
+    are not possible yet. When one is needed (editing, v2), add ONE small `host.js` module with a browser and a
+    desktop implementation, chosen at start-up, like `api.js` is for the server.
+- Out of scope (v2 or undecided): editing, sync, how the web app and the desktop app "connect", code signing and
+  notarisation, auto-update.
+- Features: R7.1 sidecar, R7.2 Python bundle, R7.3 Tauri shell, R7.4 desktop behaviour (links, menus, title),
+  R7.5 gate (earlier browser tests against the bundled build).
+
+## R7.1 Sidecar
+**Decisions**
+- `python -m mdq_reader.sidecar PATH [--root DIR]` runs the same locked-down server as `mdq-reader serve` (127.0.0.1,
+  per-launch token, Host/Origin checks, CSP). No new console script: the sidecar is internal, not a product CLI.
+- **Handshake**: exactly one line on stdout, `MDQ-READER-READY {json}` (protocol 1: url, port, root, entry,
+  version) once the server accepts connections, or `MDQ-READER-ERROR {json}` (code, message) and exit 2. Nothing
+  else ever goes to stdout; logs go to stderr. The shell opens `url` (token in the `#t=` fragment, as before).
+- **It can never outlive the app**: it stops when its stdin is closed. The shell keeps that pipe open and never
+  writes to it, so when the shell exits or crashes the OS closes it. Works the same on macOS, Linux and Windows
+  (no parent-PID polling). SIGTERM and Ctrl+C also stop it.
+- One sidecar per opened file or folder (per window). The server's root is fixed at launch, as with `serve`, so
+  nothing in the server had to change; opening something else starts another sidecar.
+- `--self-test` checks a build has what it needs (mdq's compiled core with the rich profile, the page and its
+  vendored KaTeX and Mermaid, a real render, the server stack) and prints JSON. Used to test the bundle (R7.2).
+- `launch.py` now holds `locate`, `default_root` and `bind_loopback`, shared by `cli.py` and the sidecar, so the
+  app never imports the development tool (tested). `cli.py` re-exports the old names.
+- Settings, grants and the audit log stay in `~/.mdq-reader` (or `$MDQ_READER_HOME`), shared with `serve`.
+
+**Open**
+- On macOS an app would normally keep settings in `~/Library/Application Support/`. Kept `~/.mdq-reader` so the
+  dev server and the app share settings; can move later.

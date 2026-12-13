@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** R6.5 gate. R6 complete on branch `r6` (gate: WebKit run on macOS pending), awaiting review.
+**Last update:** R7.1 sidecar (R7 in progress on branch `r7`).
 
 ## Milestones
 
@@ -12,9 +12,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R2 Navigate a project | done | F03-F07: done in mdq 0b20746 |
 | R3 Rich content | done | F09, F10: done in mdq 0b20746; export profile `rich` (mdq E5.5): mdq 9ae8575 |
 | R4 Variables and calculations | done | F08, F11-F15: done in mdq 0b20746; calc provenance and `unit_catalogue()` (mdq E8.1e, PR 3): mdq 4e93132 |
-| R5 Sources and policy | done on branch `r5` (gate: WebKit run on macOS pending) | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
-| R6 Packages | done on branch `r6` (gate: WebKit run on macOS pending) | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
-| R7 Tauri app | not started | stable Rust crates |
+| R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
+| R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
+| R7 Tauri app | in progress on branch `r7` | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 
 ## R1 features
 
@@ -97,3 +97,14 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.5 Gate: round-trip fixture, hostile archives, keys; no network; browser tests | done | | 0 |
 | R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | **Total** | | | **0** |
+
+## R7 features
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R7.1 Sidecar: `python -m mdq_reader.sidecar PATH`, one-line handshake, stops when the app goes, `--self-test` | done | | 0 |
+| R7.2 Python bundle: the sidecar as a self-contained folder (PyInstaller), self-tested | not started | | 1 |
+| R7.3 Tauri shell: window, Open dialog, sidecar started and stopped with the window | not started | | 1 |
+| R7.4 Desktop behaviour: external links in the system browser, menus, window title | not started | | 1 |
+| R7.5 Gate: earlier browser tests against the bundled sidecar; app builds on macOS | not started | | 1 |
+| **Total** | | | **4** |

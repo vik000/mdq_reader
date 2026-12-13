@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from test_r7_3_shell import TAURI, alive, find_app, wait_for
+from test_r7_3_shell import TAURI, alive, find_app
 
 REPO = Path(__file__).resolve().parents[1]
 SAMPLES = REPO / "samples"

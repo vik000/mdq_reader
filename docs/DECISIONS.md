@@ -1211,3 +1211,18 @@ review done".
   so they never talk to a running app.
 - Tests run each scenario inside its own `dbus-run-session` and `xvfb-run`, so they never reach a real session's
   app. Windows is not tested here (Windows builds are deferred).
+
+## R8.4 Reload
+**Decisions**
+- View > Reload (Cmd+R on macOS, Ctrl+R elsewhere) reloads the document window in front with the web view's own
+  reload, exactly like a browser's Reload. The start window is not reloaded.
+- **The page keeps its token** across a reload: `api.js` keeps it in `sessionStorage` for the tab's (window's)
+  lifetime, as since R1.4. No change was needed.
+- **Small page change (not desktop-specific)**: the address now names the document being read, `/?doc=<path>`,
+  unless it is the launch document (which keeps `/`). Before, the address was always `/` and a reload went back to
+  the launch document. Needed by R8.5 too: the shell reads the document of each window from its address. The
+  query is only a hint for the page: the server checks the path against the root as for any request (a test
+  tries `?doc=../secret.md`). A hosted web app gets shareable links to a document for free.
+  - Deviation from the Roadmap 2 doc ("nothing changes in the page"): needed for the window to come back on the
+    same document; the page still has no native API.
+- The page's own Reload button and `r` key (R1.4: re-render without reloading the page) are unchanged.

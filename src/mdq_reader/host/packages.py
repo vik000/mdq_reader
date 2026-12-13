@@ -138,6 +138,36 @@ class PackageStore:
             for key in [k for k in self._cache if k[0] == real]:
                 del self._cache[key]
 
+    def canonical(self, path: str) -> str:
+        """The document `path` opens: a package's own path gives its entrypoint's (`report.mdq/document.md`), so
+        relative links, snapshots and approvals use the member's path. Other paths are returned as they are."""
+        where = self.locate(path)
+        if where.package is None or where.member != "":
+            return path
+        opened = self.open(where.package)
+        return opened.entry_path if isinstance(opened, Package) else path
+
+    def is_file(self, path: str) -> bool:
+        """True if root-relative `path` is a file: in the folder (under the root), a package, or a member of a
+        package that opens (a locked or broken package has no members as far as links are concerned)."""
+        where = self.locate(path)
+        if where.package is None:
+            real = (self.root / path.lstrip("/")).resolve()
+            return real.is_relative_to(self.root) and real.is_file()
+        if where.member == "":
+            return True
+        opened = self.open(where.package)
+        return isinstance(opened, Package) and opened.read(where.member) is not None
+
+    def member_bytes(self, path: str) -> bytes | None:
+        """The bytes of the package member at root-relative `path`; None if `path` is not inside a package, or the
+        package does not open, or it has no such member."""
+        where = self.locate(path)
+        if where.package is None or where.member == "":
+            return None
+        opened = self.open(where.package)
+        return opened.read(where.member) if isinstance(opened, Package) else None
+
     def resolve(self, path: str) -> tuple[Package | None, Diagnostic | None]:
         """For a root-relative document path: the opened package it is in (None for a folder document), or the
         diagnostic saying why that package cannot be opened."""

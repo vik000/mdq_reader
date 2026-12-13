@@ -862,3 +862,29 @@ Per feature. Veto by editing or telling me.
 
 **Sacrifices**
 - A leading `/` in a link inside a package still means the project root (R2.2), not the package root.
+
+## R6.2 Packages in the API and page
+**Decisions**
+- One `PackageStore` per server, shared by render, source, `/doc/`, permission, refresh and the link checker, so a
+  package is opened once while it is unchanged.
+- Routes take `<package>/<member>` paths. `POST /api/render` with `report.mdq` or `report.mdq/` answers with the
+  entrypoint's path (`report.mdq/document.md`), so the page, links, snapshots and approvals all use the member path.
+- Files list: `GET /api/tree` gives `kind: "package"` for packages (and lists `*.mdq.age`); the page shows a
+  "package" badge and keeps the package marked while any of its documents is shown. Members are not listed in the
+  tree (the manifest view lists them, R6.3).
+- `GET /doc/<package>/<member>` serves image members from memory with the same headers as files (`sandbox` CSP).
+  `POST /api/source` shows text members (manifest, documents, data); the package itself is "not text".
+- Sources in a package: `document_policy`, `declared_sources` and `fetch_source` read the package; the manifest's
+  `requirements` appear as `report.mdq/manifest.yaml`. Snapshots go to
+  `.mdq-reader/snapshots/<package>/<member>.json` beside the package (a package stays read-only). Approvals are
+  stored under the member's real path (`/abs/report.mdq/document.md`).
+- Link checks (R2.5) look inside packages: a missing member, anchor or image in a package is a warning, links from
+  the folder into a package are followed by `mdq-reader check`.
+- `samples/10-packages`: `report.mdq` ("Harbour cafe, first quarter": manifest metadata and variables, calc, two
+  sections, a YAML data file, an SVG) built from `.src/report/` (hidden, so not in the files list) by
+  `scripts/build_sample_packages.py`: manifest first, then name order, fixed timestamps, so the build is
+  byte-for-byte reproducible (`--check`; a test runs it).
+
+**Sacrifices**
+- `mdq-reader render report.mdq` (the dev tool's static page) cannot show images inside a package (they are not
+  files); `serve` can.

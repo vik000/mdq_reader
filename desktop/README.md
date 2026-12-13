@@ -1,0 +1,84 @@
+# MDQ Reader desktop app (R7)
+
+A thin native shell, made with [Tauri 2](https://v2.tauri.app/), around the same reader page you use in the
+browser. The page and its Python server are not rewritten: the app starts the server as a child process (the
+"sidecar") and shows its page in a native window.
+
+```
+┌──────────── MDQ Reader.app ─────────────┐
+│  Rust shell (desktop/src-tauri)         │   start window, Open dialogs, one window per document
+│    │ starts, reads ONE stdout line,     │
+│    │ closes stdin to stop               │
+│    ▼                                    │
+│  Python sidecar (PyInstaller folder)    │   the same FastAPI server as `mdq-reader serve`
+│    = mdq_reader + mdq + Python itself   │   on 127.0.0.1 with a per-launch token
+└─────────────────────────────────────────┘
+```
+
+## Build it on your Mac
+
+Once: Xcode command line tools (`xcode-select --install`), Rust (`rustup`), and the Tauri command:
+
+```
+cargo install tauri-cli --version "^2" --locked
+```
+
+Then, from the repository root:
+
+```
+uv sync
+uv run python scripts/build_sidecar.py --check      # the Python backend, ~15 s; prints its self-test
+cd desktop/src-tauri
+cargo tauri build                                   # ~3-5 min the first time
+open "target/release/bundle/macos/MDQ Reader.app"
+```
+
+`cargo tauri build` also makes a `.dmg` in `target/release/bundle/dmg/`. The app is not signed, so macOS only
+runs it on the machine that built it (a downloaded copy would be blocked by Gatekeeper).
+
+## Try changes quickly
+
+No need to rebuild the Python bundle while working on Python code: point the app at your development Python.
+
+```
+cd desktop/src-tauri
+MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run                         # start window
+MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run -- ../../samples/06-wiki  # open a folder directly
+```
+
+`MDQ_READER_SIDECAR=/path/to/mdq-reader-sidecar` uses a specific built backend instead.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `src-tauri/src/lib.rs` | The app: start window, Open dialogs, one sidecar per document window, cleanup |
+| `src-tauri/src/sidecar.rs` | Starting the sidecar, reading its handshake line, stopping it |
+| `src-tauri/src/main.rs` | Entry point (calls `lib.rs`) |
+| `src-tauri/tauri.conf.json` | App name, identifier, icons, bundled resources (the sidecar folder) |
+| `src-tauri/capabilities/start.json` | What pages may ask the app: only the start window, only the two Open dialogs |
+| `src-tauri/build.rs` | Tauri's build step; declares our commands so they are denied unless allowed |
+| `ui/` | The start window's page |
+| `sidecar_main.py` | What PyInstaller freezes (calls `mdq_reader.sidecar.main`) |
+| `icon-src/icon.png` | Source icon (`scripts/make_app_icon.py`), turned into `src-tauri/icons/` by `cargo tauri icon` |
+
+## Rust and Tauri in five minutes (for a Python developer)
+
+- **Cargo** is Rust's `uv` + `pyproject.toml`: `Cargo.toml` lists dependencies ("crates"), `cargo build` compiles,
+  `cargo run` compiles and runs. `target/` is the build folder (like `dist/` + caches).
+- **Tauri** gives the app a native window with the operating system's own web view (WebKit on macOS, the same
+  engine as Safari, which is why the WebKit browser tests matter). It does not bundle a browser.
+- A **command** (`#[tauri::command] fn open_file`) is a Rust function a page may call from JavaScript with
+  `invoke("open_file")`. **Capabilities** (`capabilities/*.json`) say which window may call which command. Only the
+  start window may call ours; document windows can call nothing.
+- **Ownership**: each value has one owner, and when the owner goes away the value is cleaned up (`Drop`, like a
+  `with` block's exit that can't be forgotten). We keep each sidecar in a map keyed by its window; when the window
+  is closed we remove it, its `Drop` closes the pipe, and the server stops.
+- **`Result<T, E>`** replaces exceptions: a function returns either `Ok(value)` or `Err(error)`, and `?` means
+  "if this is an error, return it now".
+
+## Why the page gets no native API
+
+The same page will also run in the browser (`mdq-reader serve`) and, later, as a hosted web app. Everything
+desktop-specific stays in the Rust shell; the page never checks whether it runs on the desktop. It also keeps native
+powers away from the one place that shows untrusted documents. See `docs/DECISIONS.md` (R7 plan).

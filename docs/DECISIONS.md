@@ -936,3 +936,38 @@ Per feature. Veto by editing or telling me.
 - A snapshot of a value fetched for an encrypted package is written in plain text in `.mdq-reader/snapshots/`, like
   any snapshot (it holds fetched values, not package contents).
 - mdq caps the passphrase work factor at 2^20 (its default); a package encrypted with a higher one is refused.
+
+## R6.5 Gate
+**Decisions**
+- "**Round-trip fixture opens**" = `tests/fixtures/r6/roundtrip/` is a folder project (`.mdq.yaml` metadata and
+  variables, calc, callout with highlight, `:::for`, display maths, footnote, a section import, an SVG, a CSV, links
+  with anchors). Packed into a `.mdq` (its `.mdq.yaml` becomes the manifest's metadata), the reader shows exactly
+  what it shows for the folder: same HTML, data, inputs, sources and diagnostics (none) in rich, plain and calc
+  modes, with links, images and paths pointing into the package. Encrypted with age and unlocked: the same again.
+  Members are served byte for byte (source view, images) and unpacking gives the folder's files. Both forms have no
+  broken links. `samples/10-packages` is its build (`--check`).
+- Packing needs a `.md` entrypoint: mdq refuses a `.mdq` entrypoint inside a package ("the entrypoint must be a
+  Markdown file (.md)"), so the R1-R5 samples, whose entries are text `.mdq` files, cannot be packed as they are.
+- "**Hostile-archive fixtures fail safely**" = 13 committed archives in `tests/fixtures/r6/hostile/` (made by
+  `make_hostile.py`): `..` and absolute names, backslashes, duplicates, a symbolic link, a 200 MiB zip bomb, a
+  truncated archive, not a zip, no manifest, a manifest that is not `format: mdq`, an entrypoint that escapes or is
+  missing, a YAML alias bomb in the manifest. For each, through the API: listed as a package; the package, `p/` and
+  `p/document.md` render as ONE diagnostic at the package's path (`state: broken`); nothing of it is served (image,
+  source), approval and unlock refuse; nothing is written anywhere under the temporary folder (sizes compared before
+  and after) or at the absolute name; another document still renders; `mdq-reader check` reports the same. A hostile
+  archive inside an encrypted package fails the same way after the right key, and the key is not kept.
+- "**Wrong or missing key shows a clean error**" = missing: the card (`needs_key`, the hint, not a problem); wrong
+  passphrase, wrong identity, a passphrase for an identity-encrypted file and the reverse, an identity mdq cannot
+  parse, text that is not an identity, a damaged encrypted file: each one diagnostic in the unlock answer (HTTP 200),
+  the package stays locked, and the key appears neither in the answer nor in the audit log.
+- A damaged `.mdq.age` ("the encrypted data was modified or truncated") is no longer shown as "unlock it": the unlock
+  hint is given only when mdq says no key was given.
+- No network: rendering every document of `samples/10-packages` in both modes, before and after unlocking, with the
+  network on and every host trusted, never calls the transport and never resolves a name.
+- Browser tour (Chromium here, WebKit on macOS): folder -> package link -> image from the package -> member link ->
+  Back; a hostile package shows one problem and "cannot be opened"; the files list still works; the encrypted package
+  shows the card, a bad identity gives a message, the passphrase shows it.
+
+**Open**
+- WebKit could not run in the development container. The gate needs one run on macOS:
+  `uv run playwright install webkit && uv run pytest -q -m browser`.

@@ -46,7 +46,7 @@ from mdq_reader.host.mdq_adapter import (
     rich_profile_supported,
     unit_catalogue_version,
 )
-from mdq_reader.host.packages import Located, PackageStore, compile_document
+from mdq_reader.host.packages import Located, PackageStore, compile_document, package_view
 from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
@@ -228,7 +228,9 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         _, outcome = compile_document(store, path, rich=rich, inputs=req.inputs, observations=rates.observations,
                                       valuation=valuation.value, show_calc=req.show_calc,
                                       snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
+        view = package_view(store, path)
         data = {
+            "package": None if view is None else asdict(view),  # R6.3: the Package section (manifest, members)
             "data": None if outcome.data is None else asdict(outcome.data),
             "inputs": [asdict(i) for i in outcome.inputs],
             # R4.8: inputs the document still needs before it can be shown (not a failure of the document)

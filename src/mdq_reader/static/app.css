@@ -164,3 +164,16 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .mdqr-permission .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .mdqr-permission .actions button { font: inherit; padding: 0.15rem 0.7rem; }
 .mdqr-permission .refresh-note.bad { color: var(--bad); font-style: normal; }
+
+/* R6.3: the Package section */
+.mdqr-package-path { margin: 0 0 0.4rem; font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+.data-panel h3 { margin: 0.6rem 0 0.2rem; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.mdqr-members { list-style: none; margin: 0; padding: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-members li { display: flex; gap: 0.4rem; align-items: baseline; padding: 0.05rem 0; }
+.mdqr-members .member { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  flex: 1 1 auto; text-align: left; }
+.mdqr-members button.member { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; }
+.mdqr-members button.member:hover { text-decoration: underline; }
+.mdqr-members button.member[aria-current="page"] { font-weight: 600; }
+.mdqr-members .entrypoint .member::after { content: " (entrypoint)"; color: var(--muted); font-family: system-ui, sans-serif; }
+.mdqr-members .size { color: var(--muted); font-size: 0.85em; flex: none; }

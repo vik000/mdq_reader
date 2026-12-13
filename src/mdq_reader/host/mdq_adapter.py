@@ -122,6 +122,7 @@ class Package:
 
 
 ENCRYPTED_HINT = "Unlock the package with its passphrase or age identity under Package, on the right."
+KEY_REJECTED_HINT = "The key was not accepted: try again with another passphrase or identity."
 
 
 def open_package(path: str, data: bytes, *, passphrase: str | None = None,
@@ -136,7 +137,7 @@ def open_package(path: str, data: bytes, *, passphrase: str | None = None,
         d = _diagnostic(e)
         hint = ENCRYPTED_HINT if e.code == "MDQ_SECURITY_DENIED" and "encrypted" in str(e) else None
         if "passphrase does not match" in str(e) or "no identity matches" in str(e):
-            hint = "The key was not accepted: try again with another passphrase or identity."
+            hint = KEY_REJECTED_HINT
         return Diagnostic(d.code, f"package {path}: {d.message}", path=path, hint=hint or d.hint)
     return Package(path, dict(fs.manifest), fs.entrypoint, tuple(fs.files), fs.encrypted, dict(fs.metadata),
                    dict(fs.requests), fs)

@@ -135,4 +135,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.5 Drop files or folders on the explorer to copy them into the project | done | | 0 |
 | R9.6 Gate: full suite, security review, docs | done | | 0 |
 | R9.7 Fixes from the Mac run: settings folder ignores XDG on macOS, desktop tests use the newest build | done | | 0 |
+| R9.8 WebKit drop fix: dropped files read with getAsFile(), entries only for folders | done | | 0 |
 | **Total** | | | **0** |

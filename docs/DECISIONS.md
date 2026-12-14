@@ -1427,3 +1427,10 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   `MDQ_READER_APP` still overrides.
 - **R9.2 folded-folders test waits for the save**: the browser fires `toggle` a moment after the click, and a fast
   reload could come first (deliberate edit of the R9.2 test). The app behaves the same.
+
+## R9.8 WebKit drop fix (Victor's run)
+- WebKit gave the R9.5 test's dropped files a file-system entry with no file behind it ("Path does not exist").
+  A dropped file is now always read with `getAsFile()` (every browser gives it during the drop); entries are used
+  only for folders, and for a file only if there is no file object at all.
+- I could not run WebKit here; the fix is checked in Chromium with entry-like objects (tests/test_r9_8) and needs
+  Victor's WebKit run.

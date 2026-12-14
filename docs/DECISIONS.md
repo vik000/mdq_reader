@@ -1456,3 +1456,10 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   window's size again (one pixel wider, then back), which makes WKWebView take the window's real size. Matches a
   known WKWebView startup glitch (WebKit bug 228115); not reproducible on Linux. If it persists, next step: build
   the start window hidden and show it after the resize.
+
+## R9.13 Start window content off to the right: the real cause
+- A long path in Recent (a test folder) made the start page's grid column as wide as that unbroken line, so the
+  centred content slid right, past the 560-point window. Fixed in start.css (`grid-template-columns:
+  minmax(0, 1fr)`): the column is the window's width and long paths are cut with "…". Test: tests/test_r9_13.
+- R9.12 (re-applying the window size) was a wrong guess and is removed. R9.10 (the message after the windows)
+  stays: harmless, and the message no longer covers a half-built window.

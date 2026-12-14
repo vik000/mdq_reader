@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
@@ -409,10 +409,22 @@ fn show_start(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, START, WebviewUrl::App("index.html".into()))
         .title("MDQ Reader")
-        .inner_size(560.0, 560.0)
+        .inner_size(START_SIZE, START_SIZE)
         .resizable(false)
+        // R9.12: on Victor's Mac the start page was laid out wider than its window (the content sat off to the
+        // right; a known WKWebView startup glitch). Once the page has loaded, set the size again, one pixel off
+        // and back, which makes the web view take the window's real size.
+        .on_page_load(|window, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = window.set_size(tauri::LogicalSize::new(START_SIZE + 1.0, START_SIZE));
+                let _ = window.set_size(tauri::LogicalSize::new(START_SIZE, START_SIZE));
+            }
+        })
         .build();
 }
+
+/// The start window's size (logical pixels, i.e. points on a Mac).
+const START_SIZE: f64 = 560.0;
 
 /// R9.4: at most this many windows open from one drop (dropping a whole folder's contents by mistake must not start
 /// hundreds of servers).

@@ -1415,3 +1415,15 @@ Mac app are Victor's run (the container cannot install WebKit).
 
 **Not done in R9** (possible later): moving or renaming files inside the Explorer, a progress bar for big drops,
 undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics move down by one.
+
+## R9.7 Fixes from Victor's Mac run
+- **Settings folder on macOS ignores `XDG_CONFIG_HOME`.** Recent platformdirs (4.14.10 here) honours XDG variables
+  on macOS too, while the shell (appdir.rs) uses `~/Library/Application Support` always. A Mac with
+  `XDG_CONFIG_HOME` set would have split the settings in two. `userdir.app_dir` now writes the macOS folder out
+  itself; Linux and Windows are unchanged.
+- **Desktop tests use the newest build.** `find_app` (tests/test_r7_3_shell.py) took `target/debug` before
+  `target/release`, so an old debug build hid the new `cargo tauri build` and the R9.3/R9.4 shell tests ran
+  against old code (deliberate edit of that existing test helper). It now takes the most recently built one;
+  `MDQ_READER_APP` still overrides.
+- **R9.2 folded-folders test waits for the save**: the browser fires `toggle` a moment after the click, and a fast
+  reload could come first (deliberate edit of the R9.2 test). The app behaves the same.

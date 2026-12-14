@@ -34,11 +34,13 @@ MOVED_NOTE = "MOVED.txt"
 def app_dir(system: str | None = None) -> Path:
     """The operating system's settings folder for the app. `system` is `sys.platform` (a parameter for tests)."""
     system = sys.platform if system is None else system
+    if system == "darwin":
+        # Written out instead of platformdirs.macos: recent platformdirs versions (seen with 4.14.10) honour XDG_CONFIG_HOME on macOS
+        # too, and the shell (appdir.rs) does not, so a Mac with XDG_CONFIG_HOME set would get two folders (R9.7).
+        return Path(os.path.expanduser("~")) / "Library" / "Application Support" / APP_ID
     # Each platformdirs class is chosen explicitly (not `platformdirs.user_config_dir`, which picks by the running
     # system) so tests can ask for any of the three. appauthor=False: no "vendor" folder level on Windows.
-    if system == "darwin":
-        from platformdirs.macos import MacOS as Dirs
-    elif system == "win32":
+    if system == "win32":
         from platformdirs.windows import Windows as Dirs
     else:
         from platformdirs.unix import Unix as Dirs

@@ -157,6 +157,10 @@ def test_folded_folders_are_remembered(serve, open_page, wiki):
     p = w.page
     p.locator("#mdqr-tree li[data-path='reference'] > details > summary").click()
     expect(p.locator("#mdqr-tree .file", has_text="api.md")).to_be_hidden()
+    # The browser fires `toggle` (which saves the folded folders) a moment after the click; wait for the save, or
+    # a fast reload can come first (seen on Victor's Mac).
+    p.wait_for_function("() => Object.keys(localStorage).some((k) => k.startsWith('mdq-reader-folded:') "
+                        "&& localStorage.getItem(k).includes('reference'))")
     p.reload()
     rendered(p)
     expect(p.locator("#mdqr-tree .file", has_text="api.md")).to_be_hidden()

@@ -1349,3 +1349,14 @@ a second launch; dev serve still works".
     server anyway it answers 204 No Content, so the browser stays on the page.
   - This is a first, narrow piece of the host interface planned for the end of Roadmap 2 (R21 in the doc).
 - A missing project is greyed and cannot be clicked.
+
+## R9.4 Drop on the start window
+**Decisions**
+- Files and folders dropped on the start window open as if picked with Open file… / Open folder…: one window
+  each, in the order dropped. At most 10 at once (dropping a big folder's contents by mistake must not start
+  hundreds of servers); paths that are gone or over the limit are listed in one message.
+- The shell takes the drop natively (`WindowEvent::DragDrop` on the window labelled `start`), so it gets real
+  paths. No new command or permission for the page. While something is dragged over it, the shell switches a
+  highlight on the start page with one line of script (the start page is the app's own page; document windows
+  never get script from the shell).
+- `mdq-reader-app --drop-check PATH...` prints what a drop would open (tests).

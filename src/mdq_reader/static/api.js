@@ -64,10 +64,11 @@ export function source(path) {
   return call("POST", "/api/source", { path });
 }
 
-/** The project's documents: {root, entries: [{path, kind: "dir" | "doc"}], truncated}. Entries are depth-first,
- *  so a folder comes right before its contents. */
+/** The project's files and folders (R9.2, every file): {root, entries: [{path, kind}], truncated}, with kind
+ *  "dir" | "doc" | "package" | "data" | "image" | "other". Entries are depth-first, so a folder comes right before
+ *  its contents. */
 export function tree() {
-  return call("GET", "/api/tree");
+  return call("GET", "/api/tree?all=true");
 }
 
 /** The user's network settings (R5.1): {network: "off" | "on", trusted_hosts: [...], timeout, max_bytes,

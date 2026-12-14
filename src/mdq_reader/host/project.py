@@ -14,8 +14,8 @@ from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.packages import PackageStore, is_package_file
 
 __all__ = ["DOCUMENT_SUFFIXES", "ENTRY_NAMES", "MAX_DEPTH", "MAX_ENTRIES", "MAX_SOURCE_BYTES", "SOURCE_SUFFIXES",
-           "Source", "SourceError", "Tree", "TreeEntry", "default_entry", "is_document", "list_documents",
-           "read_source"]
+           "Source", "SourceError", "Tree", "TreeEntry", "default_entry", "file_kind", "is_document",
+           "list_documents", "list_files", "read_source"]
 
 DOCUMENT_SUFFIXES = (".md", ".mdq", ".mdq.age")  # .mdq.age: an encrypted package (R6)
 # Opened first when a folder is opened without naming a document, in this order.
@@ -29,7 +29,9 @@ MAX_DEPTH = 32
 @dataclass(frozen=True)
 class TreeEntry:
     path: str  # root-relative, `/`-separated
-    kind: str  # "dir" | "doc" | "package" (a `.mdq` package, R6.2: opens its entrypoint)
+    # "dir" | "doc" | "package" (a `.mdq` package, R6.2: opens its entrypoint); with every file (R9.2) also
+    # "data" (a text file the source view shows), "image" or "other"
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,67 @@ def list_documents(root: str | os.PathLike[str]) -> Tree:
 
     out = walk(root_path, "", 0)
     return Tree(tuple(out), truncated)
+
+
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
+
+
+def file_kind(file: Path) -> str:
+    """What the Explorer shows a file as (R9.2). Reads at most a package's first bytes."""
+    name = file.name.lower()
+    if is_document(name):
+        return "package" if is_package_file(file) else "doc"
+    if name.endswith(SOURCE_SUFFIXES):
+        return "data"
+    if name.endswith(IMAGE_SUFFIXES):
+        return "image"
+    return "other"
+
+
+def list_files(root: str | os.PathLike[str]) -> Tree:
+    """R9.2, the Explorer: EVERY file and folder under `root` (a project at any depth), not only documents, so
+    images, data and files copied in (R9.5) show too. Same rules as `list_documents`: hidden entries, symbolic
+    links and huge tool folders are skipped, at most MAX_DEPTH levels and MAX_ENTRIES entries (folders count too,
+    so an enormous empty tree cannot freeze the page)."""
+    root_path = Path(root)
+    if not root_path.is_dir():
+        raise ValueError(f"root is not a directory: {root_path}")
+    count = 0
+    truncated = False
+
+    def walk(folder: Path, prefix: str, depth: int) -> list[TreeEntry]:
+        nonlocal count, truncated
+        found: list[TreeEntry] = []
+        try:
+            with os.scandir(folder) as it:
+                children = sorted(it, key=_sort_key)
+        except OSError:
+            return found
+        for child in children:
+            if truncated:
+                break
+            name = child.name
+            if name.startswith(".") or child.is_symlink():
+                continue
+            is_dir = child.is_dir(follow_symlinks=False)
+            if is_dir and (name in SKIP_FOLDERS or depth >= MAX_DEPTH):
+                continue
+            if not is_dir and not child.is_file(follow_symlinks=False):
+                continue  # sockets, devices, ...
+            if count >= MAX_ENTRIES:
+                truncated = True
+                break
+            count += 1
+            path = f"{prefix}{name}"
+            if is_dir:
+                found.append(TreeEntry(path, "dir"))
+                found.extend(walk(Path(child.path), f"{path}/", depth + 1))
+            else:
+                found.append(TreeEntry(path, file_kind(Path(child.path))))
+        return found
+
+    entries = walk(root_path, "", 0)
+    return Tree(tuple(entries), truncated)
 
 
 def default_entry(root: str | os.PathLike[str], folder: str = "") -> str | None:

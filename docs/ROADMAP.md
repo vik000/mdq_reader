@@ -129,9 +129,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R9.1 Activity bar: icon buttons (Explorer, Projects, Settings) switch the side pane; `b` hides it | done | | 0 |
-| R9.2 Explorer: the project's tree at any depth, icons, folders remembered open or closed | | | 1 |
+| R9.2 Explorer: every file and folder at any depth (`/api/tree?all=true`), icons, folded folders remembered, current document revealed, Collapse folders | done | | 0 |
 | R9.3 Projects view: project folders, switch to one (desktop) | | | 1 |
 | R9.4 Drop files or folders on the start window to open them | | | 1 |
 | R9.5 Drop files or folders on the explorer to copy them into the project | | | 1 |
 | R9.6 Gate | | | 1 |
-| **Total** | | | **5** |
+| **Total** | | | **4** |

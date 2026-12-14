@@ -1145,3 +1145,148 @@ review done".
 - Possibly narrower roots for files opened from Finder (e.g. only the file itself unless it has a `.mdq.yaml`
   project): a product decision.
 - Signing/notarisation, Windows build, single-instance on Linux/Windows, auto-update: later.
+
+## R8 plan (Roadmap 2, started 2026-12-13)
+- Built unsupervised on the epic branch `r8`: one PR per feature into `r8`, then one PR `r8` -> `main` for review.
+- Scope from the Roadmap 2 doc (R8 tab): settings location, recent files, one app at a time, reload, reopen
+  windows, gate. Distribution (signing, Windows builds, PyPI) stays deferred. Desktop-only code stays in the Rust
+  shell; the page keeps no native API (R7), so a hosted web app can share it later.
+- **D4 (decided by Victor 2026-12-13): encrypted packages are allowed in Recent files, by path only.** The key or
+  passphrase is never stored; it is asked again each time (R6.4 keeps keys in the server's memory only).
+
+## R8.1 Settings location
+**Decisions**
+- The user's folder (settings, approvals, audit log) is the OS's settings folder for the app, named after the Tauri
+  identifier: macOS `~/Library/Application Support/dev.mdq.reader`, Linux `$XDG_CONFIG_HOME/dev.mdq.reader`
+  (`~/.config/...`), Windows `%APPDATA%\dev.mdq.reader` (roaming). Python finds it with `platformdirs`
+  (`host/userdir.py`); the shell repeats the rule in `desktop/src-tauri/src/appdir.rs` for its own files (R8.2,
+  R8.5). `mdq-reader-app --app-dir` prints the shell's answer and a test compares the two.
+  - Not Tauri's `app_config_dir()`: it needs a running app and does not know `MDQ_READER_HOME`.
+- `MDQ_READER_HOME` still overrides it, for the dev `serve`, the sidecar and the shell alike.
+- **One-time move**: when the server starts (sidecar or `serve`) and `MDQ_READER_HOME` is not set, the files of
+  `~/.mdq-reader` are copied into the new folder. A file the new folder already has is never overwritten. Only
+  regular files directly in the folder are copied (no links, no sub-folders). The old folder stays where it was
+  with a `MOVED.txt` note saying where the files went; the note also marks the move as done, so it never runs
+  twice. A failure is reported on stderr and the reader starts anyway.
+  - Copy, not move: if anything goes wrong the old folder is still complete, and an older build of the app keeps
+    working.
+- `policy.default_user_dir()` stays pure (no folder created, no copy); only the server's start-up calls
+  `userdir.prepare()`.
+- Changed an R5.1 test: it asserted the old default (`~/.mdq-reader`).
+- Fixed on the way: `python -m mdq_reader.cli` failed (the `__main__` guard was in the middle of the file).
+
+## R8.2 Recent files
+**Decisions**
+- The shell keeps `recent.json` in the app's folder (R8.1): up to 10 entries, newest first, each `{path, kind,
+  opened}` (`kind` = file, folder or package; `opened` in seconds since 1970). Paths are stored absolute and real
+  (links resolved), so the same file opened two ways is one entry.
+- Something is remembered only once its window has opened (the server started), so a path that fails to open
+  never enters the list.
+- **Missing paths** stay in the list, greyed: disabled in File > Open Recent, and in the start window with a
+  Remove button. The list is not pruned by itself (a disconnected drive comes back); entries fall off the end.
+- **D4**: encrypted packages are listed by path; their passphrase or key is asked again (never stored).
+- File > Open Recent lists the entries ("name — folder", `~` for the home folder) and Clear Menu. The submenu is
+  refilled whenever the list changes. The start window shows the same list (name, kind, folder).
+- The start window gets three new commands (`recent_list`, `open_recent`, `forget_recent`), declared in
+  `build.rs` and allowed only for the `start` window. `open_recent` opens only a path that is in the list.
+  Document windows still have no commands. The R7.3 test that listed the start window's permissions was updated.
+- **Never trusted**: the file is the user's and may be damaged. Reading never fails: bad JSON, another version,
+  relative paths, duplicates, more than 10 entries or a file over 1 MiB are dropped (an empty list at worst).
+  Writing is atomic (temporary file, flushed, renamed) and private (0600, folder 0700); a test stops the program
+  between writing the temporary file and renaming it and finds the old list intact.
+- `mdq-reader-app --recent-check list|add PATH...|remove PATH|prune|clear` runs the same code with no window
+  (tests).
+- Known gap: on Windows, paths would be shown with the `\\?\` prefix that `canonicalize` adds (Windows builds are
+  deferred).
+
+## R8.3 One app at a time
+**Decisions**
+- `tauri-plugin-single-instance` (Tauri 2), registered first. A second launch hands its command line and working
+  folder to the running app and exits with 0; the running app opens the path in a new window (a relative path is
+  resolved in the second launch's folder), or shows the start window if no path was given.
+- On Linux the plugin uses the session D-Bus (a name derived from the app identifier); on Windows a named mutex
+  and a hidden message window. Enabled on macOS too, where the system already sends a second open to the running
+  app (RunEvent::Opened, R7.4); there it only catches a second launch from a terminal.
+- The JSON checks (`--app-dir`, `--sidecar-check`, `--classify-link`, `--recent-check`) run before the app is built,
+  so they never talk to a running app.
+- Tests run each scenario inside its own `dbus-run-session` and `xvfb-run`, so they never reach a real session's
+  app. Windows is not tested here (Windows builds are deferred).
+
+## R8.4 Reload
+**Decisions**
+- View > Reload (Cmd+R on macOS, Ctrl+R elsewhere) reloads the document window in front with the web view's own
+  reload, exactly like a browser's Reload. The start window is not reloaded.
+- **The page keeps its token** across a reload: `api.js` keeps it in `sessionStorage` for the tab's (window's)
+  lifetime, as since R1.4. No change was needed.
+- **Small page change (not desktop-specific)**: the address now names the document being read, `/?doc=<path>`,
+  unless it is the launch document (which keeps `/`). Before, the address was always `/` and a reload went back to
+  the launch document. Needed by R8.5 too: the shell reads the document of each window from its address. The
+  query is only a hint for the page: the server checks the path against the root as for any request (a test
+  tries `?doc=../secret.md`). A hosted web app gets shareable links to a document for free.
+  - Deviation from the Roadmap 2 doc ("nothing changes in the page"): needed for the window to come back on the
+    same document; the page still has no native API.
+- The page's own Reload button and `r` key (R1.4: re-render without reloading the page) are unchanged.
+
+## R8.5 Reopen windows
+**Decisions**
+- `session.json` in the app's folder lists the document windows: `{path, document, width, height, x, y}` (path =
+  what the window opened, real path; document = the page's `?doc=` from R8.4, or null for the launch document;
+  logical pixels). `desktop.json` holds `{"reopen_windows": true}`, switched by File > Reopen Windows at Launch.
+- **Kept up to date while the app runs**, not only at quit: when a window opens, when its page shows another
+  document (the title changes), when it moves or is resized (at most once a second), and at exit if windows are
+  still there. So Quit from the Dock, a crash or a forced stop still leave the last state.
+  - Not "write at quit only": macOS Quit closes no window first and a crash runs nothing.
+- **Closing a window** removes it from the session. Exception: closing the last document window on Linux and
+  Windows, which is how the app quits there, keeps it (like Quit on macOS keeps every window).
+- **At launch with no path**: the windows come back with their size, position and document. A path that is gone
+  is skipped and listed in one notice. A position that no longer lands on any screen is dropped (the system
+  places the window). Reopened windows do not reorder Recent files. With nothing to reopen, or the setting off,
+  the start window shows. **With a path** (command line, Finder): only that path opens.
+- **Encrypted packages come back locked**: only the path is stored (D4); the key lived in the old server's memory.
+- **Never trusted**: a damaged file reopens nothing; relative paths are dropped; a document with `..`, a leading
+  `/`, a backslash, control characters or empty parts is dropped (the window opens its launch document); sizes
+  are clamped (480 x 360 up to 20000), absurd positions dropped; at most 20 windows. The server checks the
+  document path again anyway. Writes are atomic and private, like recent.json.
+- `mdq-reader-app --session-check write JSON | plan | reopen on|off` runs the same code with no window (tests).
+
+## R8.6 Gate
+Roadmap 2 R8 gate: "Recent list survives restart and drops missing files; old settings migrate once; one process on
+a second launch; dev serve still works".
+
+**How each part is met** (`tests/test_r8_6_gate.py`, plus each feature's tests)
+- Runs as the shipped app does: the **frozen backend** (R7.2) and no `MDQ_READER_HOME`, so the shell and the server
+  must find the same folder by themselves (Linux: `XDG_CONFIG_HOME`).
+- "**Old settings migrate once**": the frozen backend copies `~/.mdq-reader` into the app folder; a second start
+  copies nothing; the old folder stays with its note.
+- "**One process on a second launch**": open a folder, launch again with another path: the second launch exits 0,
+  one app runs, two windows show (virtual display, private D-Bus session).
+- "**Recent list survives restart**": stop the app, launch it with no path: both windows come back on their
+  documents, and Recent lists both, newest first.
+- "**Drops missing files**": read as "missing files are not opened". A gone path stays in the list, greyed with
+  Remove (as the R8 tab's workflow says), and is skipped with a notice when windows reopen. `prune` exists for
+  the shell's own use but the list is never pruned behind the user's back.
+- "**Dev serve still works**": `mdq-reader serve` uses the same folder (R8.1 test); the whole suite passes.
+- R8.4's browser tests also pass against the frozen backend.
+- Fixed on the way: the R8.3 window tests counted every `mdq-reader-app` on the machine; they now count only their
+  own session's.
+
+**Security review (R8 changes)**
+- *The start window gained three commands* (`recent_list`, `open_recent`, `forget_recent`). Still denied to
+  document windows (only `capabilities/start.json` names them, for the `start` window). `open_recent` opens only
+  a path already in the list, so even the start page cannot open arbitrary paths through it.
+- *New files written by the shell* (`recent.json`, `session.json`, `desktop.json`) hold paths and window geometry
+  only, never keys, passphrases or content (D4). Private (0600 in a 0700 folder), atomic, size-capped when read,
+  and every field checked when read.
+- *The page's `?doc=` address* is only a hint: the server checks the path against the root as for every request.
+  The token still lives in the fragment and `sessionStorage`, never in the query.
+- *Single instance*: a second launch can only ask the running app to open a path or show the start window, the
+  same as a double-click. On Linux this goes over the user's session D-Bus, which other users cannot reach.
+
+**Open**
+- **Victor's Mac run** (by hand): settings moved to `~/Library/Application Support/dev.mdq.reader`; Open Recent and
+  the start window list; Cmd+R after editing a file elsewhere; quit with three windows and relaunch; the Reopen
+  Windows setting; plus `uv run pytest -q` (WebKit).
+- *Build targets*: `cargo tauri build` makes only the `.app` (`bundle.targets: ["app"]`). The DMG is opt-in
+  (`--bundles app,dmg`) because its Finder layout step failed on Victor's Mac with "Resource busy"; `CI=true` skips
+  that step. Distribution is deferred, so nothing needs the DMG yet.
+- Windows: `\\?\` path prefixes in Recent, single instance untested (Windows builds deferred).

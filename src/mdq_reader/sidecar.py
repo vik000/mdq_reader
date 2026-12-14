@@ -88,11 +88,12 @@ def _run(root: Path, entry: str | None, sock: object, stdin: IO[str], out: IO[st
 
     from mdq_reader.api.app import create_app
     from mdq_reader.api.security import Guard, new_token
-    from mdq_reader.host.policy import UserPolicy, default_user_dir
+    from mdq_reader.host.policy import UserPolicy
+    from mdq_reader.host.userdir import prepare as prepare_user_dir
 
     port = sock.getsockname()[1]
     token = new_token()
-    app = create_app(root, entry, Guard(port, token), user=UserPolicy(default_user_dir()))
+    app = create_app(root, entry, Guard(port, token), user=UserPolicy(prepare_user_dir()))
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False, lifespan="off"))
 
     def stop(*_: object) -> None:

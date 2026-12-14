@@ -1,10 +1,22 @@
 :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-body { margin: 0; height: 100vh; display: grid; place-items: center; }
-main { text-align: center; padding: 2rem; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+main { text-align: center; padding: 2rem; width: min(30rem, 100%); box-sizing: border-box; }
 h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
 p { margin: .25rem 0 1.25rem; opacity: .8; }
 .actions { display: flex; gap: .75rem; justify-content: center; }
 button { font: inherit; padding: .6rem 1.2rem; border-radius: .5rem; border: 1px solid #8884; cursor: pointer; }
-button:first-child { background: #2563eb; color: white; border-color: #2563eb; }
+.actions button:first-child { background: #2563eb; color: white; border-color: #2563eb; }
 .hint { font-size: .85rem; margin-top: 1.5rem; }
 code { font-size: .85em; }
+/* R8.2 recent files */
+#recent { text-align: left; margin-top: 1.5rem; }
+#recent h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; opacity: .6; margin: 0 0 .4rem; }
+#recent ul { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
+#recent li { display: flex; align-items: center; gap: .5rem; }
+#recent .entry { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: .35rem .5rem;
+                 display: flex; flex-direction: column; }
+#recent .entry:hover:not(:disabled) { background: #8882; }
+#recent .name, #recent .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent .where { font-size: .8rem; opacity: .6; }
+#recent .missing .entry { cursor: default; opacity: .45; }
+#recent .remove { font-size: .8rem; padding: .25rem .6rem; }

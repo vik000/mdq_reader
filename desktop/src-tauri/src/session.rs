@@ -142,6 +142,18 @@ pub fn plan(windows: Vec<Window>) -> Plan {
     Plan { open, skipped: gone.into_iter().map(|w| w.path).collect() }
 }
 
+/// R9.11, at launch: the plan for the stored windows, and the gone ones are forgotten at once (session.json is
+/// rewritten without them), so the "no longer there" message is shown one time only, not at every launch.
+pub fn plan_launch(folder: &Path) -> Plan {
+    let plan = plan(load(folder));
+    if !plan.skipped.is_empty() {
+        if let Err(e) = save(folder, &plan.open, false) {
+            eprintln!("mdq-reader-app: {e}");
+        }
+    }
+    plan
+}
+
 /// `true` for an encrypted package: it will ask for its passphrase or key again.
 pub fn locked(window: &Window) -> bool {
     let path = Path::new(&window.path);

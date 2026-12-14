@@ -1444,3 +1444,9 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - At launch, the "not reopened" message was shown while the start window was still being built; on Victor's Mac
   that window's page was then laid out wider than the window. The message now comes 1.5 s after the windows exist.
   Not reproducible here (Linux); a likely cause, to be confirmed on the Mac.
+
+## R9.11 "No longer there" is said once (Victor: "this message persists")
+- The windows of last time that are gone were reported at launch but kept in session.json, so the message came
+  back at every launch until a document window was opened and closed. Now a launch reports them once and rewrites
+  session.json without them (`session::plan_launch`; `--session-check launch` for the tests). Windows that still
+  exist are kept.

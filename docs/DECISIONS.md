@@ -1328,3 +1328,24 @@ a second launch; dev serve still works".
 - Folders open by default; the ones the user folds are remembered per project name in `localStorage`. Opening a
   document unfolds the folders that lead to it. "Collapse folders" (button next to the project name) folds all.
 - The earlier tests' `.file` buttons are still documents only; data files are `.data-file`, the rest `.other-file`.
+
+## R9.3 Projects view
+**Decisions**
+- **The user's projects are the folders in the shell's `recent.json`** (R8.2): every folder opened before. The
+  shown project comes first (even when not in the file, e.g. `mdq-reader serve`). `GET /api/projects` (token
+  needed) reads the file read-only and tolerantly (damaged, linked or over 1 MiB: ignored); at most 10. Packages
+  and single files in the recent list are not projects.
+  - Not a separate "projects" file: one list to keep, and File > Open Recent and the Projects view always agree.
+- **Switching (desktop app only)**: clicking a project asks the app to show it: its window is focused if it is
+  open, otherwise it opens in a new window. "Open folder…" shows the Open Folder dialog.
+  - **How the page asks the app without a native API**: it navigates to `/_desktop/open-project?path=P` or
+    `/_desktop/open-folder` on its own server. The shell's navigation hook (R7.4) classifies same-origin
+    `/_desktop/...` as a desktop request, acts on it and cancels the navigation, so the page stays as it was.
+    Only in-window navigations count, never new-window requests (which is how a document's own links open), and
+    `open-project` only acts on a path that is a folder in the recent list. So the worst a request can do is what
+    File > Open Recent / Open Folder… already do.
+  - `can_switch` in the answer says whether the page runs in the app (the sidecar starts the server with
+    `desktop=True`). In a browser the list is information only, and if a `/_desktop/` request reaches the
+    server anyway it answers 204 No Content, so the browser stays on the page.
+  - This is a first, narrow piece of the host interface planned for the end of Roadmap 2 (R21 in the doc).
+- A missing project is greyed and cannot be clicked.

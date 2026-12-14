@@ -93,7 +93,7 @@ def _run(root: Path, entry: str | None, sock: object, stdin: IO[str], out: IO[st
 
     port = sock.getsockname()[1]
     token = new_token()
-    app = create_app(root, entry, Guard(port, token), user=UserPolicy(prepare_user_dir()))
+    app = create_app(root, entry, Guard(port, token), user=UserPolicy(prepare_user_dir()), desktop=True)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", server_header=False, lifespan="off"))
 
     def stop(*_: object) -> None:

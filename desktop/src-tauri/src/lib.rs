@@ -103,6 +103,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     app.state::<Opened>().0.lock().unwrap().insert(label.clone(), real);
     let origin = url.clone();
     let origin_for_new = url.clone();
+    let (app_for_nav, app_for_new) = (app.clone(), app.clone());
     let (width, height) = restore.map_or((session::DEFAULT_WIDTH, session::DEFAULT_HEIGHT), |w| (w.width, w.height));
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(format!("{title} · MDQ Reader"))
@@ -113,9 +114,9 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     }
     let built = builder
         // R7.4: the window only ever shows its own server's pages; web and mail links go to the system.
-        .on_navigation(move |to| follow_link(to, &origin))
+        .on_navigation(move |to| follow_link(&app_for_nav, to, &origin, true))
         .on_new_window(move |to, _features| {
-            follow_link(&to, &origin_for_new);
+            follow_link(&app_for_new, &to, &origin_for_new, false);
             NewWindowResponse::Deny // never a second webview: same-origin pages stay in this window
         })
         // R7.4: the window title follows the page's (e.g. "guides/setup.md · mdq-reader").
@@ -316,6 +317,37 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// R9.3: what the page may ask the app, by navigating to its own server's `/_desktop/...`:
+/// - `/_desktop/open-project?path=P`: show project folder P, if it is in the recent list (a folder the user opened
+///   before): focus its window if one is open, else open it in a new window;
+/// - `/_desktop/open-folder`: the Open Folder dialog, as File > Open Folder….
+/// Anything else is ignored. The worst a request can do is what the user can do from the File menu.
+fn desktop_request(app: &AppHandle, url: &Url) {
+    match url.path() {
+        "/_desktop/open-folder" => pick_folder(app),
+        "/_desktop/open-project" => {
+            let Some(path) = url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()) else { return };
+            let known = app.state::<RecentState>().0.lock().unwrap().find(&path).cloned();
+            match known {
+                Some(entry) if entry.kind == Kind::Folder => {
+                    let open = app.state::<Opened>().0.lock().unwrap().iter()
+                        .find(|(_, p)| p.to_string_lossy() == entry.path)
+                        .map(|(label, _)| label.clone());
+                    match open.and_then(|label| app.get_webview_window(&label)) {
+                        Some(window) => {
+                            let _ = window.unminimize();
+                            let _ = window.set_focus();
+                        }
+                        None => open_recent_path(app, &entry.path),
+                    }
+                }
+                _ => eprintln!("mdq-reader-app: not a known project: {path}"),
+            }
+        }
+        other => eprintln!("mdq-reader-app: unknown request {other}"),
+    }
+}
+
 /// R8.4: reload the document window in front, like a browser's Reload. The window keeps its address, so the page
 /// comes back on the same document (`?doc=`), and its token (kept by the page for the tab's lifetime), and
 /// re-reads the files from disk. The start window is not reloaded (it has nothing to re-read).
@@ -329,8 +361,16 @@ fn reload_front_window(app: &AppHandle) {
 }
 
 /// `true` if the window may load `to`; otherwise opens it outside the app when that is allowed.
-fn follow_link(to: &Url, origin: &Url) -> bool {
+/// `in_window`: an in-window navigation (R9.3 requests are only taken from those, never from a new-window request,
+/// which is how a document's links open).
+fn follow_link(app: &AppHandle, to: &Url, origin: &Url, in_window: bool) -> bool {
     match classify(to, origin) {
+        LinkAction::Desktop => {
+            if in_window {
+                desktop_request(app, to);
+            }
+            false
+        }
         LinkAction::Stay => true,
         LinkAction::External => {
             if let Err(e) = tauri_plugin_opener::open_url(to.as_str(), None::<&str>) {

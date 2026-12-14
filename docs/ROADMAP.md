@@ -137,4 +137,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.7 Fixes from the Mac run: settings folder ignores XDG on macOS, desktop tests use the newest build | done | | 0 |
 | R9.8 WebKit drop fix: dropped files read with getAsFile(), entries only for folders | done | | 0 |
 | R9.9-R9.11 Mac fixes: tests use their own app folder; not-reopened message after the windows exist, and said once | done | | 0 |
+| R9.13 Start window: a long Recent path no longer pushes the content off to the right | done | | 0 |
 | **Total** | | | **0** |

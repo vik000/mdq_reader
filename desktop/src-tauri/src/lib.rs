@@ -210,7 +210,7 @@ fn reopen_windows(app: &AppHandle) -> (bool, Vec<String>) {
     if !session::load_prefs(&folder).reopen_windows {
         return (false, Vec::new());
     }
-    let plan = session::plan(session::load(&folder));
+    let plan = session::plan_launch(&folder); // R9.11: gone windows are reported once, then forgotten
     let reopened = !plan.open.is_empty();
     for window in plan.open {
         open_window(app, PathBuf::from(&window.path), Some(window));
@@ -702,8 +702,14 @@ fn session_check(args: &[String]) -> i32 {
             .map_err(|e| format!("bad windows: {e}"))
             .and_then(|windows| session::save(&folder, &windows, crash)),
         (Some("plan"), None) => Ok(()),
+        // R9.11: what a launch does: plan, and forget the windows that are gone.
+        (Some("launch"), None) => {
+            let plan = session::plan_launch(&folder);
+            println!("{}", serde_json::json!({"ok": true, "skipped": plan.skipped}));
+            return 0;
+        }
         (Some("reopen"), Some(on)) => session::save_prefs(&folder, session::Prefs { reopen_windows: on.as_str() == "on", ..Default::default() }),
-        _ => Err("usage: --session-check write JSON | plan | reopen on|off".into()),
+        _ => Err("usage: --session-check write JSON | plan | launch | reopen on|off".into()),
     };
     if let Err(e) = done {
         println!("{}", serde_json::json!({"ok": false, "error": e}));

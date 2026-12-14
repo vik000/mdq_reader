@@ -16,6 +16,13 @@ SAMPLES = REPO / "samples"
 pytestmark = pytest.mark.desktop
 
 
+@pytest.fixture(autouse=True)
+def own_app_folder(monkeypatch, tmp_path):
+    """The app under test never touches the user's real settings, recent list or reopened windows, even if it is
+    an old build that ignores a check flag and starts for real (R9.9: seen on Victor's Mac)."""
+    monkeypatch.setenv("MDQ_READER_HOME", str(tmp_path / "app-home"))
+
+
 @pytest.fixture(scope="module")
 def app() -> Path:
     exe = find_app()

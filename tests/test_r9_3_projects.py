@@ -28,6 +28,13 @@ WIKI = (SAMPLES / "06-wiki").resolve()
 LOOSE = (SAMPLES / "13-loose-documents").resolve()
 TOKEN = "t" * 43
 
+@pytest.fixture(autouse=True)
+def own_app_folder(monkeypatch, tmp_path):
+    """The app under test never touches the user's real settings, recent list or reopened windows, even if it is
+    an old build that ignores a check flag and starts for real (R9.9: seen on Victor's Mac)."""
+    monkeypatch.setenv("MDQ_READER_HOME", str(tmp_path / "app-home"))
+
+
 
 def write_recent(folder: Path, entries: list[dict]) -> None:
     folder.mkdir(parents=True, exist_ok=True)

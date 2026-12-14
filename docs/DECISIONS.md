@@ -1434,3 +1434,8 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   only for folders, and for a file only if there is no file object at all.
 - I could not run WebKit here; the fix is checked in Chromium with entry-like objects (tests/test_r9_8) and needs
   Victor's WebKit run.
+
+## R9.9 Desktop tests never touch the user's app folder
+- On Victor's Mac an old build ignored `--drop-check` and started for real, so test files were saved in his
+  real reopen list (the app then reported them missing at launch). The R9.3/R9.4 tests now set `MDQ_READER_HOME`
+  to a temporary folder, as the older desktop tests already did.

@@ -61,6 +61,7 @@ from mdq_reader.host.packages import (
 from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
 from mdq_reader.host.project import SourceError, default_entry, list_documents, list_files, read_source
+from mdq_reader.host.projects import list_projects
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
@@ -194,13 +195,15 @@ USER_AGENT = f"mdq-reader/{__version__}"
 
 
 def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
-               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None) -> FastAPI:
+               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None,
+               desktop: bool = False) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
     folder was opened that has no index document (the page then asks the user to pick one).
 
     `user` holds the user's network settings and approvals (R5); None keeps them in memory only, with the network
     off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one). `transport` is used by
-    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it."""
+    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it.
+    `desktop`: started by the desktop app (the sidecar), which can switch projects for the page (R9.3)."""
     user = UserPolicy(None) if user is None else user
     audit = AuditLog(user.folder)  # beside the settings: the user's, never the project's (R5.5)
     transport = HttpsTransport() if transport is None else transport
@@ -307,6 +310,18 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return {"path": req.path, "text": None, "truncated": False,
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
+
+    @app.get("/api/projects")
+    def projects() -> dict[str, object]:
+        """R9.3: the user's project folders (the shell's recent list), the shown one first. `can_switch`: the page
+        runs in the desktop app, which opens a project when the page asks (`/_desktop/open-project`)."""
+        return {"projects": [asdict(p) for p in list_projects(user.folder, root)], "can_switch": desktop}
+
+    @app.get("/_desktop/{request:path}", include_in_schema=False)
+    def desktop_request(request: str) -> Response:
+        """R9.3: requests to the desktop app are taken by the app before they reach the server. If one arrives
+        anyway (a browser, not the app), answer "no content": the browser then stays on the page."""
+        return Response(status_code=204)
 
     @app.get("/api/tree")
     def tree(all: bool = False) -> dict[str, object]:

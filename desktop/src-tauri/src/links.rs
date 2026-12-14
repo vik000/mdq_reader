@@ -16,6 +16,8 @@ pub enum LinkAction {
     External,
     /// Do nothing.
     Refuse,
+    /// R9.3: a request from the page to the app (`/_desktop/...` on its own server): do it, don't load it.
+    Desktop,
 }
 
 impl LinkAction {
@@ -24,9 +26,13 @@ impl LinkAction {
             LinkAction::Stay => "stay",
             LinkAction::External => "external",
             LinkAction::Refuse => "refuse",
+            LinkAction::Desktop => "desktop",
         }
     }
 }
+
+/// Requests from the page to the app start with this path (R9.3).
+pub const DESKTOP_PREFIX: &str = "/_desktop/";
 
 /// Decide what to do with `url` in a window whose page comes from `origin` (`http://127.0.0.1:PORT/...`).
 pub fn classify(url: &Url, origin: &Url) -> LinkAction {
@@ -34,6 +40,11 @@ pub fn classify(url: &Url, origin: &Url) -> LinkAction {
         && url.host_str() == origin.host_str()
         && url.port_or_known_default() == origin.port_or_known_default();
     if same_origin {
+        // R9.3: the page asks the app for something by navigating to /_desktop/... on its own server (it has no
+        // native API). The shell acts on it and the window stays where it is (see lib.rs: desktop_request).
+        if url.path().starts_with(DESKTOP_PREFIX) {
+            return LinkAction::Desktop;
+        }
         return LinkAction::Stay;
     }
     match url.scheme() {

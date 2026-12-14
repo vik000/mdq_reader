@@ -123,3 +123,9 @@ export function lockPackage(path) {
 export function health() {
   return call("GET", "/api/health");
 }
+
+/** R9.3: the user's project folders, the shown one first: {projects: [{name, path, where, current, missing}],
+ *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
+export function projects() {
+  return call("GET", "/api/projects");
+}

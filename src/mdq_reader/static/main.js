@@ -11,6 +11,7 @@ import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
+import "./projects.js"; // R9.3: fills the Projects view
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.

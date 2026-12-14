@@ -1439,3 +1439,8 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - On Victor's Mac an old build ignored `--drop-check` and started for real, so test files were saved in his
   real reopen list (the app then reported them missing at launch). The R9.3/R9.4 tests now set `MDQ_READER_HOME`
   to a temporary folder, as the older desktop tests already did.
+
+## R9.10 Start window laid out at the wrong width (Victor's Mac)
+- At launch, the "not reopened" message was shown while the start window was still being built; on Victor's Mac
+  that window's page was then laid out wider than the window. The message now comes 1.5 s after the windows exist.
+  Not reproducible here (Linux); a likely cause, to be confirmed on the Mac.

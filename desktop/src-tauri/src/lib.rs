@@ -202,26 +202,39 @@ fn save_session(app: &AppHandle, leaving: Option<&str>) {
     }
 }
 
-/// R8.5, at launch: reopen the last session's windows. Returns false if there was nothing to reopen.
-fn reopen_windows(app: &AppHandle) -> bool {
-    let Some(folder) = app_dir() else { return false };
+/// R8.5, at launch: reopen the last session's windows. Returns whether anything was reopened, and the paths that
+/// were not (gone since). R9.10: the caller shows those AFTER its windows exist: a dialog shown while the start
+/// window was being built left that window's page laid out at the wrong width on macOS.
+fn reopen_windows(app: &AppHandle) -> (bool, Vec<String>) {
+    let Some(folder) = app_dir() else { return (false, Vec::new()) };
     if !session::load_prefs(&folder).reopen_windows {
-        return false;
+        return (false, Vec::new());
     }
     let plan = session::plan(session::load(&folder));
-    if !plan.skipped.is_empty() {
-        let list = plan.skipped.iter().map(|p| format!("• {p}")).collect::<Vec<_>>().join("\n");
+    let reopened = !plan.open.is_empty();
+    for window in plan.open {
+        open_window(app, PathBuf::from(&window.path), Some(window));
+    }
+    (reopened, plan.skipped)
+}
+
+/// R8.5: tell the user which windows of last time were not reopened.
+fn report_not_reopened(app: &AppHandle, skipped: &[String]) {
+    if skipped.is_empty() {
+        return;
+    }
+    let list = skipped.iter().map(|p| format!("• {p}")).collect::<Vec<_>>().join("\n");
+    let app = app.clone();
+    // A moment later, once the windows have laid out their pages. `std::thread::spawn` runs the closure on a new
+    // thread (like threading.Thread(target=...).start()); `move` hands it its own copy of `app` and `list`.
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
         app.dialog()
             .message(format!("These were open last time but are no longer there, so they were not reopened:\n\n{list}"))
             .title("MDQ Reader")
             .kind(MessageDialogKind::Info)
             .show(|_| {});
-    }
-    let reopened = !plan.open.is_empty();
-    for window in plan.open {
-        open_window(app, PathBuf::from(&window.path), Some(window));
-    }
-    reopened
+    });
 }
 
 /// R8.5: File > Reopen Windows at Launch (a check mark). Off also forgets the current session.
@@ -770,9 +783,11 @@ pub fn run() {
                 Some(path) => open_path(app.handle(), path),
                 // R8.5: no path given: the windows of last time, or the start window.
                 None => {
-                    if !reopen_windows(app.handle()) {
+                    let (reopened, skipped) = reopen_windows(app.handle());
+                    if !reopened {
                         show_start(app.handle());
                     }
+                    report_not_reopened(app.handle(), &skipped);
                 }
             }
             Ok(())

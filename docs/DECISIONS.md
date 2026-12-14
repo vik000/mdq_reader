@@ -1393,3 +1393,25 @@ a second launch; dev serve still works".
 - No progress bar for big drops: the note says "Copying into X..." until it is done.
 - No undo. The copies are new files the user can delete in Finder; nothing of theirs was changed.
 - No dragging inside the Explorer (moving files around the project). Possible later with the editing epics.
+
+## R9.6 Gate
+**Checks**: the whole suite on Linux (Chromium; desktop window tests under xvfb), ruff, `cargo build`. WebKit and the
+Mac app are Victor's run (the container cannot install WebKit).
+
+**Security review of R9**
+- New ways in: `GET /api/projects`, `POST /api/files`, `POST /api/folders` (all behind the token, Host and Origin
+  checks of every `/api/` route), `/_desktop/...` navigations (taken by the shell, R9.3), and drops (R9.4, R9.5).
+- `/api/projects` shows the page the absolute paths of folders opened before. The page is ours; document HTML is
+  sanitised and runs no script, so a document cannot read them.
+- A document cannot copy files: copying needs a real drop by the user, or the token, and documents get neither.
+  A document link to `/_desktop/...` opens as a new-window request, which the shell never treats as a desktop
+  request (R9.3).
+- Copies stay under the root (checked per path component: no links, no hidden folders, no packages) and never
+  replace a file (`O_EXCL`). Known limits, accepted: someone who can already change the project folder could swap a
+  checked folder for a link between the check and the write (they could write there anyway); a crash mid-copy can
+  leave a hidden `.mdq-reader-copy-*` temp file; Windows-only reserved names (`CON`, `NUL`, ...) are not checked
+  (Windows builds are deferred).
+- Start-window drops open at most 10 windows; paths go through the same open path as File > Open.
+
+**Not done in R9** (possible later): moving or renaming files inside the Explorer, a progress bar for big drops,
+undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics move down by one.

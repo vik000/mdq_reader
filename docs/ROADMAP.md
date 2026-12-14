@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-14. R8 merged (PR 70). R9 Activity bar and explorers (asked for by Victor 2026-12-13, inserted before dark mode; later Roadmap 2 epics move down by one) in progress on branch `r9`.
+**Last update:** 2026-12-14. R8 merged (PR 70). R9 Activity bar and explorers (asked for by Victor 2026-12-13, inserted before dark mode; later Roadmap 2 epics move down by one) built on branch `r9` (R9.1-R9.6); final PR r9 -> main waiting for Victor's review and a Mac run.
 
 ## Milestones
 
@@ -16,7 +16,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 | R8 Desktop polish (Roadmap 2) | done | none |
-| R9 Activity bar and explorers | in progress on branch `r9` | none |
+| R9 Activity bar and explorers | done on branch `r9` (review pending) | none |
 
 ## R1 features
 
@@ -133,5 +133,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.3 Projects view: project folders (from recent.json), the shown one first; in the app, click to show one (focus or new window) or Open folder…, through `/_desktop/` requests the shell takes | done | | 0 |
 | R9.4 Drop on the start window: dropped files and folders open, one window each (at most 10); a highlight while dragging | done | | 0 |
 | R9.5 Drop files or folders on the explorer to copy them into the project | done | | 0 |
-| R9.6 Gate | | | 1 |
-| **Total** | | | **1** |
+| R9.6 Gate: full suite, security review, docs | done | | 0 |
+| **Total** | | | **0** |

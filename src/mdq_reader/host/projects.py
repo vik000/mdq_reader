@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 __all__ = ["RECENT_FILE", "Project", "list_projects"]
@@ -43,7 +44,7 @@ def _recent_folders(folder: Path | None) -> list[str]:
     try:
         if file.is_symlink() or file.stat().st_size > MAX_BYTES:
             return []
-        data = json.loads(file.read_text(encoding="utf-8"))
+        data = json.loads(file.read_text(encoding="utf-8"), parse_float=Decimal)  # never a float (R4.6)
     except (OSError, ValueError):
         return []
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entries"), list):

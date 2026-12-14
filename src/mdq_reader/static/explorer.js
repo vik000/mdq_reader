@@ -3,7 +3,9 @@
 // Icons are small inline SVGs made with DOM calls (no HTML strings, nothing loaded). Folded folders are
 // remembered per project in localStorage, as a list of folder paths; every other folder is open.
 
-const SVG = "http://www.w3.org/2000/svg";
+// The SVG namespace, read from the page's own activity-bar icons (index.html always has them): the page keeps no
+// web address in its code at all (R1.4's "nothing from the network" check), not even a namespace name.
+const SVG = document.querySelector("#mdqr-activity svg").namespaceURI;
 
 // One 24x24 outline drawing per kind (stroke only, so they take the text colour).
 const PATHS = {

@@ -134,4 +134,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.4 Drop on the start window: dropped files and folders open, one window each (at most 10); a highlight while dragging | done | | 0 |
 | R9.5 Drop files or folders on the explorer to copy them into the project | done | | 0 |
 | R9.6 Gate: full suite, security review, docs | done | | 0 |
+| R9.7 Fixes from the Mac run: settings folder ignores XDG on macOS, desktop tests use the newest build | done | | 0 |
 | **Total** | | | **0** |

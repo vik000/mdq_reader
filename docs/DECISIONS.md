@@ -1450,3 +1450,9 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   back at every launch until a document window was opened and closed. Now a launch reports them once and rewrites
   session.json without them (`session::plan_launch`; `--session-check launch` for the tests). Windows that still
   exist are kept.
+
+## R9.12 Start window laid out wider than itself (Victor's Mac, second try)
+- R9.10 (message after the windows) did not cure it. Now, when the start page has loaded, the shell sets the
+  window's size again (one pixel wider, then back), which makes WKWebView take the window's real size. Matches a
+  known WKWebView startup glitch (WebKit bug 228115); not reproducible on Linux. If it persists, next step: build
+  the start window hidden and show it after the resize.

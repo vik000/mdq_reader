@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub use appdir::{app_dir, APP_ID};
@@ -397,6 +397,40 @@ fn show_start(app: &AppHandle) {
         .build();
 }
 
+/// R9.4: at most this many windows open from one drop (dropping a whole folder's contents by mistake must not start
+/// hundreds of servers).
+const MAX_DROPPED: usize = 10;
+
+/// R9.4: what a drop on the start window opens: the paths that exist (files or folders), at most MAX_DROPPED;
+/// the rest is reported.
+pub fn drop_targets(paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (existing, gone): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(|p| p.exists());
+    let mut skipped = gone;
+    let open: Vec<PathBuf> = existing.iter().take(MAX_DROPPED).cloned().collect();
+    skipped.extend(existing.into_iter().skip(MAX_DROPPED));
+    (open, skipped)
+}
+
+/// R9.4: files or folders dropped on the start window open, one window each (as if picked with Open).
+fn dropped_on_start(app: &AppHandle, paths: &[PathBuf]) {
+    let (open, skipped) = drop_targets(paths);
+    for path in open {
+        open_path(app, path);
+    }
+    if !skipped.is_empty() {
+        let list = skipped.iter().map(|p| format!("• {}", p.display())).collect::<Vec<_>>().join("\n");
+        error_box(app, &format!("Not opened (no longer there, or more than {MAX_DROPPED} at once):\n\n{list}"));
+    }
+}
+
+/// R9.4: show or hide the start window's "drop here" highlight. The start page is the app's own page, so the shell
+/// may run a line of its code there (document windows never get this).
+fn start_drop_highlight(window: &tauri::Window, on: bool) {
+    if let Some(start) = window.app_handle().get_webview_window(START) {
+        let _ = start.eval(format!("document.body.classList.toggle('dropping', {on})"));
+    }
+}
+
 fn error_box(app: &AppHandle, message: &str) {
     eprintln!("mdq-reader-app: {message}");
     app.dialog().message(message).title("MDQ Reader").kind(MessageDialogKind::Error).show(|_| {});
@@ -688,6 +722,13 @@ pub fn run() {
     if args.first().map(String::as_str) == Some("--session-check") {
         std::process::exit(session_check(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("--drop-check") {
+        // R9.4: what a drop of these paths on the start window would open (JSON, for the tests).
+        let paths: Vec<PathBuf> = args[1..].iter().map(PathBuf::from).collect();
+        let (open, skipped) = drop_targets(&paths);
+        println!("{}", serde_json::json!({"open": open, "skipped": skipped}));
+        std::process::exit(0);
+    }
     if args.first().map(String::as_str) == Some("--app-dir") {
         // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
         println!("{}", serde_json::json!({"dir": app_dir().map(|d| d.to_string_lossy().into_owned())}));
@@ -735,6 +776,16 @@ pub fn run() {
         .on_window_event(|window, event| {
             let is_document = window.label().starts_with("doc-");
             match event {
+                // R9.4: files or folders dropped on the start window.
+                WindowEvent::DragDrop(drop) if window.label() == START => match drop {
+                    DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => start_drop_highlight(window, true),
+                    DragDropEvent::Leave => start_drop_highlight(window, false),
+                    DragDropEvent::Drop { paths, .. } => {
+                        start_drop_highlight(window, false);
+                        dropped_on_start(window.app_handle(), paths);
+                    }
+                    _ => {}
+                },
                 // R8.5: a window the user closes is not reopened next time, except the last one on Linux and
                 // Windows (closing it quits the app there, like Quit on macOS).
                 WindowEvent::CloseRequested { .. } if is_document => {

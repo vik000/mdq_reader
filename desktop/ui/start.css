@@ -20,3 +20,7 @@ code { font-size: .85em; }
 #recent .where { font-size: .8rem; opacity: .6; }
 #recent .missing .entry { cursor: default; opacity: .45; }
 #recent .remove { font-size: .8rem; padding: .25rem .6rem; }
+/* R9.4 drop files and folders on the window */
+.drop-hint { font-size: .85rem; margin: 1rem 0 0; }
+body.dropping { outline: 3px dashed #2563eb; outline-offset: -10px; background: #2563eb14; }
+body.dropping .drop-hint { opacity: 1; color: #2563eb; font-weight: 600; }

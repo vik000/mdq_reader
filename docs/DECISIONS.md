@@ -1314,3 +1314,17 @@ a second launch; dev serve still works".
   readers and a tooltip.
 - The view and whether the pane is open are remembered in `localStorage` (per server address; a damaged value
   is ignored).
+
+## R9.2 Explorer
+**Decisions**
+- The Explorer lists **every** file and folder of the project (`GET /api/tree?all=true`, `project.list_files`),
+  at any depth (up to 32 levels, 5000 entries: folders count too), not only documents: images, data and files
+  copied in (R9.5) must show. Same exclusions as R2.1: hidden entries (`.git`, `.mdq.yaml`), symbolic links,
+  `node_modules`/`target`/`venv`/`__pycache__`. Empty folders show. `/api/tree` without `all` is unchanged.
+- Kinds: `dir`, `doc` (`.md`, `.mdq`), `package`, `data` (what the source view shows: yaml, json, csv, ...),
+  `image`, `other`. Documents and packages open in the reader; data files open in the source view; images and
+  other files are listed, greyed, and not opened (the reader is not an image viewer).
+- Icons: small inline SVGs built with DOM calls (folder, Markdown, `.mdq`, package, table, image, file).
+- Folders open by default; the ones the user folds are remembered per project name in `localStorage`. Opening a
+  document unfolds the folders that lead to it. "Collapse folders" (button next to the project name) folds all.
+- The earlier tests' `.file` buttons are still documents only; data files are `.data-file`, the rest `.other-file`.

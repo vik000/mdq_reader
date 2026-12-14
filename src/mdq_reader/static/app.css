@@ -204,3 +204,22 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
   border-radius: 4px; color: var(--fg); }
 .mdqr-unlock textarea { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.85em; resize: vertical; }
 .mdqr-unlock button, .mdqr-lock button { justify-self: start; font: inherit; padding: 0.2rem 0.8rem; }
+
+/* R9.2 Explorer */
+.pane-head { display: flex; align-items: center; gap: 0.4rem; }
+.pane-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-head .tool { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-bottom: 0.4rem;
+                   border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.pane-head .tool:hover { background: #eaeef2; color: var(--fg); }
+.pane-head .tool svg, .tree .icon { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+                                    stroke-linejoin: round; }
+.pane-head .tool svg { width: 1.05rem; height: 1.05rem; }
+.tree .icon { width: 1em; height: 1em; flex: 0 0 auto; margin-right: 0.35rem; vertical-align: -0.15em; color: var(--muted); }
+.tree .icon-mdq, .tree .icon-package { color: var(--accent); }
+.tree .icon-dir { color: #9a6700; }
+.tree .data-file, .tree .other-file { display: block; width: 100%; text-align: left; font: inherit; background: none;
+                                      border: none; padding: 0.1rem 0.3rem; border-radius: 4px; white-space: nowrap;
+                                      overflow: hidden; text-overflow: ellipsis; }
+.tree .data-file { color: var(--fg); cursor: pointer; }
+.tree .data-file:hover { background: #eaeef2; }
+.tree .other-file { color: var(--muted); }

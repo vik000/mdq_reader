@@ -10,6 +10,7 @@ import { initPackage, packageSection } from "./package.js";
 import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import { toggleSidePane } from "./activity.js";
+import { foldedFolders, icon, saveFolded } from "./explorer.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -240,6 +241,7 @@ function showOutline() {
 }
 
 function markCurrentFile() {
+  revealCurrentFile();
   for (const [path, button] of fileButtons) {
     // R6.2: a package is current while one of its documents is shown (report.mdq/sections/costs.md)
     const inside = button.dataset.package === "true" && currentPath && currentPath.startsWith(`${path}/`);
@@ -250,8 +252,39 @@ function markCurrentFile() {
 
 // --- files list ---------------------------------------------------------------------------------------------
 
+// R9.2 Explorer: every file and folder of the project, at any depth, each with an icon. Documents (and packages)
+// open in the reader, data files in the source view; images and other files are listed but not opened. Folders
+// fold and unfold; the folded ones are remembered per project, and the current document's folders always open.
+let projectName = "";
+let folded = new Set();
+const folderDetails = new Map(); // folder path -> its <details>
+
+function fileEntry(entry, name) {
+  const opens = entry.kind === "doc" || entry.kind === "package";
+  const item = document.createElement(opens || entry.kind === "data" ? "button" : "span");
+  item.append(icon(entry.kind, name), document.createTextNode(name));
+  if (opens) {
+    item.type = "button";
+    item.className = "file";
+    item.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
+    item.dataset.package = String(entry.kind === "package");
+    item.addEventListener("click", () => openDocument(entry.path));
+    fileButtons.set(entry.path, item);
+  } else if (entry.kind === "data") {
+    item.type = "button";
+    item.className = "data-file";
+    item.title = `${entry.path} (shown as text)`;
+    item.addEventListener("click", () => openSource(entry.path));
+  } else {
+    item.className = "other-file";
+    item.title = `${entry.path} (not shown by the reader)`;
+  }
+  return item;
+}
+
 function buildTree(entries) {
   fileButtons.clear();
+  folderDetails.clear();
   const lists = new Map([["", ui.tree]]); // folder path -> the <ul> holding its children
   ui.tree.replaceChildren();
   for (const entry of entries) {
@@ -259,42 +292,62 @@ function buildTree(entries) {
     const parent = lists.get(entry.path.slice(0, Math.max(slash, 0))) || ui.tree;
     const name = entry.path.slice(slash + 1);
     const li = document.createElement("li");
+    li.dataset.path = entry.path;
     if (entry.kind === "dir") {
       li.className = "dir";
       const details = document.createElement("details");
-      details.open = true;
+      details.open = !folded.has(entry.path);
       const summary = document.createElement("summary");
-      summary.textContent = name;
+      summary.title = entry.path;
+      summary.append(icon("dir"), document.createTextNode(name));
       const ul = document.createElement("ul");
       details.append(summary, ul);
+      details.addEventListener("toggle", () => {
+        if (details.open) folded.delete(entry.path);
+        else folded.add(entry.path);
+        saveFolded(projectName, folded);
+      });
       li.append(details);
       lists.set(entry.path, ul);
+      folderDetails.set(entry.path, details);
     } else {
-      li.className = entry.kind === "package" ? "doc package" : "doc";
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "file";
-      button.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
-      button.textContent = name;
-      button.dataset.package = String(entry.kind === "package");
-      button.addEventListener("click", () => openDocument(entry.path));
-      li.append(button);
-      fileButtons.set(entry.path, button);
+      li.className = entry.kind === "package" ? "doc package" : entry.kind === "doc" ? "doc" : entry.kind;
+      li.append(fileEntry(entry, name));
     }
     parent.append(li);
   }
   markCurrentFile();
 }
 
+/** Open the folders that lead to the current document, so it can be seen in the Explorer. */
+function revealCurrentFile() {
+  if (!currentPath) return;
+  const parts = currentPath.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    const details = folderDetails.get(parts.slice(0, i).join("/"));
+    if (details && !details.open) {
+      details.open = true;
+      folded.delete(parts.slice(0, i).join("/")); // the toggle event saves it
+    }
+  }
+}
+
+/** Fold every folder (the Explorer's "Collapse folders" button). */
+function collapseAll() {
+  for (const details of folderDetails.values()) details.open = false;
+}
+
 async function loadTree() {
   try {
     const result = await tree();
+    projectName = result.root || "";
+    folded = foldedFolders(projectName);
     ui.root.textContent = result.root || "Files";
     buildTree(result.entries);
     ui.treeNote.hidden = !(result.truncated || result.entries.length === 0);
     ui.treeNote.textContent = result.truncated
       ? "Too many files: only the first ones are listed."
-      : "No .md or .mdq documents in this folder.";
+      : "This folder is empty.";
   } catch (err) {
     ui.treeNote.hidden = false;
     ui.treeNote.textContent = `Could not list the files: ${err.message}`;
@@ -402,6 +455,7 @@ function toggleSettings() {
   else closeSettings();
 }
 
+document.getElementById("mdqr-collapse").addEventListener("click", collapseAll); // R9.2
 ui.settingsToggle.addEventListener("click", toggleSettings);
 ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed

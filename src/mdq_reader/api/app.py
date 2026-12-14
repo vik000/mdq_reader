@@ -60,7 +60,7 @@ from mdq_reader.host.packages import (
 )
 from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
-from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
+from mdq_reader.host.project import SourceError, default_entry, list_documents, list_files, read_source
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
@@ -309,8 +309,9 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
 
     @app.get("/api/tree")
-    def tree() -> dict[str, object]:
-        listing = list_documents(root)
+    def tree(all: bool = False) -> dict[str, object]:
+        # R9.2: `?all=true` lists every file and folder (the Explorer); without it, documents only (R2.1).
+        listing = list_files(root) if all else list_documents(root)
         return {
             "root": root.name,
             "entries": [asdict(e) for e in listing.entries],

@@ -1360,3 +1360,36 @@ a second launch; dev serve still works".
   highlight on the start page with one line of script (the start page is the app's own page; document windows
   never get script from the shell).
 - `mdq-reader-app --drop-check PATH...` prints what a drop would open (tests).
+
+## R9.5 Drop on the Explorer to copy
+**Decisions**
+- Victor's choice (2026-12-13): dropping files or folders on the Explorer **copies** them into the project. The
+  originals stay where they were. Nothing is ever overwritten: a taken name becomes "name 2", "name 3", ...
+  (the suffix is kept: `notes 2.md`, `secret 2.mdq.age`). A dropped folder that clashes becomes "Folder 2" and
+  its files go into it.
+- The target is the folder under the pointer: a folder row is that folder, a file row is the folder it is in,
+  anywhere else in the Explorer is the project's top folder. The row is highlighted while dragging.
+- **The page copies through the server, not the shell.** Document windows hand drops to the page
+  (`disable_drag_drop_handler`), which reads the dropped files and folders with the browser's own APIs
+  (`webkitGetAsEntry`, supported by WebKit and Chromium) and sends them one at a time:
+  `POST /api/folders?folder=&name=` creates a folder, `POST /api/files?folder=&name=` sends one file as the raw
+  request body. The same code works in a browser (`mdq-reader serve`) and in the app, and the page still gets no
+  native API. The start window keeps the shell's handler (R9.4: there a drop opens).
+  - Raw body, not multipart: no extra dependency (python-multipart) and the server streams it to disk.
+- **Safety** (both routes need the token and same origin, like every `/api/` route):
+  - The target must be a real folder under the root, reached without symbolic links or hidden folders, and not
+    a package. A name must be one plain, visible component: no `/`, `\`, `.`/`..`, control characters, leading
+    or trailing spaces, or a leading dot; at most 255 bytes.
+  - A file is written to a hidden temporary file in the target folder and only takes its name when complete; the
+    name is reserved with create-if-absent (`O_EXCL`), so two drops at once never pick the same one. A cut
+    connection or a file over the limit leaves nothing behind.
+  - Limits: 200 MiB per file (refused up front when the size is announced), 2,000 files per drop (the rest is
+    not copied, with a note). Copied files are ordinary files (mode 644).
+- Hidden items in a drop (`.DS_Store`, `.git`) are skipped and counted in the note. An item that is refused is
+  reported in the note ("1 not copied (name: reason)") and the rest is still copied.
+- After a drop the Explorer reloads, and one line under it says what happened.
+
+**Sacrifices**
+- No progress bar for big drops: the note says "Copying into X..." until it is done.
+- No undo. The copies are new files the user can delete in Finder; nothing of theirs was changed.
+- No dragging inside the Explorer (moving files around the project). Possible later with the editing epics.

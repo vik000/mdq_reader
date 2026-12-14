@@ -10,6 +10,8 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
+  project (R9.5). Never overwrite: a taken name becomes "name 2".
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
 - R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
   permission, refresh); the package's own path opens its entrypoint.
@@ -38,6 +40,7 @@ from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.diagnostics import Diagnostic
+from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     Outcome,
@@ -332,6 +335,28 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "entries": [asdict(e) for e in listing.entries],
             "truncated": listing.truncated,
         }
+
+    @app.post("/api/files")
+    async def copy_file(request: Request, name: str, folder: str = "") -> JSONResponse:
+        """R9.5: save the request body as file `name` in root-relative `folder`; answers {path, renamed}."""
+        length = request.headers.get("content-length", "")
+        try:
+            if length.isdigit() and int(length) > MAX_COPY_BYTES:
+                raise CopyError("MDQ_READER_TOO_BIG", f"{name} is bigger than {MAX_COPY_BYTES // (1024 * 1024)} MiB",
+                                status=413)
+            copied = await save_file(root, folder, name, request.stream())
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse(asdict(copied), status_code=201)
+
+    @app.post("/api/folders")
+    def copy_folder(name: str, folder: str = "") -> JSONResponse:
+        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one)."""
+        try:
+            copied = make_folder(root, folder, name)
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse(asdict(copied), status_code=201)
 
     def _document_key(path: str) -> str:
         """The identity an approval is stored under: the document's real absolute path. Approving one copy of a

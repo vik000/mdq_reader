@@ -132,6 +132,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.2 Explorer: every file and folder at any depth (`/api/tree?all=true`), icons, folded folders remembered, current document revealed, Collapse folders | done | | 0 |
 | R9.3 Projects view: project folders (from recent.json), the shown one first; in the app, click to show one (focus or new window) or Open folder…, through `/_desktop/` requests the shell takes | done | | 0 |
 | R9.4 Drop on the start window: dropped files and folders open, one window each (at most 10); a highlight while dragging | done | | 0 |
-| R9.5 Drop files or folders on the explorer to copy them into the project | | | 1 |
+| R9.5 Drop files or folders on the explorer to copy them into the project | done | | 0 |
 | R9.6 Gate | | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |

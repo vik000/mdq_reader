@@ -108,7 +108,11 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(format!("{title} · MDQ Reader"))
         .inner_size(width, height)
-        .min_inner_size(session::MIN_WIDTH, session::MIN_HEIGHT);
+        .min_inner_size(session::MIN_WIDTH, session::MIN_HEIGHT)
+        // R9.5: files dropped on a document window go to the page (its Explorer copies them into the project),
+        // not to the shell. Without this, Tauri takes the drop itself and the page never sees it. The start
+        // window keeps the shell's handler (R9.4: a drop there opens the files).
+        .disable_drag_drop_handler();
     if let Some((x, y)) = restore.and_then(|w| on_screen(app, w)) {
         builder = builder.position(x, y);
     }

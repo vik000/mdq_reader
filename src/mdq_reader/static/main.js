@@ -12,6 +12,7 @@ import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
+import { initDrop } from "./drop.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -673,6 +674,14 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "Escape" && !ui.settings.hidden) {
     closeSettings();
   }
+});
+
+// R9.5: drop files and folders on the Explorer to copy them into the project.
+initDrop({
+  zone: document.getElementById("mdqr-files"),
+  note: document.getElementById("mdqr-drop-note"),
+  refresh: loadTree,
+  rootName: () => projectName,
 });
 
 loadTree();

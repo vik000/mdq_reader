@@ -1286,4 +1286,7 @@ a second launch; dev serve still works".
 - **Victor's Mac run** (by hand): settings moved to `~/Library/Application Support/dev.mdq.reader`; Open Recent and
   the start window list; Cmd+R after editing a file elsewhere; quit with three windows and relaunch; the Reopen
   Windows setting; plus `uv run pytest -q` (WebKit).
+- *Build targets*: `cargo tauri build` makes only the `.app` (`bundle.targets: ["app"]`). The DMG is opt-in
+  (`--bundles app,dmg`) because its Finder layout step failed on Victor's Mac with "Resource busy"; `CI=true` skips
+  that step. Distribution is deferred, so nothing needs the DMG yet.
 - Windows: `\\?\` path prefixes in Recent, single instance untested (Windows builds deferred).

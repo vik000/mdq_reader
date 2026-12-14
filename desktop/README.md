@@ -33,8 +33,25 @@ cargo tauri build                                   # ~3-5 min the first time
 open "target/release/bundle/macos/MDQ Reader.app"
 ```
 
-`cargo tauri build` also makes a `.dmg` in `target/release/bundle/dmg/`. The app is not signed, so macOS only
-runs it on the machine that built it (a downloaded copy would be blocked by Gatekeeper).
+`cargo tauri build` makes only the `.app` (`bundle.targets` in `src-tauri/tauri.conf.json`). The app is not
+signed, so macOS only runs it on the machine that built it (a downloaded copy would be blocked by Gatekeeper).
+
+To also make a `.dmg` for a GitHub release, ask for it explicitly:
+
+```
+cargo tauri build --bundles app,dmg                 # .dmg lands in target/release/bundle/dmg/
+```
+
+If that fails with `hdiutil: couldn't unmount "diskN" - Resource busy`, the step that lays out the DMG window
+in Finder (an AppleScript) is holding the temporary disk image open. Detach what the failed try left behind, then
+build with `CI=true`, which makes Tauri skip that Finder step (the DMG works the same, with a plain window):
+
+```
+hdiutil info | grep -E "rw\.|/dev/disk"            # find the leftover rw.*.dmg and its /dev/diskN
+hdiutil detach -force /dev/diskN                    # N from the line above; repeat for each one
+find target/release/bundle -name 'rw.*.dmg' -delete # the half-made image(s)
+CI=true cargo tauri build --bundles app,dmg
+```
 
 ## Try changes quickly
 

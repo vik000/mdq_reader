@@ -9,6 +9,7 @@ import { initPermission } from "./permission.js";
 import { initPackage, packageSection } from "./package.js";
 import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
+import { toggleSidePane } from "./activity.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -606,6 +607,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();
+  } else if (e.key === "b") {
+    e.preventDefault();
+    toggleSidePane(); // R9.1
   } else if (e.key === ",") {
     e.preventDefault();
     toggleSettings();

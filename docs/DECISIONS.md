@@ -1290,3 +1290,27 @@ a second launch; dev serve still works".
   (`--bundles app,dmg`) because its Finder layout step failed on Victor's Mac with "Resource busy"; `CI=true` skips
   that step. Distribution is deferred, so nothing needs the DMG yet.
 - Windows: `\\?\` path prefixes in Recent, single instance untested (Windows builds deferred).
+
+## R9 plan (asked for by Victor 2026-12-13, started 2026-12-14)
+- A VS Code-like side: an **activity bar** of big icon buttons that switch the side pane, a hierarchical
+  **Explorer** of the project, a **Projects** view, and drag and drop. Inserted as R9, before dark mode; the later
+  Roadmap 2 epics move down by one (the Roadmap 2 doc still shows the old numbers).
+- **A project** (Victor): a folder of many files, linked or not, at any depth, like an Obsidian vault or a Loop
+  workspace. Today's "open a folder" (R2.1) is opening a project.
+- **Dropping files onto the Explorer copies them into the project** (Victor's choice, 2026-12-13). It only ever
+  creates files; a name already taken becomes "name 2". Dropping onto the start window opens what was dropped.
+- **The page still has no native API** (R7 plan). Everything is plain web code, so a hosted web app can share it:
+  a drop on the Explorer uploads the files to the reader's own server, which writes them; the Projects view asks
+  the shell to switch project through a link only the shell acts on (R9.3).
+
+## R9.1 Activity bar
+**Decisions**
+- A column of icon buttons left of the side pane: Explorer and Projects switch the pane; the gear at the bottom
+  is the same as the Settings button (its pressed state follows the Settings view however it was opened).
+  Clicking the view already shown hides the pane, as in VS Code; the `b` key does the same (VS Code's Cmd+B is
+  the browser's own shortcut, and the page's keys have no modifiers).
+- The page's outline ("On this page") stays inside Explorer, under the files, as VS Code's Outline does.
+- Icons are inline SVG in index.html (nothing loaded, CSP unchanged); each button has a text name for screen
+  readers and a tooltip.
+- The view and whether the pane is open are remembered in `localStorage` (per server address; a damaged value
+  is ignored).

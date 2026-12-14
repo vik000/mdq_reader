@@ -100,6 +100,21 @@ MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run -- ../../samples/06-wiki 
 Checks without a window (used by the tests): `--app-dir`, `--recent-check list|add|remove|prune|clear`,
 `--session-check write|plan|reopen`, besides R7's `--sidecar-check` and `--classify-link`.
 
+## Side pane, projects and drops (R9)
+
+- **Activity bar** (left edge): Explorer, Projects and Settings. Clicking the shown view again, or `b`, hides the
+  side pane.
+- **Explorer**: every file and folder of the project at any depth, with icons. Documents open, data files open
+  as text, other files are listed. Folded folders are remembered per project.
+- **Projects**: the folders opened before (File > Open Recent's folders). Click one to show it (its window comes to
+  the front, or it opens in a new one); "Open folder…" picks another.
+- **Drop on the start window**: files and folders open, one window each (at most 10).
+- **Drop on the Explorer**: files and folders are **copied** into the folder under the pointer (a file row means
+  its folder, empty space the project's top). Nothing is overwritten: a taken name becomes "name 2". Document
+  windows give drops to the page for this (`disable_drag_drop_handler`); the start window keeps the native one.
+
+`--drop-check PATH...` prints what a drop on the start window would open (tests).
+
 ## Rust and Tauri in five minutes (for a Python developer)
 
 - **Cargo** is Rust's `uv` + `pyproject.toml`: `Cargo.toml` lists dependencies ("crates"), `cargo build` compiles,

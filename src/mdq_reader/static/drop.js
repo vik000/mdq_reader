@@ -84,10 +84,13 @@ export function droppedRoots(dataTransfer) {
   if (list.length) {
     for (const item of list) {
       const entry = typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null;
-      if (entry) roots.push({ entry });
+      // Entries only for folders: a dropped file is taken with getAsFile(), which every browser gives during the
+      // drop. WebKit can hand out a file entry that has no file behind it ("Path does not exist", R9.8).
+      if (entry && entry.isDirectory) roots.push({ entry });
       else {
         const file = item.getAsFile();
         if (file) roots.push({ file });
+        else if (entry) roots.push({ entry }); // no file object: the entry is all there is
       }
     }
   } else {

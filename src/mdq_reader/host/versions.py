@@ -206,6 +206,10 @@ class VersionStore:
             raise VersionError("MDQ_READER_TOO_BIG", f"bigger than {MAX_SAVE_BYTES // (1024 * 1024)} MiB", status=413)
         return data
 
+    def current(self, path: str) -> bytes:
+        """The bytes of `path` as it is now (VersionError if the reader may not write it)."""
+        return self._read_current(self.target(path))
+
     def fingerprint(self, path: str) -> str | None:
         """The SHA-256 of `path` as it is now, if the reader may write it (None otherwise)."""
         try:

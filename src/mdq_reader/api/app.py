@@ -20,6 +20,7 @@ Routes:
   loaded, and a file changed on disk since gets 409 and nothing is written.
 - `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
   the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
+- `POST /api/versions/compare`: a line diff of two versions (R12.4); a package member by member.
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -45,6 +46,7 @@ from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
+from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
 from mdq_reader.host.mdq_adapter import (
@@ -65,6 +67,7 @@ from mdq_reader.host.packages import (
     PackageStore,
     compile_document,
     compile_version,
+    open_package,
     package_view,
     parse_identities,
 )
@@ -172,6 +175,19 @@ class LockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str
+
+
+VersionId = Annotated[str, StringConstraints(pattern=r"^(current|original|v\d{4})$")]
+
+
+class CompareRequest(BaseModel):
+    """R12.4: two versions of the file `path` is saved in; "current" is the file as it is now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    a: VersionId  # the older one, shown as removed lines
+    b: VersionId  # the newer one, shown as added lines
 
 
 class RevokeRequest(BaseModel):
@@ -408,6 +424,38 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "current": None if h.current is None else {"sha256": h.current, "size": h.size},
             "changed_outside": h.changed_outside, "problem": h.problem,
             "versions": [_version_answer(v) for v in reversed(h.versions)],
+        })
+
+    @app.post("/api/versions/compare")
+    def compare(req: CompareRequest) -> JSONResponse:
+        """R12.4: what changed from version `a` to version `b`. Reads only; writes nothing."""
+        file = _versioned_file(req.path)
+        try:
+            history = versions.history(file)
+            labels = {v.id: v.label for v in history.versions} | {"current": "Current"}
+            for vid in (req.a, req.b):
+                if vid not in labels:
+                    raise VersionError("MDQ_READER_NO_VERSION", f"{file} has no version {vid!r}", status=404)
+            old, new = (versions.current(file) if vid == "current" else versions.read(file, vid)
+                        for vid in (req.a, req.b))
+        except VersionError as e:
+            return _version_error(e)
+        if store.locate(file).package != file:  # a document or data file: one text
+            files_a, files_b = {file: old}, {file: new}
+        else:
+            # A package is compared member by member, each opened as mdq opens it (a key the user gave is used).
+            cred = store.credential(file)
+            opened = [open_package(file, data, passphrase=cred.passphrase if cred else None,
+                                   identities=cred.identities if cred else ()) for data in (old, new)]
+            for o in opened:
+                if isinstance(o, Diagnostic):
+                    return JSONResponse({"error": {"code": o.code, "message": o.message}}, status_code=409)
+            files_a, files_b = ({m: o.read(m) or b"" for m in o.files} for o in opened)  # type: ignore[union-attr]
+        diffs, truncated = diff_files(files_a, files_b, lambda name: name.lower().endswith(TEXT_SUFFIXES))
+        return JSONResponse({
+            "path": req.path, "file": file,
+            "a": {"id": req.a, "label": labels[req.a]}, "b": {"id": req.b, "label": labels[req.b]},
+            "identical": not diffs, "truncated": truncated, "files": [asdict(d) for d in diffs],
         })
 
     @app.get("/api/projects")

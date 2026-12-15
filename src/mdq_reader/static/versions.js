@@ -1,10 +1,10 @@
 // R12.3: the Versions tab of the right pane. Lists the versions of the file the shown document is saved in (the
 // document itself, or the whole package it is in): Current first, then older versions newest first, the Original
 // last. Clicking one shows it rendered, read-only (main.js renders it and shows the banner).
-import { versions as fetchVersions } from "./api.js";
+import { compareVersions, versions as fetchVersions } from "./api.js";
 
 let panel = null;
-let hooks = { onView: () => {} };
+let hooks = { onView: () => {}, onCompare: () => {} };
 let shownPath = null; // the document whose versions are listed
 let request = 0;
 
@@ -42,7 +42,14 @@ function row(id, label, details, viewing) {
   meta.textContent = details;
   button.append(name, meta);
   button.addEventListener("click", () => hooks.onView(id === "current" ? null : id));
-  li.append(button);
+  // R12.4: tick two to compare them
+  const tick = document.createElement("input");
+  tick.type = "checkbox";
+  tick.className = "pick";
+  tick.value = id;
+  tick.setAttribute("aria-label", `Compare ${label}`);
+  tick.addEventListener("change", updateCompare);
+  li.append(tick, button);
   return li;
 }
 
@@ -81,6 +88,19 @@ export async function showVersions(path, viewing = null) {
     list.append(row(v.id, v.label, details, viewing === v.id));
   }
   parts.push(list);
+  if (data.versions.length) {
+    const compare = document.createElement("button");
+    compare.type = "button";
+    compare.className = "compare-picked";
+    compare.textContent = "Compare";
+    compare.title = "Tick two versions, then compare them";
+    compare.disabled = true;
+    compare.addEventListener("click", () => {
+      const ids = picked();
+      if (ids.length === 2) hooks.onCompare(ids[1], ids[0]); // the list is newest first: older one first
+    });
+    parts.push(compare);
+  }
   if (!data.versions.length && !data.problem) {
     parts.push(note("No older versions yet. The reader keeps the original the first time this file changes, "
       + "and every save after that."));
@@ -89,12 +109,62 @@ export async function showVersions(path, viewing = null) {
   panel.dataset.file = data.file;
 }
 
+function picked() {
+  return [...panel.querySelectorAll("input.pick:checked")].map((box) => box.value);
+}
+
+function updateCompare() {
+  const button = panel.querySelector("button.compare-picked");
+  if (button) button.disabled = picked().length !== 2;
+}
+
+/** R12.4: show what changed from version `a` to `b` of document `path` in `body`; `title` and `note` say which. */
+export async function showCompare({ body, title, note: noteEl }, path, a, b) {
+  title.textContent = "Comparing…";
+  noteEl.textContent = "";
+  body.replaceChildren();
+  let data;
+  try {
+    data = await compareVersions(path, a, b);
+  } catch (err) {
+    title.textContent = "Cannot compare";
+    noteEl.textContent = err.message;
+    return;
+  }
+  title.textContent = `${data.file}: ${data.a.label} → ${data.b.label}`;
+  noteEl.textContent = data.identical ? "identical" : data.truncated ? "too many changes: only the first ones are shown" : "";
+  if (data.identical) {
+    body.append(note(`${data.a.label} and ${data.b.label} are identical.`));
+    return;
+  }
+  for (const file of data.files) {
+    if (data.files.length > 1 || file.name !== data.file) {
+      const h = document.createElement("h3");
+      h.className = `diff-file ${file.status}`;
+      h.textContent = `${file.name} (${file.status === "binary" ? "changed, not text" : file.status})`;
+      body.append(h);
+    }
+    if (!file.lines.length) continue;
+    const pre = document.createElement("pre");
+    pre.className = "diff";
+    const fragment = document.createDocumentFragment();
+    for (const line of file.lines) {
+      const span = document.createElement("span");
+      span.className = { "+": "add", "-": "del", "@": "hunk", " ": "same" }[line.op] || "same";
+      span.textContent = (line.op === "@" ? "" : `${line.op} `) + line.text;
+      fragment.append(span);
+    }
+    pre.append(fragment);
+    body.append(pre);
+  }
+}
+
 /** The document whose versions are listed (null: none). */
 export function listedPath() {
   return shownPath;
 }
 
-export function initVersions(element, { onView }) {
+export function initVersions(element, { onView, onCompare }) {
   panel = element;
-  hooks = { onView };
+  hooks = { onView, onCompare };
 }

@@ -103,6 +103,14 @@ export function versions(path) {
   return call("GET", `/api/versions?path=${encodeURIComponent(path)}`);
 }
 
+/** R12.4: what changed from version `a` to `b` ("current", "original", "v0001", ...) of the file `path` is saved
+ *  in: {file, a: {id, label}, b: {id, label}, identical, truncated, files: [{name, status, lines: [{op, text}]}]},
+ *  `op` " " (same), "-" (only in a), "+" (only in b) or "@" (a new part); status same | changed | added | removed
+ *  | binary. */
+export function compareVersions(path, a, b) {
+  return call("POST", "/api/versions/compare", { path, a, b });
+}
+
 function query(folder, name) {
   return `folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`;
 }

@@ -1665,3 +1665,14 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - A banner says which version is shown ("Version 2 of <time>, read-only") with "Back to current"; Esc does the
   same. Opening another document, or Back/Forward, always shows it as it is now. Viewing writes nothing.
 
+## R12.4 Compare
+- Tick two rows of the Versions tab (Current included) and Compare: the older one is "before", the newer one
+  "after", whatever order they were ticked in. The diff replaces the document view, like the source view; Esc or
+  "Back to document" closes it.
+- Python's `difflib.unified_diff` with 3 lines of context, line endings normalised (CRLF is not a change).
+  Removed and added lines are coloured with the theme's bad and good colours at 15%, so both themes work.
+- A package is compared member by member: text members as lines, other members only as "changed, not text";
+  added and removed members are listed. An encrypted package needs the key given this session (R6.4); a locked
+  one answers 409. At most 20,000 diff lines per answer; more is cut short and says so.
+- Comparing reads only.
+

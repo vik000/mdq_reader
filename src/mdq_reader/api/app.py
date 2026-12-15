@@ -434,7 +434,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     @app.get("/api/appearance")
     def get_appearance() -> dict[str, object]:
         """R10.2: the theme choice: "system" (follow the computer), "light" or "dark"."""
-        return {"theme": appearance.load(), "stored": user.folder is not None}
+        # `desktop`: the page tells the app when the choice changes (`/_desktop/appearance`, R10.4)
+        return {"theme": appearance.load(), "stored": user.folder is not None, "desktop": desktop}
 
     @app.put("/api/appearance")
     def put_appearance(req: AppearanceRequest) -> dict[str, object]:

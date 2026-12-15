@@ -50,7 +50,7 @@ def client(home: Path | None) -> TestClient:
 
 def test_api_and_first_paint(tmp_path):
     c = client(tmp_path / "home")
-    assert c.get("/api/appearance").json() == {"theme": "system", "stored": True}
+    assert c.get("/api/appearance").json() == {"theme": "system", "stored": True, "desktop": False}  # desktop: R10.4
     assert '<html lang="en" data-theme-choice="system">' in c.get("/").text
     assert c.put("/api/appearance", json={"theme": "dark"}).json()["theme"] == "dark"
     assert '<html lang="en" data-theme-choice="dark">' in c.get("/").text

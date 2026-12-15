@@ -98,7 +98,9 @@ export function createEditor(parent, { root = undefined, text, lineSeparator = "
           const chars = Array.from(line.text).slice(0, p.column - 1).join("");
           from = Math.min(line.to, line.from + chars.length);
         }
-        const to = from < line.to ? from + 1 : from;
+        // underline the word the problem starts at (at least one character, at most 80)
+        const word = /^\S{1,80}/.exec(view.state.sliceDoc(from, line.to));
+        const to = word ? from + word[0].length : Math.min(line.to, from + 1);
         list.push({ from, to, message: p.message, severity: p.severity === "warning" ? "warning" : "error" });
       }
       view.dispatch(setDiagnostics(view.state, list));

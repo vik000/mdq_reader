@@ -1822,3 +1822,16 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - MDQ marks in the editor: `{{...}}`, `:::` fences and the front matter block. Markdown highlighting is
   lang-markdown's (front matter is YAML, so its closing `---` no longer styles the line above as a heading).
 - `tests/test_r11_2_top_bar.py` edited on purpose: the switcher now goes Source -> Edit -> Rendered.
+
+## R13.2 Live preview and problems
+- `POST /api/render` takes `drafts`: `{path: text}` (at most 20, each at most 4 MB of text). Each path is relative to
+  the project root, must stay under it, must not be in `.mdq-reader/` and must not be a package member. The drafts
+  replace those files for this one compile only (the adapter's in-memory overlay); nothing is written. A bad draft
+  path is a `MDQ_READER_BAD_DRAFT` diagnostic, not a silent fallback to the file on disk. Drafts are refused for an
+  older version and for a document inside a package (no live preview there yet; R13.7).
+- Preview runs 300 ms after the last keystroke. When the draft does not compile, the last good preview stays,
+  dimmed, with a note at its top ("stale"); the problems list and the editor underlines show why.
+- Lint marks: CodeMirror draws them with `data:` SVG images, which our `img-src` refuses. editor.css turns those
+  off and draws CSS wavy underlines and dots instead (CSP unchanged).
+- A problem link in the list moves the editor's cursor to that line when the problem is in the edited file.
+- Leaving Edit with unsaved text re-renders the file from disk (saving comes in R13.3).

@@ -188,11 +188,11 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R13.1 Edit mode: a source editor (CodeMirror 6, vendored) beside the preview; a 4th view in the switcher (E) | done | | 0 |
-| R13.2 Live preview and problems: the unsaved text is compiled from memory as you type; problems underlined | todo | | 1 |
+| R13.2 Live preview and problems: the unsaved text is compiled from memory as you type; problems underlined | done | | 0 |
 | R13.3 Save (Cmd+S) as a new version with a note; unsaved marker; drafts kept and offered back | todo | | 1 |
 | R13.4 Watch files: live reload when a file changes on disk; with unsaved edits, keep mine or reload theirs | todo | | 1 |
 | R13.5 Other files: edit the document's imports and data files in the same editor | todo | | 1 |
 | R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | todo | | 1 |
 | R13.7 Packages: edit a package member and save the package | todo | | 1 |
 | R13.8 Gate: full suite, security review, docs | todo | | 1 |
-| **Total** | | | **7** |
+| **Total** | | | **6** |

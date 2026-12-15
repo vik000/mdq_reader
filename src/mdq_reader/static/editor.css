@@ -27,8 +27,20 @@
 #frame .cm-mdq-var { color: var(--good); background: var(--bg-soft); border-radius: 3px; }
 #frame .cm-mdq-fence { color: var(--purple); }
 #frame .cm-mdq-front { background: var(--bg-soft); }
-#frame .cm-lint-marker-error, #frame .cm-diagnostic-error { border-left-color: var(--bad); }
 #frame .cm-tooltip { background: var(--bg-soft); color: var(--fg); border: 1px solid var(--line); }
 
 /* front matter is YAML, not Markdown: the closing --- must not make its last line look like a heading */
 #frame .cm-mdq-front .tok-heading { font-weight: inherit; color: var(--fg); }
+/* R13.2 problems. CodeMirror draws its squiggles and gutter markers with data: SVG images, which the CSP refuses
+   (img-src 'self' blob:): ours are plain CSS. Every lint rule sets background-image: none, so no image is asked for. */
+#frame .cm-lintRange, #frame .cm-lintRange-error, #frame .cm-lintRange-warning, #frame .cm-lintRange-info,
+#frame .cm-lintRange-hint { background-image: none; text-decoration: underline wavy var(--bad);
+                            text-decoration-skip-ink: none; text-underline-offset: 3px; }
+#frame .cm-lintRange-warning { text-decoration-color: var(--warn); }
+#frame .cm-lint-marker, #frame .cm-lint-marker-error, #frame .cm-lint-marker-warning, #frame .cm-lint-marker-info {
+  content: none; background-image: none; width: 0.6em; height: 0.6em; margin: 0.45em 0.2em 0; border-radius: 50%; background: var(--bad); }
+#frame .cm-lint-marker-warning { background: var(--warn); }
+#frame .cm-diagnostic-error { border-left-color: var(--bad); }
+#frame .cm-diagnostic-warning { border-left-color: var(--warn); }
+#frame .cm-lintPoint::after { border-bottom-color: var(--bad); }
+

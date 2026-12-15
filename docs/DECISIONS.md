@@ -1604,3 +1604,37 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Mac to check by hand: switching project in one window, Cmd+click and right-click, New project, the right pane
   and view switcher in WebKit.
 
+## R12 plan (Versions)
+- Victor asked to start the next epic (2026-12-15). D5 and D6 of the Roadmap 2 doc were open; the doc's
+  recommendations are used, so only R12.1 changes if Victor decides otherwise:
+  - D5: versions live beside the project in `.mdq-reader/versions/<file path>/` (like the R5 snapshots), also
+    for a package file.
+  - D6: a version is a save (with an optional note); no autosave.
+- The doc's R10.x feature numbers in the Versions tab are this epic's R12.1-R12.6.
+- R12 has no editor yet (R13 Source editing is next): the only thing that writes in R12 is Restore. The save API
+  is built and tested now so the editors use it from day one.
+- No mdq change: a version is rendered by giving mdq a file system that serves the version's bytes for the
+  document and the project's files for everything else (mdq's FileSystem is any object with `read(path)`).
+
+## R12.1 Version store
+- `host/versions.py` is the only code that writes a project file's content. Per file: `original` (the bytes
+  before the first change, copied once, read-only), `v0001`, `v0002`, ... (full copies, read-only) and
+  `index.json` (id, time, size, SHA-256, note).
+- Every write is temporary file, fsync, rename, in this order: the version's copy, the file, the index. A crash
+  before the file's rename leaves the old file and a valid index; an unlisted copy may stay and is overwritten by
+  the next save. A crash after it leaves the new file, which the next save keeps as "changed outside the reader".
+- A file changed by another program since the reader's last version is kept as a version before the next save
+  (note "changed outside the reader"), so saving never loses bytes the reader has not seen in its history.
+- What may be written: documents, metadata and data files (the source view's types) and whole packages, under
+  the root, reached without symbolic links, not hidden, existing already (the store never creates files).
+  A member of a package is never written on its own: the package is versioned whole, and an encrypted package's
+  versions are the same ciphertext (mdq has no package writer yet; editing members needs one, see R14 plan).
+- A damaged history (index unreadable, wrong shape, out of order, a copy whose SHA-256 no longer matches, a
+  symbolic link in its path) is reported and never repaired: saves to that file are refused until the folder is
+  moved away. Nothing in the reader deletes a version.
+- Sacrifice: versions are full copies (no deltas) and nothing is cleaned up yet. Open question (from the doc):
+  a size limit or a "delete old versions" action that always keeps the Original.
+- Sacrifice: if `index.json` is deleted by hand while copies remain, the next save starts a new history from the
+  kept `original`; later copies are overwritten. Deleting the folder is the user's way to start over.
+- On Windows, a directory cannot be fsynced; that step is skipped there (the rename itself is still atomic).
+

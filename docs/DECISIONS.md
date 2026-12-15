@@ -1764,3 +1764,9 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   New Project… so both routes lead to the same dialog.
 - `tests/test_r7_3_shell.py` edited on purpose: its expected permissions and command list now include
   `start_new_project`.
+
+## R12.10 Activity bar icons
+- Victor (2026-12-15) picked distinct icons for the left bar: Projects = stacked layers (three offset sheets),
+  Explorer = a hierarchy (sitemap) diagram, Files = a page with a folded corner and a "+". Projects and Explorer
+  change now (a two-path change in `index.html`); Files arrives with its pane in R15 New documents.
+- Same 24px line style as the other icons; the Explorer tree's own file and folder icons are unchanged.

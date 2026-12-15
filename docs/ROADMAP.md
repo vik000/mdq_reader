@@ -174,5 +174,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.4 Compare two versions: line diff of their text | done | | 0 |
 | R12.5 Restore any version (the Original too) as a new version, after a confirmation | done | | 0 |
 | R12.6 Gate: full suite, security review, docs | todo | | 1 |
-| R12.7 New app icon: Victor's L3 concept (Q and inkwell) for the desktop app | todo | | 1 |
-| **Total** | | | **2** |
+| R12.7 New app icon: Victor's L3 concept (Q and inkwell) for the desktop app | done | | 0 |
+| **Total** | | | **1** |

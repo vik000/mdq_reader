@@ -82,7 +82,7 @@ MDQ_READER_DEV_PYTHON=../../.venv/bin/python cargo run -- ../../samples/06-wiki 
 | `src-tauri/build.rs` | Tauri's build step; declares our commands so they are denied unless allowed |
 | `ui/` | The start window's page |
 | `sidecar_main.py` | What PyInstaller freezes (calls `mdq_reader.sidecar.main`) |
-| `icon-src/icon.png` | Source icon (`scripts/make_app_icon.py`), turned into `src-tauri/icons/` by `cargo tauri icon` |
+| `icon-src/icon.png` | Source icon (R12.7: Victor's L3, a Q with an inkwell; `icon.svg` beside it), turned into `src-tauri/icons/` by `uv run --with pillow python scripts/make_icons.py` |
 
 ## Desktop behaviour (R8)
 

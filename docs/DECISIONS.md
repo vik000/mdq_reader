@@ -1687,3 +1687,15 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - After a restore the document is shown as it is now, the Explorer is refreshed and the status says which new
   version was written. A package is restored whole.
 
+## R12.7 App icon
+- Victor (2026-12-15) chose concept L3 (a Q with a quill and inkwell, enlarged) and asked for it right after
+  the current epic. Added as the last feature of R12 rather than a new epic, so the later epics keep their
+  numbers.
+- Source: `desktop/icon-src/icon.png` (1024x1024, transparent margin, rounded tile and shadow drawn in) and
+  `icon.svg`. The SVG uses filters for its watercolour texture, so the platform icons are made from the PNG.
+- `scripts/make_icons.py` (Pillow, run with `uv run --with pillow`, never needed by the app) writes the PNG
+  sizes tauri.conf.json lists, `icon.icns` and `icon.ico`: the same files `cargo tauri icon` makes for these
+  entries, without installing tauri-cli. `scripts/make_app_icon.py`, which drew the old blue page icon, is gone.
+- macOS caches app icons: after installing the new build, the Dock may show the old icon until the app is
+  started again (or `killall Dock`).
+

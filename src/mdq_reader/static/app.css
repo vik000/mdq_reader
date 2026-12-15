@@ -303,3 +303,17 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .version-banner[hidden] { display: none; }
 .version-banner span { flex: 1; }
 
+/* R12.4 compare two versions */
+.versions-panel li { display: flex; align-items: flex-start; gap: 0.4rem; }
+.versions-panel input.pick { margin-top: 0.6rem; }
+.versions-panel button.compare-picked { margin-top: 0.4rem; font: inherit; }
+.compare { max-width: 60rem; margin: 1rem auto 4rem; padding: 0 1rem; }
+.compare[hidden] { display: none; }
+.compare pre.diff { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;
+  border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0; overflow-x: auto; }
+.compare pre.diff span { display: block; padding: 0 0.8rem; white-space: pre-wrap; }
+.compare pre.diff .add { background: color-mix(in srgb, var(--good) 15%, transparent); }
+.compare pre.diff .del { background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.compare pre.diff .hunk { color: var(--muted); background: var(--bg-soft); }
+.compare h3.diff-file { font-size: 1rem; margin: 1rem 0 0.4rem; }
+

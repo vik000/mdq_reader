@@ -14,7 +14,7 @@ import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
-import { initVersions, showVersions, when } from "./versions.js";
+import { initVersions, showCompare, showVersions, when } from "./versions.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -48,6 +48,11 @@ const ui = {
   versionBanner: document.getElementById("mdqr-version-banner"),
   versionText: document.getElementById("mdqr-version-text"),
   versionBack: document.getElementById("mdqr-version-back"),
+  compare: document.getElementById("mdqr-compare"), // R12.4
+  compareTitle: document.getElementById("mdqr-compare-title"),
+  compareNote: document.getElementById("mdqr-compare-note"),
+  compareBody: document.getElementById("mdqr-compare-body"),
+  compareClose: document.getElementById("mdqr-compare-close"),
   calc: document.getElementById("mdqr-calc"),
   settings: document.getElementById("mdqr-settings"),
   settingsToggle: document.getElementById("mdqr-activity-settings"), // R11.2: the gear at the bottom of the activity bar
@@ -652,6 +657,7 @@ function remember(push, anchor) {
 export async function openDocument(path, anchor = null) {
   closeSource();
   closeSettings();
+  closeCompare();
   version = null; // R12.3: another document is shown as it is now
   currentPath = path;
   remember(true, anchor);
@@ -665,6 +671,7 @@ window.addEventListener("popstate", (e) => {
   if (state.path !== currentPath) {
     closeSource();
     closeSettings();
+    closeCompare();
     version = null;
     currentPath = state.path;
     load({ anchor: state.anchor });
@@ -718,11 +725,29 @@ function showVersionBanner(shown) {
 function viewVersion(id) {
   closeSource();
   closeSettings();
+  closeCompare();
   version = id;
   return load();
 }
 
-initVersions(ui.versions, { onView: viewVersion });
+/** R12.4: what changed from version `a` to `b`, in place of the document. */
+function openCompare(a, b) {
+  closeSource();
+  closeSettings();
+  ui.doc.hidden = true;
+  ui.compare.hidden = false;
+  window.scrollTo(0, 0);
+  return showCompare({ body: ui.compareBody, title: ui.compareTitle, note: ui.compareNote }, currentPath, a, b);
+}
+
+function closeCompare() {
+  if (ui.compare.hidden) return;
+  ui.compare.hidden = true;
+  ui.doc.hidden = false;
+}
+
+initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare });
+ui.compareClose.addEventListener("click", closeCompare);
 ui.versionBack.addEventListener("click", () => viewVersion(null));
 
 function reload() {
@@ -782,6 +807,8 @@ document.addEventListener("keydown", (e) => {
     if (currentPath) showRightTab("versions"); // R12.3
   } else if (e.key === "Escape" && !ui.source.hidden) {
     closeSource();
+  } else if (e.key === "Escape" && !ui.compare.hidden) {
+    closeCompare();
   } else if (e.key === "Escape" && !ui.settings.hidden) {
     closeSettings();
   } else if (e.key === "Escape" && version !== null) {

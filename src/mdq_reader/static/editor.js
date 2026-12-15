@@ -84,6 +84,11 @@ export function initEditor({ path: pathEl, note: noteEl, host }, { onChange = ()
     saved(text, sha256) {
       if (file) file = { ...file, text, sha256 };
     },
+    /** R13.4: the file on disk is now `sha256` (changed by another program) and the user keeps their edits: the
+     *  next save goes over it (the version store keeps theirs first). */
+    rebase(sha256) {
+      if (file) file = { ...file, sha256 };
+    },
     focus: () => handle?.focus(),
     goTo: (line, column) => handle?.goTo(line, column),
     setProblems: (problems) => handle?.setProblems(problems),

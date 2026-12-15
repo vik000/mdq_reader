@@ -64,6 +64,9 @@ class Outcome:
     inputs: tuple[InputSpec, ...] = ()  # host-supplied variables the user can fill in, even if compiling failed
     sources: tuple[SourceSpec, ...] = ()  # variables with a network source (R5), even if compiling failed
     unused: tuple[str, ...] = ()  # snapshot entries for variables the document no longer declares (not passed)
+    # R13.4: the files compiling it read or looked for (root-relative; a package's own path for a package), so the
+    # page knows which files to watch for changes on disk
+    files: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -177,6 +180,18 @@ class _Replaced:
         return self._base.read(path)  # type: ignore[attr-defined]
 
 
+class _Recorded:
+    """R13.4: an mdq file system that notes every path mdq asks for (found or not), then reads it from `base`."""
+
+    def __init__(self, base: object) -> None:
+        self._base = base
+        self.paths: list[str] = []
+
+    def read(self, path: str) -> bytes | None:
+        self.paths.append(path)
+        return self._base.read(path)  # type: ignore[attr-defined]
+
+
 def _prefixed(d: Diagnostic, prefix: str) -> Diagnostic:
     if not prefix or d.path is None:
         return d
@@ -225,13 +240,22 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
         if package is not None:
             raise ValueError("replaced files are for folder documents; open the older package instead")
         fs = _Replaced(fs, replaced)
+    recorder = _Recorded(fs)
+    if package is None:
+        fs = recorder  # a package is mdq's own file system (it checks the package's members): not wrapped
+
+    def read() -> tuple[str, ...]:
+        if package is not None:
+            return (package.path,)  # its members change only when the package file does
+        return tuple(dict.fromkeys((entry, *recorder.paths)))
+
     declarations = _declarations(entry, fs)
     specs = _host_inputs(declarations, inputs or {})
     entries, unused = _usable_entries(declarations, snapshot)
     sources = _sources(declarations, entries)
     typed, problems = _typed_inputs(specs, inputs or {})
     if problems:
-        return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused)
+        return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused, files=read())
     try:
         result = mdq.compile(entry, fs, profile=profile, allow_plaintext=package is not None and package.encrypted, inputs=typed or None,
                              calc_blocks="keep" if show_calc else "remove",
@@ -242,8 +266,8 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
         d = _prefixed(_diagnostic(e, bool(observations), bool(entries)), prefix)
         if d.hint == CHANGED_HINT:
             sources = tuple(_changed(s) if f"'{s.name}'" in d.message else s for s in sources)
-        return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused)
-    return Outcome(result.markdown, (), profile, _data(result, prefix), specs, sources, unused)
+        return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused, files=read())
+    return Outcome(result.markdown, (), profile, _data(result, prefix), specs, sources, unused, files=read())
 
 
 @cache

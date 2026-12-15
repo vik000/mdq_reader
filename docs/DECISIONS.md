@@ -1857,3 +1857,20 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Fixes found while testing: R13.2's preview stamp moved the page's only clock read out of the form
   `test_r4_4_valuation` checks (restored). `tests/test_r13_1_edit_mode.py` and `tests/test_r13_2_live_preview.py`
   edited on purpose: `Control+Home/End` -> `ControlOrMeta+Home/End`, so the editor tests also move the cursor on a Mac.
+
+## R13.4 Watch files
+- Polling, not file-system events: every 1.5 s (while the page is visible) the page asks `POST /api/fingerprints`
+  for the hashes of the files the shown document was compiled from, plus the file in the editor. No new
+  dependency (watchfiles is native code the desktop bundle would have to carry), the same in a browser and the app.
+- Which files: the render answer now has `files` {path: hash}: every path mdq asked for while compiling (found or
+  not, so an import created later is noticed; front-matter sidecars like `.mdq.yaml` too), with its hash at that
+  moment as the starting point. A package document watches its package file. Sacrifice: a change between mdq's
+  read and that hash is missed until the next one.
+- The server hashes a file again only when its size, modification time or inode changed. It answers null for
+  anything missing, outside the root, through a link out of it, or under `.mdq-reader/`. At most 200 paths.
+- What happens: no unsaved edits to a changed file -> the document (and the editor) reload. Unsaved edits ->
+  banner: Keep mine (the next save goes over theirs; the version store keeps theirs first, so no second question),
+  or Reload theirs. A file gone from disk: the banner says the text cannot be saved there. An older version on
+  screen is not reloaded (only its list). The page's own saves are not reported.
+- A package's file system is passed to mdq unwrapped (mdq checks it is its own PackageFS), so for packages the
+  list is just the package.

@@ -98,6 +98,12 @@ export function saveFile(path, content, base, note = "") {
   return send(`/api/file?${q}`, content, "PUT");
 }
 
+/** R13.4: the SHA-256 of each root-relative path's file now (a package member: its package's), or null if it is
+ *  missing. Resolves to {fingerprints: {path: sha256 | null}}. */
+export function fingerprints(paths) {
+  return call("POST", "/api/fingerprints", { paths });
+}
+
 /** R13.3: the editor's unsaved text kept for `path`: {path, draft: {base, at, text} | null}. */
 export function getDraft(path) {
   return call("GET", `/api/draft?path=${encodeURIComponent(path)}`);

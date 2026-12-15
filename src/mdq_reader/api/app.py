@@ -18,6 +18,7 @@ Routes:
   permission, refresh); the package's own path opens its entrypoint.
 - `PUT /api/file`: save a file's new bytes (raw body) as a new version (R12.2); `base` is the hash the page
   loaded, and a file changed on disk since gets 409 and nothing is written.
+- `POST /api/fingerprints`: the hash of each file asked for, to notice changes on disk (R13.4).
 - `GET|PUT|DELETE /api/draft?path=`: the editor's unsaved text for a file (R13.3), kept beside the project; never
   the file itself.
 - `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
@@ -83,6 +84,7 @@ from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
 from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore
+from mdq_reader.host.watch import Fingerprints
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -106,6 +108,13 @@ class SourceRequest(BaseModel):
     path: str  # root-relative, `/`-separated
 
 
+
+
+class FingerprintsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R13.4: the files to check (root-relative); at most 200, as many as one page watches
+    paths: list[Annotated[str, StringConstraints(min_length=1, max_length=1024)]] = Field(max_length=200)
 
 
 class RenderRequest(BaseModel):
@@ -281,6 +290,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     store = PackageStore(root)  # R6: packages opened once and kept while unchanged
     versions = VersionStore(root, clock)  # R12: the only way the reader writes a file's content
     drafts = DraftStore(versions, clock)  # R13.3: unsaved editor text, never the file
+    fingerprints = Fingerprints(store)  # R13.4: has a file changed on disk?
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
@@ -404,6 +414,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # R6.4: the document is in an encrypted package with no accepted key yet
             "needs_key": view is not None and view.state == "locked",
             "version": shown_version,  # R12.3: the older version shown, or None (the document as it is now)
+            # R13.4: what to watch for changes on disk, with each file's hash now (the page's starting point)
+            "files": {f: fingerprints.of(f) for f in outcome.files},
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
@@ -469,6 +481,12 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return _version_error(e)
         store.forget(path)  # a package read before the save is not served from memory
         return JSONResponse({"path": path, "sha256": version.sha256, "version": _version_answer(version)})
+
+    @app.post("/api/fingerprints")
+    def file_fingerprints(req: FingerprintsRequest) -> dict[str, object]:
+        """R13.4: the SHA-256 of each file now (a package member: its package's), or null if it is missing or not
+        a file of this project. The page compares them with the last answer to see what changed on disk."""
+        return {"fingerprints": {p: fingerprints.of(p) for p in req.paths}}
 
     @app.get("/api/draft")
     def get_draft(path: str) -> JSONResponse:

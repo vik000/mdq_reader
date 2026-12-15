@@ -16,6 +16,7 @@ import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
 import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
 import { initEditor } from "./editor.js";
+import { initWatch } from "./watch.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -670,6 +671,7 @@ async function offerDraft(file) {
 async function editFile(path) {
   if (editor.dirty()) await keepDraft();
   const file = await editor.open(path);
+  watchFiles();
   if (editing && file && editor.file() === file) {
     showDirty();
     offerDraft(file);
@@ -692,6 +694,7 @@ async function saveEdit(base = null) {
   try {
     const result = await saveFile(file.path, text, base ?? file.sha256, ui.editMessage.value.trim());
     editor.saved(text, result.sha256);
+    watcher.expect(file.path, result.sha256); // R13.4: our own change, not one to report
     ui.editMessage.value = "";
     hideBanner();
     offerPending = false;
@@ -725,6 +728,48 @@ async function reloadTheirs(path) {
   showDirty();
   load({ keepScroll: true, live: true });
 }
+
+// --- R13.4 watch files: reload what changed on disk ---------------------------------------------------------
+
+let shownFiles = {}; // the files the shown document was compiled from, with their hashes then (render result)
+
+function watchFiles() {
+  const file = editing ? editor.file() : null;
+  const files = { ...shownFiles };
+  if (file) files[file.path] = file.sha256 ?? undefined; // as the editor loaded it
+  watcher.watch(files);
+}
+
+/** Files changed on disk ({path: sha256 | null}). Unchanged editor: reload. Unsaved edits to a changed file: ask. */
+async function changedOnDisk(changed) {
+  const file = editing ? editor.file() : null;
+  if (file && saving && file.path in changed) delete changed[file.path]; // our own save, answered first
+  const paths = Object.keys(changed);
+  if (!paths.length) return;
+  const mine = file && file.path in changed;
+  if (mine && editor.dirty()) {
+    const theirs = changed[file.path];
+    showBanner(theirs === null
+      ? `${file.path} is gone from disk (deleted or moved). Your text is still in the editor, but it cannot be `
+        + "saved there: copy it before you leave."
+      : `${file.path} was changed on disk. Keep mine keeps your edits (saving keeps theirs in Versions); `
+        + "Reload theirs drops them.", theirs === null ? [] : [
+      { label: "Keep mine", run: () => editor.rebase(theirs) },
+      { label: "Reload theirs", run: () => reloadTheirs(file.path) },
+    ]);
+  } else if (mine) {
+    await editFile(file.path); // nothing unsaved: show their text
+  }
+  if (version !== null) {
+    showVersions(currentPath, version); // an older version is shown: it does not change; its list may
+    return;
+  }
+  await load({ keepScroll: true, live: editing });
+  const what = paths.length === 1 ? paths[0] : `${paths.length} files`;
+  ui.status.textContent = mine && editor.dirty() ? `${what} changed on disk` : `Reloaded: ${what} changed on disk`;
+}
+
+const watcher = initWatch({ onChange: changedOnDisk });
 
 ui.editSave.addEventListener("click", () => saveEdit());
 ui.editMessage.addEventListener("keydown", (e) => {
@@ -861,6 +906,8 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
       return load({ keepScroll, anchor });
     }
     const shownPath = result.path;
+    shownFiles = result.files || {};
+    watchFiles();
     dataAvailable = showData(ui.data, result, {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),

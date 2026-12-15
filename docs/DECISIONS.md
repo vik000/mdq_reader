@@ -1490,3 +1490,19 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   drawn ("system" through `prefers-color-scheme`). Not localStorage: each desktop window has its own server port,
   so its own storage.
 - Other windows pick up a change when they are focused (they ask the server again).
+
+## R10.3 Rich content in both themes
+- Mermaid draws with its "neutral" theme on a light page and its "dark" theme on a dark one. Pictures are SVG
+  images (R3.6), so CSS can't recolour them: on a theme switch the page draws the shown diagrams again from their
+  kept source, swaps each image and releases the old blob. `data-rich` says `pending` meanwhile (tests wait for
+  it). A diagram's own `%%{init}%%` still can't pick the theme (`theme` is in Mermaid's `secure` list); tested.
+- KaTeX already uses `currentColor`; its error red is now the theme's `--bad` (`errorColor: "var(--bad)"`, set as
+  a style property by KaTeX, which the CSP allows). Light errors move from #cc0000 to #cf222e.
+- Links in dark documents use `--accent`; light keeps the browser's own link colours (unchanged look).
+- Contrast is checked in the browser, not by token pairs: every visible text of 13 sample documents, light and
+  dark, against what is really behind it (ancestor backgrounds and opacity painted on a 1x1 canvas), WCAG AA
+  (4.5:1, 3:1 for large text). Disabled controls are exempt (as in WCAG). Encrypted and problem samples are left
+  out (they show cards already covered by the other samples).
+- Sacrifice: light `--warn` goes from #9a6700 to #8f6000. The old one gave 4.44:1 for a warning callout's title on
+  its own tint. This is the only change to the light look.
+- Images in documents are never filtered, dimmed or given a background in either theme (tested).

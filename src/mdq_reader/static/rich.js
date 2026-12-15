@@ -16,6 +16,7 @@ const MAX_FORMULAS = 2000; // per document; beyond that, the rest stay as text
 
 const KATEX_OPTIONS = Object.freeze({
   throwOnError: false, // a bad formula shows its error in place, in red
+  errorColor: "var(--bad)", // R10.3: the theme's red (KaTeX sets it as a style property, which the CSP allows)
   trust: false,
   strict: "ignore",
   maxSize: 20, // em
@@ -64,7 +65,7 @@ const MERMAID_CONFIG = Object.freeze({
   maxTextSize: MAX_DIAGRAM,
   maxEdges: 500,
   deterministicIds: true,
-  theme: "neutral",
+  theme: "neutral", // the light page's diagrams; the dark page uses Mermaid's "dark" (R10.3, `mermaidTheme`)
   fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
   // keys a diagram's own `%%{init: ...}%%` directive may not change (Mermaid's defaults plus styling: no CSS
   // from the document, not even inside the image)
@@ -134,25 +135,49 @@ function loadMermaid() {
   mermaidLoading ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "/static/vendor/mermaid/mermaid.min.js";
-    script.onload = () => {
-      globalThis.mermaid.initialize({ ...MERMAID_CONFIG });
-      resolve(globalThis.mermaid);
-    };
+    script.onload = () => resolve(globalThis.mermaid);
     script.onerror = () => reject(new Error("could not load Mermaid"));
     document.head.append(script);
   });
   return mermaidLoading;
 }
 
+/** R10.3: Mermaid's theme for the page's current colours (data-theme on <html>, set by theme.js). */
+function mermaidTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : MERMAID_CONFIG.theme;
+}
+
 let diagramCount = 0;
+let enhancing = 0; // documents being typeset right now (`enhance`)
 let diagramUrls = []; // blob: URLs of the shown diagrams, released when the next document replaces them
+let diagrams = []; // { img, source, theme } of the shown diagrams, redrawn when the page's theme changes (R10.3)
 let mermaidQueue = Promise.resolve(); // Mermaid renders one diagram at a time
+
+/** One diagram as an SVG image (blob: URL) in `theme`. Mermaid is set up again before each picture: the theme is
+ *  the only thing that differs, and a diagram's own `%%{init}%%` cannot change it (`secure`). */
+function drawOne(mermaid, source, theme) {
+  const id = `mdqr-mermaid-${++diagramCount}`;
+  const job = mermaidQueue.then(() => {
+    mermaid.initialize({ ...MERMAID_CONFIG, theme });
+    return withInertStyles(() => mermaid.render(id, source));
+  });
+  mermaidQueue = job.catch(() => {});
+  return job.then(({ result: { svg }, css }) => {
+    const url = URL.createObjectURL(new Blob([sized(svg, css)], { type: "image/svg+xml" }));
+    diagramUrls.push(url);
+    return url;
+  }).finally(() => {
+    document.getElementById(id)?.remove(); // Mermaid's scratch element, left behind on errors
+    document.getElementById("d" + id)?.remove();
+  });
+}
 
 /** Draw every `pre.mdq-mermaid` (diagram source as text) under `root` as an image. A diagram that does not parse
  *  keeps its source and says why. */
 export async function drawDiagrams(root) {
   for (const url of diagramUrls) URL.revokeObjectURL(url);
   diagramUrls = [];
+  diagrams = [];
   const nodes = [...root.querySelectorAll("pre.mdq-mermaid")].slice(0, MAX_DIAGRAMS);
   if (nodes.length === 0) return;
   const mermaid = await loadMermaid();
@@ -162,36 +187,57 @@ export async function drawDiagrams(root) {
       pre.title = "Diagram too long to draw";
       continue;
     }
-    const id = `mdqr-mermaid-${++diagramCount}`;
-    const job = mermaidQueue.then(() => withInertStyles(() => mermaid.render(id, source)));
-    mermaidQueue = job.catch(() => {});
+    const theme = mermaidTheme();
     try {
-      const { result, css } = await job;
-      const { svg } = result;
       const img = document.createElement("img");
       img.className = "mdq-diagram";
       img.alt = "Diagram: " + source.slice(0, 200);
-      img.src = URL.createObjectURL(new Blob([sized(svg, css)], { type: "image/svg+xml" }));
-      diagramUrls.push(img.src);
+      img.src = await drawOne(mermaid, source, theme);
+      img.dataset.theme = theme;
       const figure = document.createElement("figure");
       figure.className = "mdq-mermaid-figure";
       figure.append(img);
       pre.replaceWith(figure);
+      diagrams.push({ img, source });
     } catch (err) {
       pre.classList.add("mdq-mermaid-error");
       pre.title = `Mermaid: ${String((err && err.message) || err).split("\n")[0]}`;
-    } finally {
-      document.getElementById(id)?.remove(); // Mermaid's scratch element, left behind on errors
-      document.getElementById("d" + id)?.remove();
     }
   }
 }
+
+/** R10.3: when the page switches between light and dark, draw the shown diagrams again in Mermaid's theme for it.
+ *  The page says `data-rich="pending"` meanwhile, like while it typesets a new document. */
+async function redrawDiagrams() {
+  const theme = mermaidTheme();
+  const stale = diagrams.filter((d) => d.img.isConnected && d.img.dataset.theme !== theme);
+  if (stale.length === 0) return;
+  const holder = stale[0].img.closest("[data-rich]");
+  if (holder) holder.dataset.rich = "pending";
+  const mermaid = await loadMermaid();
+  for (const d of stale) {
+    try {
+      const old = d.img.src;
+      d.img.src = await drawOne(mermaid, d.source, theme);
+      d.img.dataset.theme = theme;
+      URL.revokeObjectURL(old);
+      diagramUrls = diagramUrls.filter((url) => url !== old);
+    } catch (err) {
+      console.warn("mdq-reader: diagram not redrawn:", err); // keeps the picture it had
+    }
+  }
+  if (holder && enhancing === 0 && mermaidTheme() === theme) holder.dataset.rich = "done";
+}
+
+document.documentElement.addEventListener("mdqr-theme", () => { redrawDiagrams(); });
 
 /** Typeset the rich content inside `root` (the document element), after its HTML was inserted. Resolves when
  *  done; the page marks the document `data-rich="done"` then (tests wait for it). */
 export async function enhance(root) {
   root.dataset.rich = "pending";
+  enhancing += 1;
   const results = await Promise.allSettled([typesetMaths(root), drawDiagrams(root)]);
+  enhancing -= 1;
   for (const r of results) if (r.status === "rejected") console.warn("mdq-reader: rich content:", r.reason);
   root.dataset.rich = "done";
 }

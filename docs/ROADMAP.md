@@ -147,7 +147,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R10.1 Colour tokens: every page colour is a variable in `theme.css`, light set unchanged, dark set by `data-theme` | done | | 0 |
 | R10.2 Appearance setting: Light, Dark or System in Settings (`appearance.json`); applied before the first paint; other windows follow on focus | done | | 0 |
-| R10.3 Rich content in both themes: callouts, code, tables, KaTeX, Mermaid redrawn | | | 1 |
+| R10.3 Rich content in both themes: every sample text passes WCAG AA in light and dark; KaTeX takes the text colour; Mermaid redrawn in its dark theme on a switch; images untouched | done | | 0 |
 | R10.4 Desktop follows: start window and title bar | | | 1 |
 | R10.5 Gate: contrast checks, full suite, docs | | | 1 |
-| **Total** | | | **3** |
+| **Total** | | | **2** |

@@ -66,6 +66,8 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .document th, .document td { border: 1px solid var(--line); padding: 0.3rem 0.7rem; }
 .document blockquote { margin: 0; padding: 0 1rem; border-left: 0.25rem solid var(--line); color: var(--muted); }
 .document img { max-width: 100%; }
+/* R10.3: the browser's own link blues are too dark on a dark page; light keeps the browser's (unchanged look) */
+:root[data-theme="dark"] .document a { color: var(--accent); }
 .document ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
 .document .footnotes { font-size: 0.9em; color: var(--muted); }
 .empty { color: var(--muted); font-style: italic; }

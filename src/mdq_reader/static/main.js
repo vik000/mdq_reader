@@ -69,6 +69,8 @@ const ui = {
   editMessage: document.getElementById("mdqr-edit-message"), // R13.3
   editSave: document.getElementById("mdqr-edit-save"),
   editBanner: document.getElementById("mdqr-edit-banner"),
+  editFile: document.getElementById("mdqr-edit-file"), // R13.5
+  sourceEdit: document.getElementById("mdqr-source-edit"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -187,8 +189,8 @@ function showProblems(diagnostics) {
         loc.type = "button";
         loc.title = "Show this place in the source";
         loc.addEventListener("click", () => {
-          // R13.2: while editing that file, go to the place in the editor instead
-          if (editing && editor.file()?.path === d.path && d.line) editor.goTo(d.line, d.column || 1);
+          // R13.2/R13.5: while editing, a file of the document opens in the editor, at the place
+          if (editing && editable(d.path)) editAt(d.path, d.line, d.column);
           else openSource(d.path, d.line, d.column);
         });
       }
@@ -556,9 +558,11 @@ const PREVIEW_DELAY = 300; // ms after the last keystroke
 
 /** R13.2: the editor's unsaved text, compiled instead of the file (null when there is none). */
 function currentDrafts() {
-  if (!editing || !editor.dirty()) return null;
-  const file = editor.file();
-  return { [file.path]: editor.text() };
+  if (!editing) return null;
+  const drafts = {};
+  for (const [path, kept] of otherEdits) drafts[path] = kept.text; // R13.5: the document's other edited files
+  if (editor.dirty()) drafts[editor.file().path] = editor.text();
+  return Object.keys(drafts).length ? drafts : null;
 }
 
 function schedulePreview() {
@@ -597,7 +601,9 @@ function showDirty() {
   ui.edit.classList.toggle("dirty", dirty);
   ui.editPath.title = dirty ? "Unsaved changes" : "";
   ui.editSave.disabled = !dirty || saving;
-  document.title = dirty ? `● ${baseTitle}` : baseTitle;
+  document.title = dirty || (editing && otherEdits.size) ? `● ${baseTitle}` : baseTitle;
+  const option = ui.editFile.selectedOptions[0]; // R13.5: the picker's dot for the file shown
+  if (option) option.textContent = `${dirty ? "● " : ""}${option.value}${option.value === currentPath ? " (document)" : ""}`;
 }
 
 /** Keep the editor's unsaved text on the server (or forget it once there is none). Never writes the file. */
@@ -669,15 +675,67 @@ async function offerDraft(file) {
 
 /** Open `path` in the editor, keeping the unsaved text of the file it showed first. */
 async function editFile(path) {
+  const before = editor.file();
+  if (before && before.path !== path && editor.dirty() && otherEdits.size < MAX_OTHER_EDITS) {
+    otherEdits.set(before.path, { text: editor.text(), base: before.sha256 }); // R13.5: back to it later
+  }
   if (editor.dirty()) await keepDraft();
   const file = await editor.open(path);
   watchFiles();
   if (editing && file && editor.file() === file) {
+    const kept = otherEdits.get(file.path);
+    otherEdits.delete(file.path);
+    if (kept && kept.base === file.sha256 && file.editable) {
+      editor.setText(kept.text); // edited earlier in this session, unchanged on disk since: carry on
+      offerPending = false;
+      draftKept = true;
+    } else {
+      offerDraft(file);
+    }
+    editor.setProblems(lastProblems.filter((d) => d.path === file.path));
     showDirty();
-    offerDraft(file);
   }
+  showFilePicker();
   return file;
 }
+
+// --- R13.5 other files: the document's imports and data files in the same editor ------------------------------
+
+let lastProblems = []; // the last render's diagnostics, underlined in whichever file the editor shows
+const otherEdits = new Map(); // path -> {text, base}: unsaved edits of files the editor showed before (kept)
+const MAX_OTHER_EDITS = 19; // with the file in the editor, the 20 drafts a render takes (more stay as drafts only)
+
+/** May this file of the shown document be opened in the editor? (the server still decides if it can be saved) */
+function editable(path) {
+  return Boolean(path) && (path in shownFiles || path === editor.file()?.path)
+    && !path.split("/").some((part) => part.startsWith(".")) && !(path in shownFiles && shownFiles[path] === null);
+}
+
+/** Open `path` in the editor (if it is not shown yet) and put the cursor at `line`, `column`. */
+async function editAt(path, line = null, column = null) {
+  if (!editing) await openEdit(path);
+  else if (editor.file()?.path !== path) await editFile(path);
+  if (line && editor.file()?.path === path) editor.goTo(line, column || 1);
+  editor.focus();
+}
+
+/** The picker in the edit bar: the document and the files it reads that can be edited. Hidden with only one. */
+function showFilePicker() {
+  const shown = editor.file()?.path;
+  const paths = [...new Set([currentPath, ...Object.keys(shownFiles), shown])].filter((p) => p && editable(p));
+  ui.editFile.replaceChildren(...paths.map((p) => {
+    const option = document.createElement("option");
+    option.value = p;
+    const unsaved = otherEdits.has(p) || (p === shown && editor.dirty());
+    option.textContent = `${unsaved ? "● " : ""}${p}${p === currentPath ? " (document)" : ""}`;
+    option.selected = p === shown;
+    return option;
+  }));
+  ui.editFile.hidden = paths.length < 2;
+  ui.editPath.hidden = !ui.editFile.hidden;
+}
+
+ui.editFile.addEventListener("change", () => editAt(ui.editFile.value));
 
 /** Save the editor's text as a new version (Cmd+S). `base`: save over this hash (Keep mine after a 409). */
 async function saveEdit(base = null) {
@@ -780,8 +838,10 @@ ui.editMessage.addEventListener("keydown", (e) => {
 });
 
 /** Edit the current document (as it is now: an older version shown read-only is left first). */
-async function openEdit() {
+async function openEdit(path = null, line = null) {
   if (!currentPath) return;
+  if (path === null && !ui.source.hidden && shownSource) [path, line] = shownSource; // R13.5: the file in Source
+  path ??= currentPath;
   closeSource();
   closeSettings();
   closeCompare();
@@ -795,8 +855,9 @@ async function openEdit() {
   if (mode === "plain") setMode("rich");
   showView();
   if (reRender) load({ keepScroll: true });
-  await editFile(currentPath);
+  await editFile(path);
   if (editing) {
+    if (line) editor.goTo(line, 1);
     editor.focus();
     load({ keepScroll: true, live: true }); // underline the file's problems, if any
   }
@@ -804,7 +865,8 @@ async function openEdit() {
 
 function closeEdit() {
   if (!editing) return;
-  const hadDraft = editor.dirty();
+  const hadDraft = editor.dirty() || otherEdits.size > 0;
+  otherEdits.clear(); // they were kept as drafts when the editor left them
   clearTimeout(previewTimer);
   if (hadDraft) keepDraft(); // R13.3: the unsaved text is kept (reads the editor before it closes)
   hideBanner();
@@ -865,6 +927,7 @@ ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
 ui.sourceClose.addEventListener("click", closeSource);
+ui.sourceEdit.addEventListener("click", () => openEdit()); // R13.5: edit the file shown in Source
 
 // --- documents ----------------------------------------------------------------------------------------------
 
@@ -908,10 +971,11 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     const shownPath = result.path;
     shownFiles = result.files || {};
     watchFiles();
+    if (editing) showFilePicker();
     dataAvailable = showData(ui.data, result, {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),
-      onOpenSource: (path, line) => openSource(path, line),
+      onOpenSource: (path, line) => (editing && editable(path) ? editAt(path, line) : openSource(path, line)),
       onValuation: setValuation,
       extra: [packageSection, sourcesSection],
     });
@@ -941,7 +1005,8 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     else if (keepPreview) markPreviewStale();
     else showDocument(result.html);
     if (!keepPreview) previewShown = Boolean(result.html) && !needsKey && !needs.length && !refresh.length;
-    if (editing) editor.setProblems(result.diagnostics.filter((d) => d.path === editor.file()?.path));
+    lastProblems = result.diagnostics;
+    if (editing) editor.setProblems(lastProblems.filter((d) => d.path === editor.file()?.path));
     showOutline();
     markCurrentFile();
     showVersionBanner(result.version || null);

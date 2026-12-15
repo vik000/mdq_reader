@@ -343,6 +343,12 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                              padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 6px;
                              background: var(--bg); color: var(--fg); }
 .edit .source-bar button { margin-left: 0; }
+/* R13.5: which file of the document is in the editor */
+.edit .source-bar .file-picker { min-width: 0; max-width: 40%; font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                                 font-weight: 600; padding: 0.1rem 0.3rem; border: 1px solid var(--line); border-radius: 6px;
+                                 background: var(--bg); color: var(--fg); }
+.edit .source-bar .file-picker[hidden], .edit .source-bar .path[hidden] { display: none; }
+.source-bar #mdqr-source-edit + button { margin-left: 0.5rem; }
 .edit .source-bar button:disabled { opacity: 0.5; cursor: default; }
 .edit.dirty .source-bar .path::after { content: " ●"; color: var(--accent); }
 .edit-banner { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.4rem 0.8rem;

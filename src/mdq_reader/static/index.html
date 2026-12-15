@@ -63,6 +63,7 @@
     <section id="mdqr-edit" class="edit" aria-label="Edit" hidden>
       <div class="source-bar">
         <span id="mdqr-edit-path" class="path"></span>
+        <select id="mdqr-edit-file" class="file-picker" aria-label="File to edit" title="The document and the files it reads" hidden></select>
         <span id="mdqr-edit-note" class="note" role="status"></span>
         <input id="mdqr-edit-message" class="message" type="text" maxlength="500" placeholder="Version note"
                aria-label="Version note (optional)" autocomplete="off">
@@ -77,6 +78,7 @@
       <div class="source-bar">
         <span id="mdqr-source-path" class="path"></span>
         <span id="mdqr-source-note" class="note"></span>
+        <button id="mdqr-source-edit" type="button" title="Edit this file beside the preview (E)">Edit</button>
         <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
       </div>
       <pre id="mdqr-source-text" class="source-text"></pre>

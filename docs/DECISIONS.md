@@ -1874,3 +1874,16 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   screen is not reloaded (only its list). The page's own saves are not reported.
 - A package's file system is passed to mdq unwrapped (mdq checks it is its own PackageFS), so for packages the
   list is just the package.
+
+## R13.5 Other files
+- The files the document reads (R13.4's `files`: imports, data files) open in the same editor. Three ways in: the
+  file picker in the edit bar (shown when there is more than one file), the Edit button in the Source view (or E
+  there), and, while editing, a problem link or a data panel source link to one of those files.
+- Not listed: hidden files (front-matter sidecars like `.mdq.yaml`; the reader never writes hidden files) and files
+  that are missing. A package document lists only itself (members are read-only until R13.7).
+- Moving between files keeps their unsaved edits in the page (and as drafts on the server). Coming back to a file
+  unchanged on disk shows the edits again without asking; if it changed on disk meanwhile, the draft is offered
+  (R13.3 banner). The preview compiles every unsaved file of the session (at most 20, the drafts limit of
+  `/api/render`; more stay kept as drafts only).
+- Save saves the file in the editor only. The window title's dot shows when any file has unsaved edits; the
+  picker marks each one.

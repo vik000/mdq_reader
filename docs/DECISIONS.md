@@ -1908,3 +1908,23 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   In a browser Cmd+Shift+N belongs to the browser (a private window), so it is not taken there.
 - Tests edited on purpose: `test_r9_1_activity_bar.py`, `test_r11_3_projects_menu.py` (a 4th activity button) and
   `test_r7_3_shell.py` (the start window's new command and permission).
+
+## R13.7 Packages
+- mdq reads packages but has no writer. Chosen for now (recommended to Victor on a decision card, built while he
+  decides): the reader rewrites the ZIP with Python's `zipfile` (`host/package_writer.py`, no mdq import) and lets
+  mdq judge the result: the new bytes must open with mdq (`open_package`) and the member must read back as
+  written, or nothing is saved (`MDQ_READER_BAD_PACKAGE`). The package is then saved whole through the version
+  store (R12), so its original and every version stay. Alternative: a writer in the mdq library (ZIP + age);
+  open question until Victor picks.
+- A member is saved with `PUT /api/file?path=<package>/<member>`; `base` is the PACKAGE's hash (what
+  `/api/source` now answers for a member). 409 if the package changed. Only existing members are replaced: a
+  save never adds, renames or removes one. Other members keep name, order, compression, date and attributes
+  (their extra fields are dropped; mdq does not use them).
+- Encrypted packages (`.mdq.age`) stay read-only: writing them would mean encrypting again, which the reader does
+  not do (and would need the key kept longer than R6.4 allows). The editor says why.
+- Live preview in a package: the unsaved members are put into a copy of the package in memory, which is compiled
+  like an older version (R12.3's path). Drafts of members are kept as `.mdq-reader/drafts/<package>/<member>.json`.
+- The edit-bar picker lists the package's text members (documents, YAML, ...) when the package is open and not
+  encrypted.
+- Tests edited on purpose (old behaviour was "members are read-only / no preview / no draft"):
+  `test_r13_1_edit_mode.py`, `test_r13_2_live_preview.py`, `test_r13_3_save.py`, `test_r12_2_save_api.py`.

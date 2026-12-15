@@ -20,7 +20,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
-| R13 Source editing | in progress on branch `r13` | package writer for R13.7 (to check) |
+| R13 Source editing | in progress on branch `r13` | package writer: reader-side for now (R13.7) |
 
 ## R1 features
 
@@ -193,6 +193,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13.4 Watch files: live reload when a file changes on disk; with unsaved edits, keep mine or reload theirs | done | | 0 |
 | R13.5 Other files: edit the document's imports and data files in the same editor | done | | 0 |
 | R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | done | | 0 |
-| R13.7 Packages: edit a package member and save the package | todo | | 1 |
+| R13.7 Packages: edit a package member and save the package | done (plain packages; encrypted stay read-only) | | 0 |
 | R13.8 Gate: full suite, security review, docs | todo | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |

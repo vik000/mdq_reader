@@ -40,15 +40,27 @@ class Draft:
 
 
 class DraftStore:
-    def __init__(self, versions: VersionStore, clock: Callable[[], str]):
+    def __init__(self, versions: VersionStore, clock: Callable[[], str],
+                 locate: Callable[[str], object] | None = None):
         self.versions = versions
         self.root = versions.root
         self.clock = clock
+        self.locate = locate  # R13.7: PackageStore.locate, so a package member can have a draft too
 
     def _file(self, path: str) -> tuple[str, Path]:
         """The draft file for `path` (VersionError if the reader may not save `path`)."""
-        file = self.versions.target(path)  # same rules as a save
-        rel = file.relative_to(self.root).as_posix()
+        where = self.locate(path) if self.locate is not None else None
+        package, member = (getattr(where, "package", None), getattr(where, "member", "")) if where else (None, "")
+        if package is not None and member:
+            # R13.7: a member is saved in its package: the package must be one the reader may save
+            file = self.versions.target(package)
+            parts = member.split("/")
+            if any(p in ("", ".", "..") or p.startswith(".") for p in parts):
+                raise VersionError("MDQ_READER_NOT_SAVED", f"not a member the reader saves: {path}", status=403)
+            rel = f"{file.relative_to(self.root).as_posix()}/{member}"
+        else:
+            file = self.versions.target(path)  # same rules as a save
+            rel = file.relative_to(self.root).as_posix()
         draft_rel = f"{DRAFTS_DIR}/{rel}.json"
         if not _no_links(self.root, draft_rel):
             raise VersionError("MDQ_READER_NOT_SAVED", f"{draft_rel} goes through a symbolic link", status=403)

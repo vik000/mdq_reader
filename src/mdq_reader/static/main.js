@@ -707,9 +707,23 @@ const otherEdits = new Map(); // path -> {text, base}: unsaved edits of files th
 const MAX_OTHER_EDITS = 19; // with the file in the editor, the 20 drafts a render takes (more stay as drafts only)
 
 /** May this file of the shown document be opened in the editor? (the server still decides if it can be saved) */
+function hidden(path) {
+  return path.split("/").some((part) => part.startsWith("."));
+}
+
+/** The files of the shown document the editor offers: the ones it read (a folder document), or (R13.7) the text
+ *  members of its package, when the package is open and not encrypted. */
+function editableFiles() {
+  if (shownPackage) {
+    if (shownPackage.state !== "open" || shownPackage.encrypted) return [currentPath];
+    return shownPackage.files.filter((f) => f.kind === "document" || f.kind === "text")
+      .map((f) => `${shownPackage.path}/${f.name}`);
+  }
+  return Object.keys(shownFiles).filter((p) => shownFiles[p] !== null);
+}
+
 function editable(path) {
-  return Boolean(path) && (path in shownFiles || path === editor.file()?.path)
-    && !path.split("/").some((part) => part.startsWith(".")) && !(path in shownFiles && shownFiles[path] === null);
+  return Boolean(path) && !hidden(path) && (path === editor.file()?.path || editableFiles().includes(path));
 }
 
 /** Open `path` in the editor (if it is not shown yet) and put the cursor at `line`, `column`. */
@@ -723,7 +737,7 @@ async function editAt(path, line = null, column = null) {
 /** The picker in the edit bar: the document and the files it reads that can be edited. Hidden with only one. */
 function showFilePicker() {
   const shown = editor.file()?.path;
-  const paths = [...new Set([currentPath, ...Object.keys(shownFiles), shown])].filter((p) => p && editable(p));
+  const paths = [...new Set([currentPath, ...editableFiles(), shown])].filter((p) => p && editable(p));
   ui.editFile.replaceChildren(...paths.map((p) => {
     const option = document.createElement("option");
     option.value = p;
@@ -790,6 +804,7 @@ async function reloadTheirs(path) {
 
 // --- R13.4 watch files: reload what changed on disk ---------------------------------------------------------
 
+let shownPackage = null; // R13.7: the Package section of the shown document (members, state), or null
 let shownFiles = {}; // the files the shown document was compiled from, with their hashes then (render result)
 
 function watchFiles() {
@@ -971,6 +986,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     }
     const shownPath = result.path;
     shownFiles = result.files || {};
+    shownPackage = result.package || null; // R13.7
     watchFiles();
     if (editing) showFilePicker();
     dataAvailable = showData(ui.data, result, {

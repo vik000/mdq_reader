@@ -124,7 +124,7 @@ def test_typing_e_in_the_editor_types_it(serve, open_page, project):
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     editor(p).click()
-    p.keyboard.press("Control+End")
+    p.keyboard.press("ControlOrMeta+End")
     p.keyboard.type("eeep")
     expect(p.locator("#mdqr-edit")).to_be_visible()  # the page's E did not close the editor
     assert p.evaluate(EDITOR_TEXT).endswith("eeep")

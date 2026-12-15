@@ -1835,3 +1835,25 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   off and draws CSS wavy underlines and dots instead (CSP unchanged).
 - A problem link in the list moves the editor's cursor to that line when the problem is in the edited file.
 - Leaving Edit with unsaved text re-renders the file from disk (saving comes in R13.3).
+
+## R13.3 Save, unsaved marker, drafts
+- Save = Cmd+S (Ctrl+S elsewhere) in the editor or anywhere on the page while editing, the Save button, or Enter in
+  the version-note box. It goes through `PUT /api/file` (R12.2) with the hash the editor loaded, so every save is a
+  version and the note typed beside it is the version's note. Cmd+S never reaches the browser's "Save page".
+- A 409 (the file changed on disk since it was opened) shows a banner: **Keep mine** saves over it with the new
+  hash; the version store first records theirs ("changed outside"), so nothing is lost. **Reload theirs** drops the
+  edits, as its label says (they are not kept as a draft).
+- Unsaved marker: a dot after the path, a dot in front of the window title, Save disabled without changes.
+- Drafts: one second after typing stops, the unsaved text is kept in `.mdq-reader/drafts/<file>.json` (beside the
+  project, like the versions; never the file, never a version) through `PUT /api/draft`. Done keeps it at once.
+  Saving, or coming back to the saved text, forgets it. When a file with a draft is edited again (also after a
+  crash or a new window), a banner offers **Restore** / **Discard**, and says if the file changed since. While
+  the offer is open, typing does not overwrite the kept draft.
+- Drafts follow the save rules (VersionStore.target): only files the reader may save, no hidden files, no package
+  members (R13.7), no symbolic links. A damaged draft file is ignored (no offer) and replaced by the next draft.
+- Sacrifice: the last second of typing before a crash or a closed window may not be in the draft.
+- The page's port changes every launch, so browser storage would not survive a restart: that is why drafts are
+  kept on the server.
+- Fixes found while testing: R13.2's preview stamp moved the page's only clock read out of the form
+  `test_r4_4_valuation` checks (restored). `tests/test_r13_1_edit_mode.py` and `tests/test_r13_2_live_preview.py`
+  edited on purpose: `Control+Home/End` -> `ControlOrMeta+Home/End`, so the editor tests also move the cursor on a Mac.

@@ -88,7 +88,7 @@ def test_typing_updates_the_preview_without_writing(serve, open_page, project):
     from playwright.sync_api import expect
     before = snapshot(project)
     p = open_editor(open_page(serve(project, "index.md")))
-    p.keyboard.press("Control+Home")
+    p.keyboard.press("ControlOrMeta+Home")
     p.keyboard.press("End")
     p.keyboard.type(" and typed")
     expect(p.locator("#mdqr-document h1")).to_have_text("On disk and typed")
@@ -101,7 +101,7 @@ def test_a_problem_keeps_the_last_preview_and_is_underlined(serve, open_page, pr
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = open_editor(w)
-    p.keyboard.press("Control+End")
+    p.keyboard.press("ControlOrMeta+End")
     p.keyboard.type("\nHello {{nobody}}.")
     expect(p.locator("#mdqr-problems")).to_be_visible()
     expect(p.locator("#mdqr-problem-list")).to_contain_text("nobody")
@@ -122,7 +122,7 @@ def test_a_problem_keeps_the_last_preview_and_is_underlined(serve, open_page, pr
 def test_done_shows_the_file_again(serve, open_page, project):
     from playwright.sync_api import expect
     p = open_editor(open_page(serve(project, "index.md")))
-    p.keyboard.press("Control+Home")
+    p.keyboard.press("ControlOrMeta+Home")
     p.keyboard.press("End")
     p.keyboard.type(" unsaved")
     expect(p.locator("#mdqr-document h1")).to_have_text("On disk unsaved")
@@ -134,10 +134,10 @@ def test_done_shows_the_file_again(serve, open_page, project):
 def test_a_problem_link_goes_to_the_place_in_the_editor(serve, open_page, project):
     from playwright.sync_api import expect
     p = open_editor(open_page(serve(project, "index.md")))
-    p.keyboard.press("Control+End")
+    p.keyboard.press("ControlOrMeta+End")
     p.keyboard.type("\nHello {{nobody}}.")
     expect(p.locator("#mdqr-problem-list .where")).to_have_text("index.md:5:7")
-    p.keyboard.press("Control+Home")
+    p.keyboard.press("ControlOrMeta+Home")
     p.locator("#mdqr-problem-list .where").click()
     expect(p.locator("#mdqr-edit")).to_be_visible()  # stays in the editor (not the source view)
     expect(p.locator("#mdqr-editor .cm-activeLine")).to_have_text("Hello {{nobody}}.")

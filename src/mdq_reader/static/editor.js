@@ -78,6 +78,12 @@ export function initEditor({ path: pathEl, note: noteEl, host }, { onChange = ()
     /** The text in the editor now (lines joined as in the file). */
     text: () => (handle ? handle.text() : null),
     dirty,
+    /** R13.3: replace the text in the editor (a draft brought back); it is then unsaved. */
+    setText: (text) => handle?.setText(text),
+    /** R13.3: `text` was saved and the file's hash is now `sha256`: it is the new unchanged state. */
+    saved(text, sha256) {
+      if (file) file = { ...file, text, sha256 };
+    },
     focus: () => handle?.focus(),
     goTo: (line, column) => handle?.goTo(line, column),
     setProblems: (problems) => handle?.setProblems(problems),

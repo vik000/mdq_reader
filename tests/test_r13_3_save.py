@@ -59,11 +59,12 @@ def test_drafts_only_for_files_the_reader_may_save(project, path):
     assert not list((project / ".mdq-reader").rglob("*.json")) if (project / ".mdq-reader").exists() else True
 
 
-def test_no_draft_for_a_package_member(tmp_path):
+def test_a_package_member_has_a_draft_since_r13_7(tmp_path):
     shutil.copy(SAMPLES / "10-packages" / "report.mdq", tmp_path / "report.mdq")
     c = client(tmp_path, None)
     doc = c.post("/api/render", json={"path": "report.mdq"}).json()["path"]
-    assert c.put("/api/draft", params={"path": doc, "base": "0" * 64}, content=b"x").status_code == 403
+    assert c.put("/api/draft", params={"path": doc, "base": "0" * 64}, content=b"x").status_code == 200
+    assert (tmp_path / ".mdq-reader/drafts/report.mdq/document.md.json").is_file()
 
 
 def test_a_draft_is_utf8_text(project):

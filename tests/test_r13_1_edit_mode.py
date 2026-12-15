@@ -51,12 +51,13 @@ def test_a_too_big_file_is_read_only(project):
     assert r["truncated"] is True and r["editable"] is False and "too big" in r["read_only_reason"]
 
 
-def test_a_package_member_is_read_only_for_now(tmp_path):
+def test_a_package_member_is_editable_since_r13_7(tmp_path):
     shutil.copy(SAMPLES / "10-packages" / "report.mdq", tmp_path / "report.mdq")
     c = client(tmp_path, None)
     doc = c.post("/api/render", json={"path": "report.mdq"}).json()["path"]
     r = c.post("/api/source", json={"path": doc}).json()
-    assert r["text"] and r["editable"] is False and "package" in r["read_only_reason"]
+    assert r["text"] and r["editable"] is True  # R13.7: saved in its package (was read-only in R13.1)
+    assert r["sha256"] == hashlib.sha256((tmp_path / "report.mdq").read_bytes()).hexdigest()
 
 
 # --- the bundled editor -------------------------------------------------------------------------------------

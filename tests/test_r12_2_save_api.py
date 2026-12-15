@@ -100,13 +100,15 @@ def test_symlink_out_of_the_root_is_refused(c, project, tmp_path_factory):
     assert r.status_code == 403 and (outside / "victim.md").read_bytes() == b"keep\n"
 
 
-def test_a_package_member_is_refused_and_the_package_is_saved_whole(tmp_path):
+def test_a_package_member_is_saved_in_the_whole_package(tmp_path):
     shutil.copy(SAMPLES / "10-packages" / "report.mdq", tmp_path / "report.mdq")
     c = client(tmp_path, None)
     data = (tmp_path / "report.mdq").read_bytes()
+    # R13.7 (was refused with 403 until then): the member is written into the package, saved whole
+    assert c.post("/api/source", json={"path": "report.mdq/document.md"}).json()["sha256"] == sha(data)
     r = put(c, "report.mdq/document.md", b"x", sha(data))
-    assert r.status_code == 403 and "package" in r.json()["error"]["message"]
-    assert c.post("/api/source", json={"path": "report.mdq/document.md"}).json()["sha256"] is None
+    assert r.status_code == 200 and r.json()["sha256"] == sha((tmp_path / "report.mdq").read_bytes()) != sha(data)
+    shutil.copy(SAMPLES / "10-packages" / "report.mdq", tmp_path / "report.mdq")
     r = put(c, "report.mdq", data, sha(data))
     assert r.status_code == 200 and (tmp_path / "report.mdq").read_bytes() == data
 

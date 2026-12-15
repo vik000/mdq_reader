@@ -59,12 +59,14 @@ def test_drafts_are_bounded(project):
     assert c.post("/api/render", json={"path": "index.md", "drafts": many}).status_code == 422
 
 
-def test_a_package_has_no_live_preview_yet(tmp_path):
+def test_a_package_document_has_a_live_preview_since_r13_7(tmp_path):
     shutil.copy(SAMPLES / "10-packages" / "report.mdq", tmp_path / "report.mdq")
     c = client(tmp_path, None)
     doc = c.post("/api/render", json={"path": "report.mdq"}).json()["path"]
-    r = c.post("/api/render", json={"path": doc, "drafts": {doc: "# x\n"}}).json()
-    assert r["html"] == "" and r["diagnostics"][0]["code"] == "MDQ_READER_BAD_DRAFT"
+    before = (tmp_path / "report.mdq").read_bytes()
+    r = c.post("/api/render", json={"path": doc, "drafts": {doc: "# Typed in a package\n"}}).json()
+    assert r["diagnostics"] == [] and "Typed in a package" in r["html"]
+    assert (tmp_path / "report.mdq").read_bytes() == before  # nothing written
 
 
 # --- in a real browser --------------------------------------------------------------------------------------

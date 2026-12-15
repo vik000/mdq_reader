@@ -179,4 +179,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.9 Cmd+N opens the start window (New Window); start window gains New project… | done | | 0 |
 | R12.10 Distinct activity bar icons: Projects = stacked layers, Explorer = hierarchy | done | | 0 |
 | R12.11 WebKit test fix: screenshots no longer trip the CSP (test only) | done | | 0 |
+| R12.12 WebKit test fix, second try: refusals logged by the test's own screenshots are ignored (test only) | done | | 0 |
 | **Total** | | | **0** |

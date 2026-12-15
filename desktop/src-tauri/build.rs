@@ -8,7 +8,7 @@ fn main() {
     std::fs::create_dir_all("sidecar").expect("cannot create the sidecar folder");
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(&["open_file", "open_folder", "recent_list", "open_recent", "forget_recent", "appearance"])),
+            .app_manifest(tauri_build::AppManifest::new().commands(&["open_file", "open_folder", "recent_list", "open_recent", "forget_recent", "appearance", "start_new_project"])),
     )
     .expect("tauri build step failed");
 }

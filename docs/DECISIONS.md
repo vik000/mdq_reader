@@ -1755,3 +1755,12 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   (network On) was overwritten, and Save sent the old values. The form is now disabled (`aria-busy`) until the
   saved settings are in. test_r5_3 passed 10 of 10 alone afterwards (failed 1 of 3 before).
 
+
+## R12.9 New Window (Cmd+N)
+- Victor asked where the start window went and what Cmd+N should do. The start window still exists but only showed
+  when no window was open (launch with nothing to reopen, Dock click), and Cmd+N did nothing.
+- Decision: File > New Window (Cmd/Ctrl+N) shows the start window, or focuses it if it is open. The start window gains
+  a "New project…" button (`start_new_project` command, allowed only for the start window). Cmd+Shift+N stays
+  New Project… so both routes lead to the same dialog.
+- `tests/test_r7_3_shell.py` edited on purpose: its expected permissions and command list now include
+  `start_new_project`.

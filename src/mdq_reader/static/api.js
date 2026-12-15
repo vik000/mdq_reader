@@ -19,10 +19,11 @@ function readToken() {
 const token = readToken();
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, current = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.current = current; // R12.2: a 409 says which hash the file has now
   }
 }
 
@@ -59,17 +60,18 @@ export function renderDocument(path = null, mode = "rich", { inputs = {}, valuat
 }
 
 /** The text of a document or data file under the root, for the source view.
- *  Resolves to {path, text, truncated, diagnostics}; `text` is null (and diagnostics say why) if it can't be shown. */
+ *  Resolves to {path, text, truncated, diagnostics, sha256}; `sha256` is the whole file's hash for saveFile (null
+ *  if it cannot be saved on its own); `text` is null (and diagnostics say why) if it can't be shown. */
 export function source(path) {
   return call("POST", "/api/source", { path });
 }
 
-async function send(path, body) {
+async function send(path, body, method = "POST") {
   if (!token) {
     throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");
   }
   const response = await fetch(path, {
-    method: "POST",
+    method,
     headers: { [TOKEN_HEADER]: token, "Content-Type": "application/octet-stream" },
     body,
     cache: "no-store",
@@ -77,9 +79,19 @@ async function send(path, body) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const err = (data && data.error) || {};
-    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText);
+    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText,
+      err.current || null);
   }
   return data;
+}
+
+/** R12.2: save `content` (text, a Blob or bytes) as the new content of root-relative `path`. `base` is the
+ *  sha256 the page loaded (from source()); if the file changed on disk since, rejects with ApiError status 409
+ *  and `current` (its hash now), and nothing is written. Resolves to {path, sha256, version: {id, label, at, size,
+ *  sha256, note}}. Every save is a new version; the first one keeps the original. */
+export function saveFile(path, content, base, note = "") {
+  const q = `path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}&note=${encodeURIComponent(note)}`;
+  return send(`/api/file?${q}`, content, "PUT");
 }
 
 function query(folder, name) {

@@ -59,7 +59,8 @@ def test_random_histories_read_back_exactly(tmp_path, seed):
                 v = store.save("doc.md", data, base=None)
                 if outside != previous:  # a change that changed nothing is not a change
                     kept = store.history("doc.md").versions[-2]
-                    assert kept.note == "changed outside the reader"
+                    # kept as "changed outside the reader", or as the original if nothing was saved before
+                    assert kept.note in ("changed outside the reader", "before the first change")
                     expected[kept.id] = outside
             else:
                 v = store.save("doc.md", data, base=None)

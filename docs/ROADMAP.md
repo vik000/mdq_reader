@@ -177,4 +177,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.7 New app icon: Victor's L3 concept (Q and inkwell) for the desktop app | done | | 0 |
 | R12.8 Versions as diffs: only the original, the latest and every 20th version kept whole | done | | 0 |
 | R12.9 Cmd+N opens the start window (New Window); start window gains New project… | done | | 0 |
+| R12.10 Distinct activity bar icons: Projects = stacked layers, Explorer = hierarchy | done | | 0 |
 | **Total** | | | **0** |

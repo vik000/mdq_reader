@@ -1290,3 +1290,176 @@ a second launch; dev serve still works".
   (`--bundles app,dmg`) because its Finder layout step failed on Victor's Mac with "Resource busy"; `CI=true` skips
   that step. Distribution is deferred, so nothing needs the DMG yet.
 - Windows: `\\?\` path prefixes in Recent, single instance untested (Windows builds deferred).
+
+## R9 plan (asked for by Victor 2026-12-13, started 2026-12-14)
+- A VS Code-like side: an **activity bar** of big icon buttons that switch the side pane, a hierarchical
+  **Explorer** of the project, a **Projects** view, and drag and drop. Inserted as R9, before dark mode; the later
+  Roadmap 2 epics move down by one (the Roadmap 2 doc still shows the old numbers).
+- **A project** (Victor): a folder of many files, linked or not, at any depth, like an Obsidian vault or a Loop
+  workspace. Today's "open a folder" (R2.1) is opening a project.
+- **Dropping files onto the Explorer copies them into the project** (Victor's choice, 2026-12-13). It only ever
+  creates files; a name already taken becomes "name 2". Dropping onto the start window opens what was dropped.
+- **The page still has no native API** (R7 plan). Everything is plain web code, so a hosted web app can share it:
+  a drop on the Explorer uploads the files to the reader's own server, which writes them; the Projects view asks
+  the shell to switch project through a link only the shell acts on (R9.3).
+
+## R9.1 Activity bar
+**Decisions**
+- A column of icon buttons left of the side pane: Explorer and Projects switch the pane; the gear at the bottom
+  is the same as the Settings button (its pressed state follows the Settings view however it was opened).
+  Clicking the view already shown hides the pane, as in VS Code; the `b` key does the same (VS Code's Cmd+B is
+  the browser's own shortcut, and the page's keys have no modifiers).
+- The page's outline ("On this page") stays inside Explorer, under the files, as VS Code's Outline does.
+- Icons are inline SVG in index.html (nothing loaded, CSP unchanged); each button has a text name for screen
+  readers and a tooltip.
+- The view and whether the pane is open are remembered in `localStorage` (per server address; a damaged value
+  is ignored).
+
+## R9.2 Explorer
+**Decisions**
+- The Explorer lists **every** file and folder of the project (`GET /api/tree?all=true`, `project.list_files`),
+  at any depth (up to 32 levels, 5000 entries: folders count too), not only documents: images, data and files
+  copied in (R9.5) must show. Same exclusions as R2.1: hidden entries (`.git`, `.mdq.yaml`), symbolic links,
+  `node_modules`/`target`/`venv`/`__pycache__`. Empty folders show. `/api/tree` without `all` is unchanged.
+- Kinds: `dir`, `doc` (`.md`, `.mdq`), `package`, `data` (what the source view shows: yaml, json, csv, ...),
+  `image`, `other`. Documents and packages open in the reader; data files open in the source view; images and
+  other files are listed, greyed, and not opened (the reader is not an image viewer).
+- Icons: small inline SVGs built with DOM calls (folder, Markdown, `.mdq`, package, table, image, file).
+- Folders open by default; the ones the user folds are remembered per project name in `localStorage`. Opening a
+  document unfolds the folders that lead to it. "Collapse folders" (button next to the project name) folds all.
+- The earlier tests' `.file` buttons are still documents only; data files are `.data-file`, the rest `.other-file`.
+
+## R9.3 Projects view
+**Decisions**
+- **The user's projects are the folders in the shell's `recent.json`** (R8.2): every folder opened before. The
+  shown project comes first (even when not in the file, e.g. `mdq-reader serve`). `GET /api/projects` (token
+  needed) reads the file read-only and tolerantly (damaged, linked or over 1 MiB: ignored); at most 10. Packages
+  and single files in the recent list are not projects.
+  - Not a separate "projects" file: one list to keep, and File > Open Recent and the Projects view always agree.
+- **Switching (desktop app only)**: clicking a project asks the app to show it: its window is focused if it is
+  open, otherwise it opens in a new window. "Open folder…" shows the Open Folder dialog.
+  - **How the page asks the app without a native API**: it navigates to `/_desktop/open-project?path=P` or
+    `/_desktop/open-folder` on its own server. The shell's navigation hook (R7.4) classifies same-origin
+    `/_desktop/...` as a desktop request, acts on it and cancels the navigation, so the page stays as it was.
+    Only in-window navigations count, never new-window requests (which is how a document's own links open), and
+    `open-project` only acts on a path that is a folder in the recent list. So the worst a request can do is what
+    File > Open Recent / Open Folder… already do.
+  - `can_switch` in the answer says whether the page runs in the app (the sidecar starts the server with
+    `desktop=True`). In a browser the list is information only, and if a `/_desktop/` request reaches the
+    server anyway it answers 204 No Content, so the browser stays on the page.
+  - This is a first, narrow piece of the host interface planned for the end of Roadmap 2 (R21 in the doc).
+- A missing project is greyed and cannot be clicked.
+
+## R9.4 Drop on the start window
+**Decisions**
+- Files and folders dropped on the start window open as if picked with Open file… / Open folder…: one window
+  each, in the order dropped. At most 10 at once (dropping a big folder's contents by mistake must not start
+  hundreds of servers); paths that are gone or over the limit are listed in one message.
+- The shell takes the drop natively (`WindowEvent::DragDrop` on the window labelled `start`), so it gets real
+  paths. No new command or permission for the page. While something is dragged over it, the shell switches a
+  highlight on the start page with one line of script (the start page is the app's own page; document windows
+  never get script from the shell).
+- `mdq-reader-app --drop-check PATH...` prints what a drop would open (tests).
+
+## R9.5 Drop on the Explorer to copy
+**Decisions**
+- Victor's choice (2026-12-13): dropping files or folders on the Explorer **copies** them into the project. The
+  originals stay where they were. Nothing is ever overwritten: a taken name becomes "name 2", "name 3", ...
+  (the suffix is kept: `notes 2.md`, `secret 2.mdq.age`). A dropped folder that clashes becomes "Folder 2" and
+  its files go into it.
+- The target is the folder under the pointer: a folder row is that folder, a file row is the folder it is in,
+  anywhere else in the Explorer is the project's top folder. The row is highlighted while dragging.
+- **The page copies through the server, not the shell.** Document windows hand drops to the page
+  (`disable_drag_drop_handler`), which reads the dropped files and folders with the browser's own APIs
+  (`webkitGetAsEntry`, supported by WebKit and Chromium) and sends them one at a time:
+  `POST /api/folders?folder=&name=` creates a folder, `POST /api/files?folder=&name=` sends one file as the raw
+  request body. The same code works in a browser (`mdq-reader serve`) and in the app, and the page still gets no
+  native API. The start window keeps the shell's handler (R9.4: there a drop opens).
+  - Raw body, not multipart: no extra dependency (python-multipart) and the server streams it to disk.
+- **Safety** (both routes need the token and same origin, like every `/api/` route):
+  - The target must be a real folder under the root, reached without symbolic links or hidden folders, and not
+    a package. A name must be one plain, visible component: no `/`, `\`, `.`/`..`, control characters, leading
+    or trailing spaces, or a leading dot; at most 255 bytes.
+  - A file is written to a hidden temporary file in the target folder and only takes its name when complete; the
+    name is reserved with create-if-absent (`O_EXCL`), so two drops at once never pick the same one. A cut
+    connection or a file over the limit leaves nothing behind.
+  - Limits: 200 MiB per file (refused up front when the size is announced), 2,000 files per drop (the rest is
+    not copied, with a note). Copied files are ordinary files (mode 644).
+- Hidden items in a drop (`.DS_Store`, `.git`) are skipped and counted in the note. An item that is refused is
+  reported in the note ("1 not copied (name: reason)") and the rest is still copied.
+- After a drop the Explorer reloads, and one line under it says what happened.
+
+**Sacrifices**
+- No progress bar for big drops: the note says "Copying into X..." until it is done.
+- No undo. The copies are new files the user can delete in Finder; nothing of theirs was changed.
+- No dragging inside the Explorer (moving files around the project). Possible later with the editing epics.
+
+## R9.6 Gate
+**Checks**: the whole suite on Linux (Chromium; desktop window tests under xvfb), ruff, `cargo build`. WebKit and the
+Mac app are Victor's run (the container cannot install WebKit).
+
+**Security review of R9**
+- New ways in: `GET /api/projects`, `POST /api/files`, `POST /api/folders` (all behind the token, Host and Origin
+  checks of every `/api/` route), `/_desktop/...` navigations (taken by the shell, R9.3), and drops (R9.4, R9.5).
+- `/api/projects` shows the page the absolute paths of folders opened before. The page is ours; document HTML is
+  sanitised and runs no script, so a document cannot read them.
+- A document cannot copy files: copying needs a real drop by the user, or the token, and documents get neither.
+  A document link to `/_desktop/...` opens as a new-window request, which the shell never treats as a desktop
+  request (R9.3).
+- Copies stay under the root (checked per path component: no links, no hidden folders, no packages) and never
+  replace a file (`O_EXCL`). Known limits, accepted: someone who can already change the project folder could swap a
+  checked folder for a link between the check and the write (they could write there anyway); a crash mid-copy can
+  leave a hidden `.mdq-reader-copy-*` temp file; Windows-only reserved names (`CON`, `NUL`, ...) are not checked
+  (Windows builds are deferred).
+- Start-window drops open at most 10 windows; paths go through the same open path as File > Open.
+
+**Not done in R9** (possible later): moving or renaming files inside the Explorer, a progress bar for big drops,
+undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics move down by one.
+
+## R9.7 Fixes from Victor's Mac run
+- **Settings folder on macOS ignores `XDG_CONFIG_HOME`.** Recent platformdirs (4.14.10 here) honours XDG variables
+  on macOS too, while the shell (appdir.rs) uses `~/Library/Application Support` always. A Mac with
+  `XDG_CONFIG_HOME` set would have split the settings in two. `userdir.app_dir` now writes the macOS folder out
+  itself; Linux and Windows are unchanged.
+- **Desktop tests use the newest build.** `find_app` (tests/test_r7_3_shell.py) took `target/debug` before
+  `target/release`, so an old debug build hid the new `cargo tauri build` and the R9.3/R9.4 shell tests ran
+  against old code (deliberate edit of that existing test helper). It now takes the most recently built one;
+  `MDQ_READER_APP` still overrides.
+- **R9.2 folded-folders test waits for the save**: the browser fires `toggle` a moment after the click, and a fast
+  reload could come first (deliberate edit of the R9.2 test). The app behaves the same.
+
+## R9.8 WebKit drop fix (Victor's run)
+- WebKit gave the R9.5 test's dropped files a file-system entry with no file behind it ("Path does not exist").
+  A dropped file is now always read with `getAsFile()` (every browser gives it during the drop); entries are used
+  only for folders, and for a file only if there is no file object at all.
+- I could not run WebKit here; the fix is checked in Chromium with entry-like objects (tests/test_r9_8) and needs
+  Victor's WebKit run.
+
+## R9.9 Desktop tests never touch the user's app folder
+- On Victor's Mac an old build ignored `--drop-check` and started for real, so test files were saved in his
+  real reopen list (the app then reported them missing at launch). The R9.3/R9.4 tests now set `MDQ_READER_HOME`
+  to a temporary folder, as the older desktop tests already did.
+
+## R9.10 Start window laid out at the wrong width (Victor's Mac)
+- At launch, the "not reopened" message was shown while the start window was still being built; on Victor's Mac
+  that window's page was then laid out wider than the window. The message now comes 1.5 s after the windows exist.
+  Not reproducible here (Linux); a likely cause, to be confirmed on the Mac.
+
+## R9.11 "No longer there" is said once (Victor: "this message persists")
+- The windows of last time that are gone were reported at launch but kept in session.json, so the message came
+  back at every launch until a document window was opened and closed. Now a launch reports them once and rewrites
+  session.json without them (`session::plan_launch`; `--session-check launch` for the tests). Windows that still
+  exist are kept.
+
+## R9.12 Start window laid out wider than itself (Victor's Mac, second try)
+- R9.10 (message after the windows) did not cure it. Now, when the start page has loaded, the shell sets the
+  window's size again (one pixel wider, then back), which makes WKWebView take the window's real size. Matches a
+  known WKWebView startup glitch (WebKit bug 228115); not reproducible on Linux. If it persists, next step: build
+  the start window hidden and show it after the resize.
+
+## R9.13 Start window content off to the right: the real cause
+- A long path in Recent (a test folder) made the start page's grid column as wide as that unbroken line, so the
+  centred content slid right, past the 560-point window. Fixed in start.css (`grid-template-columns:
+  minmax(0, 1fr)`): the column is the window's width and long paths are cut with "…". Test: tests/test_r9_13.
+- R9.12 (re-applying the window size) was a wrong guess and is removed. R9.10 (the message after the windows)
+  stays: harmless, and the message no longer covers a half-built window.

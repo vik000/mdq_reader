@@ -22,6 +22,24 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
 .content { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 50rem) { .layout { display: block; } .sidebar { position: static; max-height: none; } }
 
+/* R9.1 activity bar: big icon buttons on the far left that switch the side pane (like VS Code). */
+.activity { position: sticky; top: var(--bar-height); flex: 0 0 3.2rem; height: calc(100vh - var(--bar-height));
+            display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; padding: 0.4rem 0;
+            background: #e9edf1; border-right: 1px solid var(--line); z-index: 1; }
+.activity button { position: relative; display: grid; place-items: center; height: 2.9rem; border: none;
+                   background: none; color: var(--muted); cursor: pointer; }
+.activity button svg { width: 1.55rem; height: 1.55rem; fill: none; stroke: currentColor; stroke-width: 1.7;
+                       stroke-linecap: round; stroke-linejoin: round; }
+.activity button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.activity button:hover { color: var(--fg); }
+.activity button[aria-pressed="true"] { color: var(--fg); }
+.activity button[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; top: 0.35rem; bottom: 0.35rem;
+                                                 width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+.activity button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.activity .bottom { margin-top: auto; }
+.sidebar[hidden] { display: none; }
+@media (max-width: 50rem) { .activity { position: static; height: auto; flex-direction: row; } .activity .bottom { margin: 0 0 0 auto; } }
+
 .tree, .tree ul { list-style: none; margin: 0; padding-left: 0; }
 .tree ul { padding-left: 0.9rem; }
 .tree summary { cursor: pointer; padding: 0.1rem 0.3rem; color: var(--muted); }
@@ -186,3 +204,43 @@ body { margin: 0; color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "S
   border-radius: 4px; color: var(--fg); }
 .mdqr-unlock textarea { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.85em; resize: vertical; }
 .mdqr-unlock button, .mdqr-lock button { justify-self: start; font: inherit; padding: 0.2rem 0.8rem; }
+
+/* R9.2 Explorer */
+.pane-head { display: flex; align-items: center; gap: 0.4rem; }
+.pane-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-head .tool { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-bottom: 0.4rem;
+                   border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.pane-head .tool:hover { background: #eaeef2; color: var(--fg); }
+.pane-head .tool svg, .tree .icon { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+                                    stroke-linejoin: round; }
+.pane-head .tool svg { width: 1.05rem; height: 1.05rem; }
+.tree .icon { width: 1em; height: 1em; flex: 0 0 auto; margin-right: 0.35rem; vertical-align: -0.15em; color: var(--muted); }
+.tree .icon-mdq, .tree .icon-package { color: var(--accent); }
+.tree .icon-dir { color: #9a6700; }
+.tree .data-file, .tree .other-file { display: block; width: 100%; text-align: left; font: inherit; background: none;
+                                      border: none; padding: 0.1rem 0.3rem; border-radius: 4px; white-space: nowrap;
+                                      overflow: hidden; text-overflow: ellipsis; }
+.tree .data-file { color: var(--fg); cursor: pointer; }
+.tree .data-file:hover { background: #eaeef2; }
+.tree .other-file { color: var(--muted); }
+
+/* R9.5 Drop on the Explorer to copy */
+.files { min-height: 8rem; border-radius: 6px; outline: 2px dashed transparent; outline-offset: 2px; }
+.files.dropping { outline-color: var(--accent); background: #ddf4ff80; }
+.tree li.dir.drop-target > details > summary { background: #ddf4ff; outline: 1px solid var(--accent); border-radius: 4px; }
+.sidebar .drop-note { font-style: normal; font-size: 0.85rem; }
+
+/* R9.3 Projects view */
+.projects { list-style: none; margin: 0 0 0.8rem; padding: 0; }
+.projects .project { display: flex; flex-direction: column; width: 100%; text-align: left; font: inherit;
+                     padding: 0.3rem 0.4rem; border: none; border-radius: 4px; background: none; color: var(--fg);
+                     cursor: pointer; }
+.projects .project:hover:not(:disabled) { background: #eaeef2; }
+.projects .project:disabled { cursor: default; }
+.projects .current .project { background: #ddf4ff; }
+.projects .current .name { color: var(--accent); font-weight: 600; }
+.projects .missing .project { opacity: 0.5; }
+.projects .name, .projects .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projects .where { font-size: 0.8rem; color: var(--muted); }
+#mdqr-open-folder { font: inherit; padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
+                    background: #fff; cursor: pointer; font-style: normal; }

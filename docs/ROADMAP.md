@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-13. Roadmap 1 (R1-R7) complete. Roadmap 2 (the "mdq_reader — Roadmap 2" doc, R8-R21) started: R8 Desktop polish complete on branch `r8` (Mac run by hand pending), awaiting review.
+**Last update:** 2026-12-14. R8 merged (PR 70). R9 Activity bar and explorers (asked for by Victor 2026-12-13, inserted before dark mode; later Roadmap 2 epics move down by one) built on branch `r9` (R9.1-R9.6); final PR r9 -> main waiting for Victor's review and a Mac run.
 
 ## Milestones
 
@@ -15,7 +15,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R5 Sources and policy | done | F16-F19: done in mdq 0b20746; `source_policy()` (mdq E8.1f, PR 4, merged): mdq master c1d908f |
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
-| R8 Desktop polish (Roadmap 2) | done on branch `r8` (gate: Mac run by hand pending) | none |
+| R8 Desktop polish (Roadmap 2) | done | none |
+| R9 Activity bar and explorers | done on branch `r9` (review pending) | none |
 
 ## R1 features
 
@@ -121,4 +122,20 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R8.4 Reload: View > Reload (Cmd+R) reloads the front document window; the page keeps its token and its document (`/?doc=`) and re-reads the files | done | | 0 |
 | R8.5 Reopen windows: `session.json` kept up to date; windows come back with size, position and document; missing paths skipped with a notice; encrypted packages locked; File > Reopen Windows at Launch | done | | 0 |
 | R8.6 Gate: R8 on the frozen backend with no MDQ_READER_HOME (migration once, one process, windows and Recent survive a restart); security review | done | | 0 |
+| **Total** | | | **0** |
+
+## R9 features (Roadmap 2, added 2026-12-14)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R9.1 Activity bar: icon buttons (Explorer, Projects, Settings) switch the side pane; `b` hides it | done | | 0 |
+| R9.2 Explorer: every file and folder at any depth (`/api/tree?all=true`), icons, folded folders remembered, current document revealed, Collapse folders | done | | 0 |
+| R9.3 Projects view: project folders (from recent.json), the shown one first; in the app, click to show one (focus or new window) or Open folder…, through `/_desktop/` requests the shell takes | done | | 0 |
+| R9.4 Drop on the start window: dropped files and folders open, one window each (at most 10); a highlight while dragging | done | | 0 |
+| R9.5 Drop files or folders on the explorer to copy them into the project | done | | 0 |
+| R9.6 Gate: full suite, security review, docs | done | | 0 |
+| R9.7 Fixes from the Mac run: settings folder ignores XDG on macOS, desktop tests use the newest build | done | | 0 |
+| R9.8 WebKit drop fix: dropped files read with getAsFile(), entries only for folders | done | | 0 |
+| R9.9-R9.11 Mac fixes: tests use their own app folder; not-reopened message after the windows exist, and said once | done | | 0 |
+| R9.13 Start window: a long Recent path no longer pushes the content off to the right | done | | 0 |
 | **Total** | | | **0** |

@@ -64,10 +64,44 @@ export function source(path) {
   return call("POST", "/api/source", { path });
 }
 
-/** The project's documents: {root, entries: [{path, kind: "dir" | "doc"}], truncated}. Entries are depth-first,
- *  so a folder comes right before its contents. */
+async function send(path, body) {
+  if (!token) {
+    throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");
+  }
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { [TOKEN_HEADER]: token, "Content-Type": "application/octet-stream" },
+    body,
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const err = (data && data.error) || {};
+    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText);
+  }
+  return data;
+}
+
+function query(folder, name) {
+  return `folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`;
+}
+
+/** Copy one dropped file (a File or Blob) into root-relative `folder` ("" = the project's top) as `name` (R9.5).
+ *  Never overwrites: resolves to {path, renamed}, where `path` is where the copy really went ("notes 2.md"). */
+export function copyFile(folder, name, file) {
+  return send(`/api/files?${query(folder, name)}`, file);
+}
+
+/** Create a dropped folder `name` in `folder` (R9.5); resolves to {path, renamed}. Copy its files into `path`. */
+export function copyFolder(folder, name) {
+  return send(`/api/folders?${query(folder, name)}`, undefined);
+}
+
+/** The project's files and folders (R9.2, every file): {root, entries: [{path, kind}], truncated}, with kind
+ *  "dir" | "doc" | "package" | "data" | "image" | "other". Entries are depth-first, so a folder comes right before
+ *  its contents. */
 export function tree() {
-  return call("GET", "/api/tree");
+  return call("GET", "/api/tree?all=true");
 }
 
 /** The user's network settings (R5.1): {network: "off" | "on", trusted_hosts: [...], timeout, max_bytes,
@@ -121,4 +155,10 @@ export function lockPackage(path) {
 /** {ok, version, entry, rich_profile, unit_catalogue} */
 export function health() {
   return call("GET", "/api/health");
+}
+
+/** R9.3: the user's project folders, the shown one first: {projects: [{name, path, where, current, missing}],
+ *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
+export function projects() {
+  return call("GET", "/api/projects");
 }

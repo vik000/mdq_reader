@@ -10,6 +10,8 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
+  project (R9.5). Never overwrite: a taken name becomes "name 2".
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
 - R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
   permission, refresh); the package's own path opens its entrypoint.
@@ -38,6 +40,7 @@ from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.diagnostics import Diagnostic
+from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     Outcome,
@@ -60,7 +63,8 @@ from mdq_reader.host.packages import (
 )
 from mdq_reader.host.permission import decide
 from mdq_reader.host.policy import READER_POLICY, Settings, UserPolicy
-from mdq_reader.host.project import SourceError, default_entry, list_documents, read_source
+from mdq_reader.host.project import SourceError, default_entry, list_documents, list_files, read_source
+from mdq_reader.host.projects import list_projects
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
@@ -194,13 +198,15 @@ USER_AGENT = f"mdq-reader/{__version__}"
 
 
 def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
-               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None) -> FastAPI:
+               clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None,
+               desktop: bool = False) -> FastAPI:
     """An app serving documents under `root`; `entry` is the launch document (root-relative), or None when a
     folder was opened that has no index document (the page then asks the user to pick one).
 
     `user` holds the user's network settings and approvals (R5); None keeps them in memory only, with the network
     off. `clock` gives the current time for approvals and retrievals (tests pass a fixed one). `transport` is used by
-    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it."""
+    Refresh only (default: HTTPS from this machine, host/transport.py); opening a document never calls it.
+    `desktop`: started by the desktop app (the sidecar), which can switch projects for the page (R9.3)."""
     user = UserPolicy(None) if user is None else user
     audit = AuditLog(user.folder)  # beside the settings: the user's, never the project's (R5.5)
     transport = HttpsTransport() if transport is None else transport
@@ -308,14 +314,49 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
 
+    @app.get("/api/projects")
+    def projects() -> dict[str, object]:
+        """R9.3: the user's project folders (the shell's recent list), the shown one first. `can_switch`: the page
+        runs in the desktop app, which opens a project when the page asks (`/_desktop/open-project`)."""
+        return {"projects": [asdict(p) for p in list_projects(user.folder, root)], "can_switch": desktop}
+
+    @app.get("/_desktop/{request:path}", include_in_schema=False)
+    def desktop_request(request: str) -> Response:
+        """R9.3: requests to the desktop app are taken by the app before they reach the server. If one arrives
+        anyway (a browser, not the app), answer "no content": the browser then stays on the page."""
+        return Response(status_code=204)
+
     @app.get("/api/tree")
-    def tree() -> dict[str, object]:
-        listing = list_documents(root)
+    def tree(all: bool = False) -> dict[str, object]:
+        # R9.2: `?all=true` lists every file and folder (the Explorer); without it, documents only (R2.1).
+        listing = list_files(root) if all else list_documents(root)
         return {
             "root": root.name,
             "entries": [asdict(e) for e in listing.entries],
             "truncated": listing.truncated,
         }
+
+    @app.post("/api/files")
+    async def copy_file(request: Request, name: str, folder: str = "") -> JSONResponse:
+        """R9.5: save the request body as file `name` in root-relative `folder`; answers {path, renamed}."""
+        length = request.headers.get("content-length", "")
+        try:
+            if length.isdigit() and int(length) > MAX_COPY_BYTES:
+                raise CopyError("MDQ_READER_TOO_BIG", f"{name} is bigger than {MAX_COPY_BYTES // (1024 * 1024)} MiB",
+                                status=413)
+            copied = await save_file(root, folder, name, request.stream())
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse(asdict(copied), status_code=201)
+
+    @app.post("/api/folders")
+    def copy_folder(name: str, folder: str = "") -> JSONResponse:
+        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one)."""
+        try:
+            copied = make_folder(root, folder, name)
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse(asdict(copied), status_code=201)
 
     def _document_key(path: str) -> str:
         """The identity an approval is stored under: the document's real absolute path. Approving one copy of a

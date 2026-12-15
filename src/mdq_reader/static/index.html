@@ -22,16 +22,32 @@
   <button id="mdqr-settings-toggle" type="button" aria-pressed="false" title="Network settings, approved documents and audit log (,)">Settings</button>
 </header>
 <div class="layout">
-  <aside class="sidebar">
+  <nav id="mdqr-activity" class="activity" aria-label="Side views">
+    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
+    <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg><span>Projects</span></button>
+    <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+  </nav>
+  <aside id="mdqr-sidebar" class="sidebar">
+    <div id="mdqr-pane-explorer" class="pane">
     <nav id="mdqr-files" class="files" aria-label="Files">
-      <h2 id="mdqr-root" class="root">Files</h2>
+      <div class="pane-head">
+        <h2 id="mdqr-root" class="root">Files</h2>
+        <button id="mdqr-collapse" class="tool" type="button" title="Collapse folders" aria-label="Collapse folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4zM8 12h8"/></svg></button>
+      </div>
       <ul id="mdqr-tree" class="tree"></ul>
       <p id="mdqr-tree-note" class="note" hidden></p>
+      <p id="mdqr-drop-note" class="note drop-note" role="status" hidden></p>
     </nav>
     <nav id="mdqr-outline" class="outline" aria-label="On this page" hidden>
       <h2>On this page</h2>
       <ul id="mdqr-outline-list"></ul>
     </nav>
+    </div>
+    <div id="mdqr-pane-projects" class="pane" hidden>
+      <h2>Projects</h2>
+      <ul id="mdqr-projects" class="projects"></ul>
+      <p id="mdqr-projects-note" class="note"></p>
+    </div>
   </aside>
   <div class="content">
     <section id="mdqr-problems" class="problems" hidden>

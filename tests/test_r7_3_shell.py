@@ -29,11 +29,10 @@ def find_app() -> Path | None:
     given = os.environ.get("MDQ_READER_APP")
     if given:
         return Path(given)
-    for profile in ("debug", "release"):
-        exe = TAURI / "target" / profile / EXE
-        if exe.is_file():
-            return exe
-    return None
+    # The most recently built one: a debug build left over from an older epic must not hide a newer release build
+    # (`cargo tauri build`), or the tests check old behaviour (seen on Victor's Mac in R9).
+    built = [exe for exe in (TAURI / "target" / p / EXE for p in ("debug", "release")) if exe.is_file()]
+    return max(built, key=lambda exe: exe.stat().st_mtime, default=None)
 
 
 @pytest.fixture(scope="module")

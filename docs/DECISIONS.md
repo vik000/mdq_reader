@@ -1558,3 +1558,14 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Existing tests edited on purpose: test_r2_6 clicks the Outline tab first; test_r4_2's markup check follows the
   new element.
 
+## R11.2 Top bar
+- One view switcher (`#mdqr-view`) replaces Plain and Source: a click moves Rendered -> Plain -> Source ->
+  Rendered, as Obsidian's single icon does. P and S still jump to Plain and Source; Esc leaves Source. Plain is a
+  rendering mode (it re-asks the server), Source an overlay, so the switcher reads both; leaving Source from Plain
+  returns to Rendered, as the loop says. Edit joins the loop when editing comes.
+- Calc is a switch (same button and `aria-pressed`, styled as a track and knob). Reload and the right pane are
+  icon buttons with an `aria-label`. The top-bar Settings button is gone; the activity bar's gear is now the
+  Settings button itself (main.js owns it).
+- Existing tests edited on purpose: `#mdqr-plain` and `#mdqr-view-source` checks now read the switcher's
+  `data-view` (test_r2_4, r3_1, r3_7, r4_2, r4_5), and test_r5_1 opens Settings with the gear.
+

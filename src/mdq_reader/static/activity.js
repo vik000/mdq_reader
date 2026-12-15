@@ -1,7 +1,7 @@
 // R9.1 Activity bar: big icon buttons on the far left that switch what the side pane shows, like VS Code's.
 // - Explorer: the project's files (and this page's outline under them).
 // - Projects: the user's project folders (R9.3 fills it).
-// - Settings (gear, at the bottom): the same as the Settings button in the top bar.
+// - Settings (gear, at the bottom): the Settings view (since R11.2 the only Settings button).
 // Clicking the view that is already shown hides the side pane; clicking any view shows it again. The `b` key
 // does the same (VS Code uses Cmd+B, which the browser keeps for itself). The choice is remembered per browser
 // (localStorage). Plain web code: nothing here knows whether it runs in the desktop app.
@@ -12,8 +12,6 @@ const VIEWS = ["explorer", "projects"];
 const bar = document.getElementById("mdqr-activity");
 const sidebar = document.getElementById("mdqr-sidebar");
 const buttons = [...bar.querySelectorAll("button[data-view]")];
-const gear = document.getElementById("mdqr-activity-settings");
-const settingsToggle = document.getElementById("mdqr-settings-toggle");
 const listeners = new Map(); // view -> functions to call when it is shown
 
 let current = "explorer";
@@ -73,10 +71,7 @@ export function currentView() {
 }
 
 for (const button of buttons) button.addEventListener("click", () => showView(button.dataset.view));
-gear.addEventListener("click", () => settingsToggle.click());
-// Keep the gear in step with the Settings view, however it was opened (button, `,` key, Back to document).
-new MutationObserver(() => gear.setAttribute("aria-pressed", settingsToggle.getAttribute("aria-pressed") || "false"))
-  .observe(settingsToggle, { attributes: true, attributeFilter: ["aria-pressed"] });
+// The gear (Settings) at the bottom is handled by main.js, which owns the Settings view (R11.2).
 
 ({ view: current, open } = stored());
 apply();

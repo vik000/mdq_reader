@@ -77,7 +77,7 @@ def test_inputs_form_fills_host_supplied_variables(serve, open_page):
     panel.get_by_role("button", name="Apply").click()
     expect(problems).to_contain_text("MDQ_READER_BAD_INPUT")
     expect(problems).to_contain_text("not a decimal number")
-    expect(page.locator("#mdqr-plain")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#mdqr-view")).to_have_attribute("data-view", "rendered")  # R11.2
     expect(panel).to_be_visible()
 
     panel.get_by_label("discount").fill("5")

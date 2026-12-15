@@ -134,7 +134,7 @@ def test_settings_view(serve5, open_page, tmp_path):  # noqa: F811
     s = serve5(SAMPLES / "01-trip-budget", "trip.mdq", user=UserPolicy(tmp_path))
     w = open_page(s)
     p = w.page
-    p.click("#mdqr-settings-toggle")
+    p.click("#mdqr-activity-settings")  # R11.2: the gear is the only Settings button
     expect(p.locator("#mdqr-settings")).to_be_visible()
     expect(p.locator("#mdqr-document")).to_be_hidden()
     expect(p.locator("input[name=network][value=off]")).to_be_checked()

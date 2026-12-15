@@ -60,6 +60,16 @@ struct Opened(Mutex<HashMap<String, PathBuf>>);
 /// R8.5: when session.json was last written because a window moved or was resized (to write at most once a second).
 struct LastMove(Mutex<Instant>);
 
+/// R11.3: each document window's server address (its label -> origin). A window that switches project (in this
+/// window) gets a new server, so its origin changes; the navigation checks read it from here.
+#[derive(Default)]
+struct Origins(Mutex<HashMap<String, Url>>);
+
+/// The address a window's pages come from (`None` once the window is gone).
+fn origin_of(app: &AppHandle, label: &str) -> Option<Url> {
+    app.state::<Origins>().0.lock().unwrap().get(label).cloned()
+}
+
 /// R10.4: the Appearance last given to the app (`None` before the first time).
 #[derive(Default)]
 struct Applied(Mutex<Option<appearance::Choice>>);
@@ -106,8 +116,8 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     app.state::<Sidecars>().0.lock().unwrap().insert(label.clone(), sidecar);
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     app.state::<Opened>().0.lock().unwrap().insert(label.clone(), real);
-    let origin = url.clone();
-    let origin_for_new = url.clone();
+    app.state::<Origins>().0.lock().unwrap().insert(label.clone(), url.clone());
+    let (label_for_nav, label_for_new) = (label.clone(), label.clone());
     let (app_for_nav, app_for_new) = (app.clone(), app.clone());
     let (width, height) = restore.map_or((session::DEFAULT_WIDTH, session::DEFAULT_HEIGHT), |w| (w.width, w.height));
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
@@ -123,9 +133,9 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     }
     let built = builder
         // R7.4: the window only ever shows its own server's pages; web and mail links go to the system.
-        .on_navigation(move |to| follow_link(&app_for_nav, to, &origin, true))
+        .on_navigation(move |to| follow_link(&app_for_nav, &label_for_nav, to, true))
         .on_new_window(move |to, _features| {
-            follow_link(&app_for_new, &to, &origin_for_new, false);
+            follow_link(&app_for_new, &label_for_new, &to, false);
             NewWindowResponse::Deny // never a second webview: same-origin pages stay in this window
         })
         // R7.4: the window title follows the page's (e.g. "guides/setup.md · mdq-reader").
@@ -148,6 +158,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
             Ok(())
         }
         Err(e) => {
+            app.state::<Origins>().0.lock().unwrap().remove(&label);
             app.state::<Opened>().0.lock().unwrap().remove(&label);
             app.state::<Sidecars>().0.lock().unwrap().remove(&label); // dropping it stops the server
             Err(e.to_string())
@@ -339,15 +350,20 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
     }
 }
 
-/// R9.3: what the page may ask the app, by navigating to its own server's `/_desktop/...`:
-/// - `/_desktop/open-project?path=P`: show project folder P, if it is in the recent list (a folder the user opened
-///   before): focus its window if one is open, else open it in a new window;
-/// - `/_desktop/open-folder`: the Open Folder dialog, as File > Open Folder…;
+/// R9.3: what the page may ask the app, by navigating to its own server's `/_desktop/...`. `label` is the window
+/// that asked. `in=new` opens in a new window; anything else (the default, R11.3) uses the asking window.
+/// - `/_desktop/open-project?path=P[&in=new]`: show project folder P, if it is in the recent list (a folder the
+///   user opened before): focus its window if one is open, else show it in this window (or a new one);
+/// - `/_desktop/open-folder[?in=new]`: the Open Folder dialog, then the same;
+/// - `/_desktop/new-project[?in=new]`: R11.3, make a new project folder (a save dialog names it), then the same;
 /// - `/_desktop/appearance`: Settings > Appearance changed: apply it to the app (R10.4).
 /// Anything else is ignored. The worst a request can do is what the user can do from the File menu.
-fn desktop_request(app: &AppHandle, url: &Url) {
+fn desktop_request(app: &AppHandle, label: &str, url: &Url) {
+    let new_window = url.query_pairs().any(|(k, v)| k == "in" && v == "new");
+    let target = if new_window { None } else { Some(label.to_string()) };
     match url.path() {
-        "/_desktop/open-folder" => pick_folder(app),
+        "/_desktop/open-folder" => pick_folder_for(app, target),
+        "/_desktop/new-project" => new_project(app, target),
         // R10.4: the page saved a new Appearance; the shell reads it from the file (never from the request).
         "/_desktop/appearance" => apply_appearance(app),
         "/_desktop/open-project" => {
@@ -363,7 +379,8 @@ fn desktop_request(app: &AppHandle, url: &Url) {
                             let _ = window.unminimize();
                             let _ = window.set_focus();
                         }
-                        None => open_recent_path(app, &entry.path),
+                        None if entry.missing() => error_box(app, &format!("{} is no longer there.", entry.path)),
+                        None => show_in(app, PathBuf::from(&entry.path), target),
                     }
                 }
                 _ => eprintln!("mdq-reader-app: not a known project: {path}"),
@@ -371,6 +388,69 @@ fn desktop_request(app: &AppHandle, url: &Url) {
         }
         other => eprintln!("mdq-reader-app: unknown request {other}"),
     }
+}
+
+/// R11.3: show `path` in the window `label` (switching that window to another project), or in a new window.
+fn show_in(app: &AppHandle, path: PathBuf, label: Option<String>) {
+    match label {
+        Some(label) => switch_window(app, label, path),
+        None => open_path(app, path),
+    }
+}
+
+/// R11.3: point an open document window at another project, like a browser tab going to another site. The
+/// window gets a new server for `path`; its old server stops once the window has left it. Runs on its own thread
+/// (starting a server takes a moment); problems are shown in a message box and the window stays as it was.
+fn switch_window(app: &AppHandle, label: String, path: PathBuf) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let started = Program::choose(resource_dir(&app).as_deref())
+            .and_then(|program| Sidecar::start(&program, &path, STARTUP_TIMEOUT));
+        let sidecar = match started {
+            Ok(sidecar) => sidecar,
+            Err(e) => return error_box(&app, &format!("Cannot open {}:\n\n{e}", path.display())),
+        };
+        let Some(window) = app.get_webview_window(&label) else { return }; // closed meanwhile: dropping stops it
+        let url = match sidecar.ready.url.parse::<Url>() {
+            Ok(ready) => session::address(&ready, None),
+            Err(e) => return error_box(&app, &format!("Cannot open {}: {e}", path.display())),
+        };
+        // The new address first, so the window's navigation check lets the new server's page in.
+        app.state::<Origins>().0.lock().unwrap().insert(label.clone(), url.clone());
+        if let Err(e) = window.navigate(url) {
+            return error_box(&app, &format!("Cannot open {}: {e}", path.display()));
+        }
+        // Replacing the window's sidecar drops the old one, which stops the old server.
+        app.state::<Sidecars>().0.lock().unwrap().insert(label.clone(), sidecar);
+        let real = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        app.state::<Opened>().0.lock().unwrap().insert(label.clone(), real);
+        remember(&app, &path);
+        save_session(&app, None);
+    });
+}
+
+/// R11.3: File > New Project and the Projects view's "New project…": a save dialog names a folder that does not
+/// exist yet; it is created with a first document (`index.md`, so the project opens on something) and shown.
+fn new_project(app: &AppHandle, target: Option<String>) {
+    let handle = app.clone();
+    app.dialog().file().set_title("New project").set_file_name("New project").save_file(move |chosen| {
+        let Some(folder) = chosen.and_then(|p| p.into_path().ok()) else { return };
+        match create_project(&folder) {
+            Ok(()) => show_in(&handle, folder, target),
+            Err(e) => error_box(&handle, &format!("Cannot create the project {}:\n\n{e}", folder.display())),
+        }
+    });
+}
+
+/// R11.3: a new project folder with its first document. Never touches an existing file or folder.
+pub fn create_project(folder: &Path) -> Result<(), String> {
+    if folder.exists() {
+        return Err("something with that name is already there; pick another name".into());
+    }
+    std::fs::create_dir(folder).map_err(|e| e.to_string())?;
+    let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Project".into());
+    let first = format!("# {name}\n\nA new project. Add documents here, or drop files on the Explorer.\n");
+    std::fs::write(folder.join("index.md"), first).map_err(|e| e.to_string())
 }
 
 /// R8.4: reload the document window in front, like a browser's Reload. The window keeps its address, so the page
@@ -388,11 +468,12 @@ fn reload_front_window(app: &AppHandle) {
 /// `true` if the window may load `to`; otherwise opens it outside the app when that is allowed.
 /// `in_window`: an in-window navigation (R9.3 requests are only taken from those, never from a new-window request,
 /// which is how a document's links open).
-fn follow_link(app: &AppHandle, to: &Url, origin: &Url, in_window: bool) -> bool {
-    match classify(to, origin) {
+fn follow_link(app: &AppHandle, label: &str, to: &Url, in_window: bool) -> bool {
+    let Some(origin) = origin_of(app, label) else { return false };
+    match classify(to, &origin) {
         LinkAction::Desktop => {
             if in_window {
-                desktop_request(app, to);
+                desktop_request(app, label, to);
             }
             false
         }
@@ -533,10 +614,15 @@ fn pick_file(app: &AppHandle) {
 }
 
 fn pick_folder(app: &AppHandle) {
+    pick_folder_for(app, None);
+}
+
+/// The Open Folder dialog; the folder is shown in window `target` (R11.3), or in a new window.
+fn pick_folder_for(app: &AppHandle, target: Option<String>) {
     let handle = app.clone();
     app.dialog().file().set_title("Open a folder of MDQ documents").pick_folder(move |chosen| {
         if let Some(path) = chosen.and_then(|p| p.into_path().ok()) {
-            open_path(&handle, path);
+            show_in(&handle, path, target);
         }
     });
 }
@@ -546,6 +632,8 @@ fn pick_folder(app: &AppHandle) {
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let open_file = MenuItem::with_id(app, "open-file", "Open File…", true, Some("CmdOrCtrl+O"))?;
     let open_folder = MenuItem::with_id(app, "open-folder", "Open Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
+    // R11.3: a new project folder, in a new window
+    let new_project_item = MenuItem::with_id(app, "new-project", "New Project…", true, Some("CmdOrCtrl+Shift+N"))?;
     // R8.2: filled by refresh_recent_menu once the app is set up.
     let open_recent = Submenu::with_id(app, "open-recent", "Open Recent", true)?;
     app.manage(RecentMenu(open_recent.clone()));
@@ -558,6 +646,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         "File",
         true,
         &[
+            &new_project_item,
+            &PredefinedMenuItem::separator(app)?,
             &open_file,
             &open_folder,
             &open_recent,
@@ -792,6 +882,13 @@ pub fn run() {
         println!("{}", serde_json::json!({"theme": choice.name(), "window": window}));
         std::process::exit(0);
     }
+    if args.first().map(String::as_str) == Some("--new-project-check") {
+        // R11.3: make a project folder as New Project would (no dialog), for the tests.
+        let folder = args.get(1).map(PathBuf::from).unwrap_or_default();
+        let made = create_project(&folder);
+        println!("{}", serde_json::json!({"ok": made.is_ok(), "error": made.err()}));
+        std::process::exit(0);
+    }
     if args.first().map(String::as_str) == Some("--app-dir") {
         // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
         println!("{}", serde_json::json!({"dir": app_dir().map(|d| d.to_string_lossy().into_owned())}));
@@ -811,6 +908,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())
         .manage(Opened::default())
+        .manage(Origins::default())
         .manage(Applied::default())
         .manage(LastMove(Mutex::new(Instant::now())))
         .manage(RecentState(Mutex::new(Recent::load(app_dir().as_deref()))))
@@ -818,6 +916,7 @@ pub fn run() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
+            "new-project" => new_project(app, None),
             "reload" => reload_front_window(app),
             "reopen-windows" => toggle_reopen(app),
             id if id.starts_with("recent-") => on_recent_menu(app, id),
@@ -882,6 +981,7 @@ pub fn run() {
             }
             if let WindowEvent::Destroyed = event {
                 window.state::<Opened>().0.lock().unwrap().remove(window.label());
+                window.state::<Origins>().0.lock().unwrap().remove(window.label());
                 // Removing the sidecar from the map drops it, which stops its server.
                 let removed = window.state::<Sidecars>().0.lock().unwrap().remove(window.label());
                 drop(removed);

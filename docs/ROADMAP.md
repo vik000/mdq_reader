@@ -159,7 +159,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R11.1 Right pane: Outline and Data tabs, shown or hidden as one (D) | done | | 0 |
 | R11.2 Top bar: one view switcher (Rendered, Plain, Source), Calc switch, Reload and pane icons, no Settings button | done | | 0 |
-| R11.3 Projects first: open, recent, new project; a click switches this window, Cmd+click or right-click opens a new one | | | 1 |
+| R11.3 Projects first: open, recent, new project; a click switches this window, Cmd+click or right-click opens a new one | done | | 0 |
 | R11.4 Gate: full suite, docs | | | 1 |
-| **Total** | | | **2** |
+| **Total** | | | **1** |
 

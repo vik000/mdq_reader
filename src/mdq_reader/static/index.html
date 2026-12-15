@@ -23,8 +23,8 @@
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
-    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
     <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg><span>Projects</span></button>
+    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
     <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
   </nav>
   <aside id="mdqr-sidebar" class="sidebar">
@@ -41,6 +41,11 @@
     </div>
     <div id="mdqr-pane-projects" class="pane" hidden>
       <h2>Projects</h2>
+      <div id="mdqr-project-actions" class="project-actions" hidden>
+        <button id="mdqr-new-project" type="button" title="Make a new project folder (a vault)">New project…</button>
+        <button id="mdqr-open-folder" type="button" title="Open a folder as a project">Open folder…</button>
+      </div>
+      <h3 class="recent-head">Recent</h3>
       <ul id="mdqr-projects" class="projects"></ul>
       <p id="mdqr-projects-note" class="note"></p>
     </div>

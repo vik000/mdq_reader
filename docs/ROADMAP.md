@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R10 Dark mode built on branch `r10` (feature PRs 86-89); final PR r10 -> main awaiting review and a Mac run. The Roadmap 2 doc now uses this numbering (R8-R24).
+**Last update:** 2026-12-15. R10 Dark mode built on branch `r10` (feature PRs 86-89); final PR r10 -> main awaiting review and a Mac run. R11 Workspace layout built on branch `r11` (PRs 92-95), stacked on r10. The Roadmap 2 doc uses this numbering (R8-R25).
 
 ## Milestones
 
@@ -18,6 +18,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R8 Desktop polish (Roadmap 2) | done | none |
 | R9 Activity bar and explorers | done | none |
 | R10 Dark mode | built on branch `r10`, review pending | none |
+| R11 Workspace layout | built on branch `r11` (stacked on `r10`), review pending | none |
 
 ## R1 features
 
@@ -151,3 +152,14 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10.4 Desktop follows: title bars, menus, dialogs and the start window use the Appearance (`appearance.json`, read by the shell) | done | | 0 |
 | R10.5 Gate: full suite (1,214 passed on Linux, Chromium), contrast checks, security review, docs | done | | 0 |
 | **Total** | | | **0** |
+
+## R11 features (Roadmap 2: Workspace layout, added by Victor 2026-12-15)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R11.1 Right pane: Outline and Data tabs, shown or hidden as one (D) | done | | 0 |
+| R11.2 Top bar: one view switcher (Rendered, Plain, Source), Calc switch, Reload and pane icons, no Settings button | done | | 0 |
+| R11.3 Projects first: open, recent, new project; a click switches this window, Cmd+click or right-click opens a new one | done | | 0 |
+| R11.4 Gate: full suite (1,228 passed on Linux, Chromium), docs, roadmap doc and tracker renumbered | done | | 0 |
+| **Total** | | | **0** |
+

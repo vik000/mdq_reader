@@ -184,7 +184,8 @@ def test_in_a_browser_the_list_is_information_only(desktop_page):
     page, _, asked = desktop_page(desktop=False)
     assert page.locator("#mdqr-projects .project", has_text="13-loose-documents").is_disabled()
     expect(page.locator("#mdqr-projects-note")).to_contain_text("desktop app")
-    assert page.locator("#mdqr-open-folder").count() == 0 and asked == []
+    expect(page.locator("#mdqr-open-folder")).to_be_hidden()  # R11.3: the actions are hidden, not absent
+    assert asked == []
 
 
 # --- the shell --------------------------------------------------------------------------------------------
@@ -206,7 +207,8 @@ def test_the_shell_takes_desktop_requests_from_its_own_server_only():
 
 def test_requests_are_taken_only_from_in_window_navigation_and_only_for_known_folders():
     lib = (TAURI / "src" / "lib.rs").read_text()
-    assert ".on_navigation(move |to| follow_link(&app_for_nav, to, &origin, true))" in lib
-    assert "follow_link(&app_for_new, &to, &origin_for_new, false);" in lib
+    # R11.3: the window's origin is looked up by its label (a window can switch project, and so server)
+    assert ".on_navigation(move |to| follow_link(&app_for_nav, &label_for_nav, to, true))" in lib
+    assert "follow_link(&app_for_new, &label_for_new, &to, false);" in lib
     body = lib.split("fn desktop_request", 1)[1].split("\n}\n", 1)[0]
     assert "Some(entry) if entry.kind == Kind::Folder" in body and ".find(&path)" in body

@@ -3,14 +3,33 @@
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
 
-.bar { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; height: var(--bar-height);
+.bar { position: sticky; top: 0; display: flex; gap: 0.6rem; align-items: center; height: var(--bar-height);
        padding: 0 1rem; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 2; }
 .bar .app { font-weight: 600; }
 .bar .path { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); overflow: hidden;
              text-overflow: ellipsis; white-space: nowrap; }
 .bar .status { margin-left: auto; color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 .bar button { font: inherit; padding: 0.2rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
-              background: var(--bg-soft); cursor: pointer; }
+              background: var(--bg-soft); color: var(--fg); cursor: pointer; }
+/* R11.2: the view switcher (one button that loops Rendered -> Plain -> Source, as in Obsidian), the Calc switch,
+   and small icon buttons for Reload and the right pane */
+.bar svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
+           stroke-linejoin: round; flex: none; }
+.bar .view-switch { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 7.4rem; }
+.bar .view-switch path { display: none; }
+.bar .view-switch[data-view="rendered"] .i-rendered, .bar .view-switch[data-view="plain"] .i-plain,
+.bar .view-switch[data-view="source"] .i-source { display: inline; }
+.bar .switch { display: inline-flex; align-items: center; gap: 0.45rem; border: 0; background: none; padding: 0.2rem 0.3rem; }
+.bar .switch .track { position: relative; width: 1.9rem; height: 1.05rem; border-radius: 1rem; background: var(--line); }
+.bar .switch .track::after { content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 0.75rem; height: 0.75rem;
+                             border-radius: 50%; background: var(--bg); transition: left 0.12s; }
+.bar .switch[aria-pressed="true"] .track { background: var(--accent); }
+.bar .switch[aria-pressed="true"] .track::after { left: 1rem; }
+.bar .icon { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; background: none;
+             color: var(--muted); border-radius: 6px; }
+.bar .icon:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.bar .icon[aria-pressed="true"] { color: var(--accent); }
+
 
 .layout { display: flex; align-items: flex-start; }
 .sidebar { position: sticky; top: var(--bar-height); flex: 0 0 16rem; max-height: calc(100vh - var(--bar-height));
@@ -73,7 +92,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .empty { color: var(--muted); font-style: italic; }
 .document [id] { scroll-margin-top: calc(var(--bar-height) + 0.5rem); }
 
-.outline { margin-top: 1.2rem; }
+.outline { font-size: 1.05em; }
 .outline ul { list-style: none; margin: 0; padding: 0; }
 .outline a { display: block; padding: 0.1rem 0.3rem; color: var(--fg); text-decoration: none; border-radius: 4px;
              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -100,13 +119,22 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .source-text mark { background: var(--bad); color: var(--on-bad); border-radius: 2px; }
 .problems li.warning code { color: var(--warn); }
 
-/* R4: the data panel (inputs, variables, calculations, valuation) */
-.data-panel { position: sticky; top: var(--bar-height); flex: 0 0 20rem; max-height: calc(100vh - var(--bar-height));
-              overflow: auto; padding: 0.8rem 0.8rem 2rem; border-left: 1px solid var(--line);
+/* R11.1 the right pane: the page's outline and its data (R4), one tab each, shown or hidden as a whole (D) */
+.right-pane { position: sticky; top: var(--bar-height); flex: 0 0 20rem; max-height: calc(100vh - var(--bar-height));
+              overflow: auto; padding: 0 0.8rem 2rem; border-left: 1px solid var(--line);
               background: var(--bg-soft); font-size: 0.85em; min-height: calc(100vh - var(--bar-height)); }
-@media (max-width: 70rem) { .data-panel { flex-basis: 16rem; } }
-@media (max-width: 50rem) { .data-panel { position: static; max-height: none; border-left: 0;
+.right-pane[hidden] { display: none; }
+@media (max-width: 70rem) { .right-pane { flex-basis: 16rem; } }
+@media (max-width: 50rem) { .right-pane { position: static; max-height: none; border-left: 0;
                                           border-top: 1px solid var(--line); } }
+.right-pane .tabs { position: sticky; top: 0; display: flex; gap: 0.2rem; margin: 0 -0.8rem 0.8rem; padding: 0.4rem 0.8rem 0;
+                    background: var(--bg-soft); border-bottom: 1px solid var(--line); z-index: 1; }
+.right-pane .tabs button { font: inherit; font-weight: 600; padding: 0.3rem 0.7rem; border: 0; border-bottom: 2px solid transparent;
+                           background: none; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.right-pane .tabs button:hover:not(:disabled) { color: var(--fg); }
+.right-pane .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.right-pane .tabs button:disabled { opacity: 0.5; cursor: default; }
+/* R4: the data panel (inputs, variables, calculations, valuation), the right pane's Data tab */
 .data-panel h2 { margin: 0 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
                  color: var(--muted); }
 .mdqr-data-section + .mdqr-data-section { margin-top: 1.2rem; }
@@ -246,3 +274,17 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .projects .where { font-size: 0.8rem; color: var(--muted); }
 #mdqr-open-folder { font: inherit; padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
                     background: var(--bg); cursor: pointer; font-style: normal; }
+/* R11.3: the Projects view works like an Open menu: actions first, then the recent projects */
+.project-actions { display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0 1rem; }
+.project-actions[hidden] { display: none; }
+.project-actions button { font: inherit; text-align: left; padding: 0.35rem 0.6rem; border: 1px solid var(--line);
+                          border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.project-actions button:hover { background: var(--hover); }
+.sidebar .recent-head { margin: 0 0 0.3rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
+                        color: var(--muted); }
+.mdqr-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 11rem; padding: 0.25rem;
+             border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+             box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 18%, transparent); font-size: 0.9rem; }
+.mdqr-menu button { font: inherit; text-align: left; padding: 0.3rem 0.6rem; border: 0; border-radius: 4px;
+                    background: none; color: var(--fg); cursor: pointer; }
+.mdqr-menu button:hover, .mdqr-menu button:focus-visible { background: var(--selected); outline: none; }

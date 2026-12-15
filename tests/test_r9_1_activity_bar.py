@@ -25,7 +25,7 @@ def test_buttons_have_icons_and_names(serve, open_page):
     assert buttons.count() == 3
     for i in range(3):
         assert buttons.nth(i).locator("svg").count() == 1
-    assert [buttons.nth(i).inner_text().strip() for i in range(3)] == ["Explorer", "Projects", "Settings"]
+    assert [buttons.nth(i).inner_text().strip() for i in range(3)] == ["Projects", "Explorer", "Settings"]  # R11.3: Projects first
     assert pressed(w.page, "[data-view=explorer]") == "true"
     assert w.page.is_visible("#mdqr-tree") and w.page.is_hidden("#mdqr-pane-projects")
     assert w.errors == [] and w.foreign == []

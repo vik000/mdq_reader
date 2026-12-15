@@ -16,17 +16,15 @@
   <span class="app">mdq-reader</span>
   <span id="mdqr-path" class="path"></span>
   <span id="mdqr-status" class="status" role="status"></span>
-  <button id="mdqr-plain" type="button" aria-pressed="false" title="Show mdq's plain-Markdown fallbacks instead of rich content (P)">Plain</button>
-  <button id="mdqr-calc" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)">Calc</button>
-  <button id="mdqr-data-toggle" type="button" aria-pressed="true" title="Show or hide the document's inputs, variables and calculations (D)">Data</button>
-  <button id="mdqr-view-source" type="button" title="Show the document's source (S)">Source</button>
-  <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
-  <button id="mdqr-settings-toggle" type="button" aria-pressed="false" title="Appearance, network settings, approved documents and audit log (,)">Settings</button>
+  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span id="mdqr-view-label">Rendered</span></button>
+  <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
+  <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+  <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
-    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
     <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg><span>Projects</span></button>
+    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
     <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
   </nav>
   <aside id="mdqr-sidebar" class="sidebar">
@@ -40,13 +38,14 @@
       <p id="mdqr-tree-note" class="note" hidden></p>
       <p id="mdqr-drop-note" class="note drop-note" role="status" hidden></p>
     </nav>
-    <nav id="mdqr-outline" class="outline" aria-label="On this page" hidden>
-      <h2>On this page</h2>
-      <ul id="mdqr-outline-list"></ul>
-    </nav>
     </div>
     <div id="mdqr-pane-projects" class="pane" hidden>
       <h2>Projects</h2>
+      <div id="mdqr-project-actions" class="project-actions" hidden>
+        <button id="mdqr-new-project" type="button" title="Make a new project folder (a vault)">New project…</button>
+        <button id="mdqr-open-folder" type="button" title="Open a folder as a project">Open folder…</button>
+      </div>
+      <h3 class="recent-head">Recent</h3>
       <ul id="mdqr-projects" class="projects"></ul>
       <p id="mdqr-projects-note" class="note"></p>
     </div>
@@ -99,7 +98,16 @@
       <section id="mdqr-audit" class="audit"></section>
     </section>
   </div>
-  <aside id="mdqr-data" class="data-panel" aria-label="Document data" hidden></aside>
+  <aside id="mdqr-right" class="right-pane" aria-label="Outline and data" hidden>
+    <div class="tabs" role="tablist" aria-label="Right pane">
+      <button id="mdqr-tab-outline" type="button" role="tab" aria-selected="false" aria-controls="mdqr-outline" title="The page's headings">Outline</button>
+      <button id="mdqr-tab-data" type="button" role="tab" aria-selected="false" aria-controls="mdqr-data" title="Inputs, variables and calculations">Data</button>
+    </div>
+    <nav id="mdqr-outline" class="outline" role="tabpanel" aria-label="On this page" hidden>
+      <ul id="mdqr-outline-list"></ul>
+    </nav>
+    <section id="mdqr-data" class="data-panel" role="tabpanel" aria-label="Document data" hidden></section>
+  </aside>
 </div>
 </body>
 </html>

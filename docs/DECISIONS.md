@@ -1538,3 +1538,69 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   - Desktop: `/_desktop/appearance` carries nothing; the shell re-reads the file. The start window's new
     `appearance` command returns one of three words. Document windows still have no capability.
 - Mac to check by hand: WebKit tests, title bar and start window in dark, System following macOS live.
+
+## R11 plan (Workspace layout)
+- Asked by Victor on 2026-12-15 after trying R10 in the app; built as its own epic before Versions (his choice), so
+  Versions and every later Roadmap 2 epic move down by one (doc and tracker renumbered).
+- His points: Projects goes first and works like an Open menu (open, recent, new project; a project is a vault and
+  may be shared later); a click on a project must not open a new window (Cmd+click or right-click does); the
+  Explorer is the main view; the page index (outline) and Data move to a right pane with two tabs and one
+  show/hide button; the top bar loses Settings (the activity bar has it); Plain and Source become view types in
+  one switcher that loops (Edit joins it when editing comes); Calc gets its own switch; Reload becomes a small icon.
+
+## R11.1 Right pane
+- `#mdqr-right` holds two tabs, Outline and Data (ARIA tabs). D and the pane button show or hide the whole pane
+  (same key and session memory as the R4 data panel, so the Data behaviour is unchanged).
+- Data is the default tab (it was always open before), the tab the user picks is remembered on this computer
+  (localStorage), and a document that waits for inputs, a refresh or a key opens Data without changing that
+  preference. A tab with nothing to show is disabled; with nothing in either tab the pane hides.
+- The outline left the left pane, which now shows only the project's files.
+- Existing tests edited on purpose: test_r2_6 clicks the Outline tab first; test_r4_2's markup check follows the
+  new element.
+
+## R11.2 Top bar
+- One view switcher (`#mdqr-view`) replaces Plain and Source: a click moves Rendered -> Plain -> Source ->
+  Rendered, as Obsidian's single icon does. P and S still jump to Plain and Source; Esc leaves Source. Plain is a
+  rendering mode (it re-asks the server), Source an overlay, so the switcher reads both; leaving Source from Plain
+  returns to Rendered, as the loop says. Edit joins the loop when editing comes.
+- Calc is a switch (same button and `aria-pressed`, styled as a track and knob). Reload and the right pane are
+  icon buttons with an `aria-label`. The top-bar Settings button is gone; the activity bar's gear is now the
+  Settings button itself (main.js owns it).
+- Existing tests edited on purpose: `#mdqr-plain` and `#mdqr-view-source` checks now read the switcher's
+  `data-view` (test_r2_4, r3_1, r3_7, r4_2, r4_5), and test_r5_1 opens Settings with the gear.
+
+## R11.3 Projects menu
+- Projects is the first activity button and reads like an Open menu: New project…, Open folder…, then Recent.
+  Explorer stays the default view.
+- A click on a project shows it in THIS window; Cmd/Ctrl+click (or Shift+click), a middle click, or the
+  right-click menu's "Open in new window" opens a new window. A project already open in another window is brought
+  forward instead (never two windows on one project). Open folder… also uses this window. File > Open Folder…
+  and the new File > New Project… (Cmd+Shift+N) keep opening new windows, as menus act on the app.
+- How a window switches project: each window runs its own server for its folder (R7), so the shell starts a
+  server for the new folder, records the window's new origin (`Origins`, label -> origin, read by the
+  navigation check instead of a captured value), navigates the window there, and only then replaces (and so
+  stops) the old server. Recent and session.json follow. A failure leaves the window as it was, with a message.
+  Page preferences kept in localStorage are per origin, so they start fresh after a switch (as for any window).
+- `in=new` is the only parameter a request adds; anything else means this window. The request still carries no
+  folder for open-folder and new-project: the shell's own dialog picks it.
+- New project: a save dialog names a folder that must not exist yet (never over a file or folder); the shell
+  creates it with one `index.md` ("# <name>") so the project opens on a document. Sharing projects is for later.
+- The right-click menu is page HTML (Open, Open in new window), positioned with the CSSOM (allowed by the CSP);
+  Esc, a click elsewhere or leaving the window closes it.
+- Not tested in a real window here (no way to drive the app's navigation from the tests): the switch is covered
+  by the request tests, a source check of the order (origin, navigate, sidecar), and the Mac run.
+- Existing tests edited on purpose: test_r9_1 (button order), test_r9_3 (actions hidden rather than absent; the
+  shell's navigation hooks now pass the window label).
+
+## R11.4 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit on the Mac): 1,227 passed and one failure in
+  test_r9_5: it dropped on a tree file before the tree (loaded apart from the document) had drawn it. The test now
+  waits for that file; passes alone and in the suite. Edited on purpose.
+- Security: no CSP change (the context menu is positioned through the CSSOM). The new requests add only `in=new`;
+  New project's folder comes from the shell's own dialog and is never an existing path. Switching a window
+  records its new origin before navigating, so the navigation check never accepts another server's page for a
+  window that did not ask for it. Document windows still have no capability.
+- The Roadmap 2 doc and the tracker are renumbered for R11 (R8-R25).
+- Mac to check by hand: switching project in one window, Cmd+click and right-click, New project, the right pane
+  and view switcher in WebKit.
+

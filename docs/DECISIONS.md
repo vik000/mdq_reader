@@ -1928,3 +1928,17 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   encrypted.
 - Tests edited on purpose (old behaviour was "members are read-only / no preview / no draft"):
   `test_r13_1_edit_mode.py`, `test_r13_2_live_preview.py`, `test_r13_3_save.py`, `test_r12_2_save_api.py`.
+
+## R13.8 Gate
+- Full suite on Linux (Chromium, desktop shell under Xvfb): all pass. WebKit is not available in the container:
+  the WebKit run is Victor's, on his Mac, before merging.
+- Checked: the CSP is unchanged; every new route (`/api/draft`, `/api/fingerprints`, `/api/documents`,
+  `/api/recent-documents`) needs the token and the Host check like the rest; only `api.js` fetches; only the
+  adapter imports mdq; saving still goes only through the version store (new files: drops and New document); a
+  save keeps every byte (CRLF, UTF-8).
+- Open questions:
+  - Package writer: reader-side `zipfile` (built) or a writer in the mdq library (decision card to Victor).
+  - Encrypted packages stay read-only.
+  - `/api/fingerprints` answers hidden files under the root too (mdq reads sidecars like `.mdq.yaml`, which must
+    be watched); never `.mdq-reader/`, never outside the root. It only gives hashes.
+  - The last second of typing before a crash may be missing from the draft (drafts are kept 1 s after typing).

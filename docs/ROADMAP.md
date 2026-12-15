@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R12 Versions merged to main (PR 104, with R12.7-R12.12). R13 Source editing started on branch `r13` (Victor added the Files pane, New file and New project shortcuts to it). The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -20,7 +20,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
-| R13 Source editing | in progress on branch `r13` | package writer: reader-side for now (R13.7) |
+| R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side for now (R13.7) |
 
 ## R1 features
 
@@ -194,5 +194,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13.5 Other files: edit the document's imports and data files in the same editor | done | | 0 |
 | R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | done | | 0 |
 | R13.7 Packages: edit a package member and save the package | done (plain packages; encrypted stay read-only) | | 0 |
-| R13.8 Gate: full suite, security review, docs | todo | | 1 |
-| **Total** | | | **1** |
+| R13.8 Gate: full suite, security review, docs | done | | 0 |
+| **Total** | | | **0** |

@@ -357,6 +357,7 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
 /// - `/_desktop/open-folder[?in=new]`: the Open Folder dialog, then the same;
 /// - `/_desktop/new-project[?in=new]`: R11.3, make a new project folder (a save dialog names it), then the same;
 /// - `/_desktop/appearance`: Settings > Appearance changed: apply it to the app (R10.4).
+///
 /// Anything else is ignored. The worst a request can do is what the user can do from the File menu.
 fn desktop_request(app: &AppHandle, label: &str, url: &Url) {
     let new_window = url.query_pairs().any(|(k, v)| k == "in" && v == "new");

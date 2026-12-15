@@ -243,6 +243,8 @@ def test_dropping_files_on_a_folder_copies_them_there(serve, open_page, project)
 def test_dropping_on_a_file_or_empty_space_uses_its_folder(serve, open_page, project):
     w = open_page(serve(project, "index.mdq"))
     rendered(w.page)
+    # the tree loads apart from the document: wait for the file to drop on (R11.4, seen once under load)
+    expect(w.page.locator("#mdqr-tree li[data-path='notes/a.md'] button")).to_have_count(1)
     w.page.evaluate(DROP, ["#mdqr-tree li[data-path='notes/a.md'] button", [["beside.md", "x"]]])
     expect(w.page.locator("#mdqr-tree li[data-path='notes/beside.md']")).to_have_count(1)
     w.page.evaluate(DROP, ["#mdqr-files .pane-head", [["top.md", "x"], [".DS_Store", "x"]]])

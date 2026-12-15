@@ -23,7 +23,7 @@ LOOSE_Q = LOOSE.as_posix().replace("/", "%2F")
 def test_projects_come_first_in_the_activity_bar():
     html = (STATIC / "index.html").read_text()
     bar = html[html.index('id="mdqr-activity"'): html.index("</nav>", html.index('id="mdqr-activity"'))]
-    assert re.findall(r'data-view="(\w+)"', bar) == ["projects", "explorer"]
+    assert re.findall(r'data-view="(\w+)"', bar) == ["projects", "explorer", "files"]  # R13.6: + Files
     pane = html[html.index('id="mdqr-pane-projects"'):]
     assert pane.index("mdqr-new-project") < pane.index("mdqr-open-folder") < pane.index('id="mdqr-projects"')
 

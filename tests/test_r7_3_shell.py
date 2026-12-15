@@ -173,10 +173,11 @@ def test_only_the_start_window_may_call_the_app():
     # R8.2 added the recent files commands (tests/test_r8_2_recent.py), R10.4 the Appearance (test_r10_4_*),
     # R12.9 New project (test_r12_9_new_window.py).
     assert start["permissions"] == ["allow-open-file", "allow-open-folder", "allow-recent-list", "allow-open-recent",
-                                    "allow-forget-recent", "allow-appearance", "allow-start-new-project"]
+                                    "allow-forget-recent", "allow-appearance", "allow-start-new-project",
+                                    "allow-start-new-document"]  # R13.6
     assert "remote" not in start  # no capability for http://127.0.0.1 pages
     assert ('commands(&["open_file", "open_folder", "recent_list", "open_recent", "forget_recent", "appearance", '
-            '"start_new_project"])') in \
+            '"start_new_project", "start_new_document"])') in \
         (TAURI / "build.rs").read_text()
 
 

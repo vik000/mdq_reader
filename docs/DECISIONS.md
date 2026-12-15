@@ -1887,3 +1887,24 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   `/api/render`; more stay kept as drafts only).
 - Save saves the file in the editor only. The window title's dot shows when any file has unsaved edits; the
   picker marks each one.
+
+## R13.6 Files view, New document, New project
+- Activity bar: Projects, Explorer, Files (a page with a folded corner and a "+", Victor's pick A), then Settings.
+  The Files view has the new-document form (name, folder, "Create and edit") and the 15 documents changed lately.
+- New document: `POST /api/documents?folder=&name=`. A name with neither `.mdq` nor `.md` gets `.mdq`. A `.mdq`
+  starts with front matter (`title`, written as a JSON string so `#` or quotes stay one YAML string) and the same
+  title as a heading; a `.md` starts with the heading. It opens in the editor with the cursor under the title.
+- Never overwrites: the name is given to the complete file with a hard link (fails if taken; a file system without
+  links: O_EXCL then rename). A name the user typed that is taken is refused (409, said in the pane), not turned
+  into "name 2" as a drop is. An empty name is "Untitled", then "Untitled 2", ... (the user did not pick it).
+- Names: one visible component (R9.5's rules), and no colon: mdq reads "a:b" as a scheme or drive and refuses it.
+  Folders: a real folder of the project, not hidden, not through a link, not inside a package.
+- Shortcuts: Cmd+Option+N (Ctrl+Alt+N) in the page opens the Files view with the name box focused (`e.code`, since
+  Option+N is a dead key on a Mac). In the desktop app, File > New Document… has the same shortcut: with a document
+  window in front it asks that page (an `mdqr-new-document` event, like the appearance one), from the start window
+  (or no window) a save dialog makes a document anywhere and opens it (the shell's `create_document`, same rules,
+  `create_new` so even a "Replace?" answer in the dialog never overwrites). The start window has "New document…".
+- New project stays Cmd+Shift+N (File menu, since R11.3); the Files view shows "New project…" in the desktop app.
+  In a browser Cmd+Shift+N belongs to the browser (a private window), so it is not taken there.
+- Tests edited on purpose: `test_r9_1_activity_bar.py`, `test_r11_3_projects_menu.py` (a 4th activity button) and
+  `test_r7_3_shell.py` (the start window's new command and permission).

@@ -454,6 +454,77 @@ pub fn create_project(folder: &Path) -> Result<(), String> {
     std::fs::write(folder.join("index.md"), first).map_err(|e| e.to_string())
 }
 
+/// R13.6: File > New Document… (Cmd+Option+N, Ctrl+Alt+N elsewhere). In a document window, the page's Files view
+/// asks for the name and the folder (a document of that project, opened in its editor). From the start window, or
+/// with no window in front, a save dialog names a new document anywhere, which then opens in its own window.
+fn new_document(app: &AppHandle) {
+    let front = app.webview_windows().into_values().find(|w| w.label().starts_with("doc-") && w.is_focused().unwrap_or(false));
+    if let Some(window) = front {
+        // The page listens for this event (static/files.js); the same as pressing the shortcut in the page.
+        if let Err(e) = window.eval("window.dispatchEvent(new Event('mdqr-new-document'))") {
+            eprintln!("mdq-reader-app: cannot ask {} for a new document: {e}", window.label());
+        }
+        return;
+    }
+    let handle = app.clone();
+    app.dialog()
+        .file()
+        .set_title("New document")
+        .set_file_name("Untitled.mdq")
+        .add_filter("MDQ documents", &["mdq", "md"])
+        .save_file(move |chosen| {
+            let Some(path) = chosen.and_then(|p| p.into_path().ok()) else { return };
+            match create_document(&path) {
+                Ok(made) => open_path(&handle, made),
+                Err(e) => error_box(&handle, &format!("Cannot create the document {}:\n\n{e}", path.display())),
+            }
+        });
+}
+
+/// R13.6: a new document file with a title to start from, like the reader's `POST /api/documents`: `.mdq` is
+/// added to a name with neither `.mdq` nor `.md`; a name with a colon is refused (mdq cannot open it); an existing
+/// file is never touched (`create_new` fails if the name is taken, even if the save dialog asked "replace?").
+/// Returns the path really used.
+pub fn create_document(path: &Path) -> Result<PathBuf, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if name.trim().is_empty() || name.starts_with('.') {
+        return Err("a document needs a name (not a hidden one)".into());
+    }
+    if name.contains(':') {
+        return Err("a document name cannot have a colon".into());
+    }
+    let lower = name.to_lowercase();
+    let (path, name) = if lower.ends_with(".mdq") || lower.ends_with(".md") {
+        (path.to_path_buf(), name)
+    } else {
+        (path.with_file_name(format!("{name}.mdq")), format!("{name}.mdq"))
+    };
+    let stem = &name[..name.rfind('.').unwrap_or(name.len())];
+    let text = if name.to_lowercase().ends_with(".mdq") {
+        // A JSON string is a valid YAML string: a title with '#' or quotes stays one string.
+        let title = serde_json::to_string(stem).map_err(|e| e.to_string())?;
+        format!("---\ntitle: {title}\n---\n\n# {stem}\n\n")
+    } else {
+        format!("# {stem}\n\n")
+    };
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            "a file with that name is already there; pick another name".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
+    file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// R13.6: the start window's "New document…" button (the same as File > New Document… there).
+#[tauri::command]
+fn start_new_document(app: AppHandle) {
+    new_document(&app);
+}
+
 /// R8.4: reload the document window in front, like a browser's Reload. The window keeps its address, so the page
 /// comes back on the same document (`?doc=`), and its token (kept by the page for the tab's lifetime), and
 /// re-reads the files from disk. The start window is not reloaded (it has nothing to re-read).
@@ -644,6 +715,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let new_window = MenuItem::with_id(app, "new-window", "New Window", true, Some("CmdOrCtrl+N"))?;
     // R11.3: a new project folder, in a new window
     let new_project_item = MenuItem::with_id(app, "new-project", "New Project…", true, Some("CmdOrCtrl+Shift+N"))?;
+    // R13.6: a new document (in the project of the window in front, or anywhere from the start window)
+    let new_document_item = MenuItem::with_id(app, "new-document", "New Document…", true, Some("CmdOrCtrl+Alt+N"))?;
     // R8.2: filled by refresh_recent_menu once the app is set up.
     let open_recent = Submenu::with_id(app, "open-recent", "Open Recent", true)?;
     app.manage(RecentMenu(open_recent.clone()));
@@ -657,6 +730,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         &[
             &new_window,
+            &new_document_item,
             &new_project_item,
             &PredefinedMenuItem::separator(app)?,
             &open_file,
@@ -893,6 +967,17 @@ pub fn run() {
         println!("{}", serde_json::json!({"theme": choice.name(), "window": window}));
         std::process::exit(0);
     }
+    if args.first().map(String::as_str) == Some("--new-document-check") {
+        // R13.6: make a document as New Document would (no dialog), for the tests.
+        let path = args.get(1).map(PathBuf::from).unwrap_or_default();
+        let made = create_document(&path);
+        let (ok, path, error) = match made {
+            Ok(p) => (true, Some(p.to_string_lossy().into_owned()), None),
+            Err(e) => (false, None, Some(e)),
+        };
+        println!("{}", serde_json::json!({"ok": ok, "path": path, "error": error}));
+        std::process::exit(0);
+    }
     if args.first().map(String::as_str) == Some("--new-project-check") {
         // R11.3: make a project folder as New Project would (no dialog), for the tests.
         let folder = args.get(1).map(PathBuf::from).unwrap_or_default();
@@ -928,6 +1013,7 @@ pub fn run() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
             "new-project" => new_project(app, None),
+            "new-document" => new_document(app),
             "new-window" => show_start(app),
             "reload" => reload_front_window(app),
             "reopen-windows" => toggle_reopen(app),
@@ -935,7 +1021,7 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent, appearance,
-                                                 start_new_project])
+                                                 start_new_project, start_new_document])
         .setup(move |app| {
             apply_appearance(app.handle()); // R10.4: before the first window, so it opens in the right colours
             refresh_recent_menu(app.handle());

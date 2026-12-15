@@ -227,6 +227,17 @@ export function health() {
 
 /** R9.3: the user's project folders, the shown one first: {projects: [{name, path, where, current, missing}],
  *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
+/** R13.6: create document `name` (.mdq added when it has neither .mdq nor .md) in root-relative `folder` ("" = the
+ *  project's top), with a title to start from. Never overwrites: a taken name is ApiError 409. Resolves to {path}. */
+export function newDocument(folder, name) {
+  return call("POST", `/api/documents?${query(folder, name)}`);
+}
+
+/** R13.6: the project's documents changed most recently: {documents: [{path, changed}]}, newest first. */
+export function recentDocuments() {
+  return call("GET", "/api/recent-documents");
+}
+
 export function projects() {
   return call("GET", "/api/projects");
 }

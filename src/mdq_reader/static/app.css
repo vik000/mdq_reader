@@ -280,6 +280,14 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .project-actions button { font: inherit; text-align: left; padding: 0.35rem 0.6rem; border: 1px solid var(--line);
                           border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
 .project-actions button:hover { background: var(--hover); }
+/* R13.6 Files view: the new-document form */
+.new-doc { display: flex; flex-direction: column; gap: 0.3rem; margin: 0 0 1rem; }
+.new-doc label { font-size: 0.8rem; color: var(--muted); }
+.new-doc input, .new-doc select { font: inherit; min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid var(--line);
+                                   border-radius: 6px; background: var(--bg); color: var(--fg); }
+.new-doc button { font: inherit; margin-top: 0.3rem; padding: 0.35rem 0.6rem; border: 1px solid var(--accent);
+                  border-radius: 6px; background: var(--selected); color: var(--fg); cursor: pointer; }
+.new-doc .note { margin: 0; font-size: 0.85rem; }
 .sidebar .recent-head { margin: 0 0 0.3rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
                         color: var(--muted); }
 .mdqr-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 11rem; padding: 0.25rem;

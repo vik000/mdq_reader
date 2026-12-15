@@ -11,6 +11,7 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/documents`, `GET /api/recent-documents`: a new document; the most recently changed ones (R13.6).
 - `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
   project (R9.5). Never overwrite: a taken name becomes "name 2".
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
@@ -53,7 +54,7 @@ from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
-from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
+from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, new_document, recent_documents, save_file
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     Outcome,
@@ -639,6 +640,22 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse(asdict(copied), status_code=201)
+
+    @app.post("/api/documents")
+    def create_document(name: Annotated[str, StringConstraints(min_length=1, max_length=255)],
+                        folder: str = "") -> JSONResponse:
+        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken."""
+        try:
+            made = new_document(root, folder, name)
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse({"path": made.path}, status_code=201)
+
+    @app.get("/api/recent-documents")
+    def recent() -> dict[str, object]:
+        """R13.6, the Files pane: the project's documents changed most recently."""
+        docs = [e.path for e in list_documents(root).entries if e.kind == "doc"]
+        return {"documents": recent_documents(root, docs)}
 
     def _document_key(path: str) -> str:
         """The identity an approval is stored under: the document's real absolute path. Approving one copy of a

@@ -15,6 +15,7 @@ import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
 import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
+import { initEditor } from "./editor.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -58,6 +59,12 @@ const ui = {
   settings: document.getElementById("mdqr-settings"),
   settingsToggle: document.getElementById("mdqr-activity-settings"), // R11.2: the gear at the bottom of the activity bar
   settingsClose: document.getElementById("mdqr-settings-close"),
+  content: document.querySelector(".content"),
+  edit: document.getElementById("mdqr-edit"), // R13.1
+  editPath: document.getElementById("mdqr-edit-path"),
+  editNote: document.getElementById("mdqr-edit-note"),
+  editHost: document.getElementById("mdqr-editor"),
+  editClose: document.getElementById("mdqr-edit-close"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -441,6 +448,7 @@ function sourceLine(text, number, line, column) {
 
 /** Show the source of root-relative `path`, scrolled to `line` (and `column`) if given. */
 async function openSource(path, line = null, column = null) {
+  closeEdit();
   closeSettings();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
@@ -490,10 +498,11 @@ function toggleSource() {
 
 // --- R11.2 the view switcher: one button that loops Rendered -> Plain -> Source (P and S still jump) ------------
 
-const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source" };
-const NEXT_VIEW = { rendered: "plain", plain: "source", source: "rendered" };
+const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source", edit: "Edit" };
+const NEXT_VIEW = { rendered: "plain", plain: "source", source: "edit", edit: "rendered" };
 
 function currentViewType() {
+  if (editing) return "edit";
   if (!ui.source.hidden) return "source";
   return mode === "plain" ? "plain" : "rendered";
 }
@@ -503,7 +512,8 @@ function showView() {
   ui.view.dataset.view = view;
   ui.viewLabel.textContent = VIEW_NAMES[view];
   ui.view.title = `View: ${VIEW_NAMES[view]}. Click for ${VIEW_NAMES[NEXT_VIEW[view]]} `
-    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S)";
+    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S; "
+    + "Edit: change the source beside a preview, E)";
 }
 
 function cycleView() {
@@ -513,16 +523,63 @@ function cycleView() {
     if (currentPath) return openSource(currentPath); // -> source
     return toggleMode();
   }
-  closeSource(); // source -> rendered
+  if (view === "source") {
+    closeSource();
+    return openEdit(); // -> edit (R13.1)
+  }
+  closeEdit(); // edit -> rendered
   if (mode === "plain") return toggleMode();
   return undefined;
 }
+
+// --- R13.1 edit mode: the source in an editor beside the preview ----------------------------------------------
+
+let editing = false;
+const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editHost });
+
+/** Edit the current document (as it is now: an older version shown read-only is left first). */
+async function openEdit() {
+  if (!currentPath) return;
+  closeSource();
+  closeSettings();
+  closeCompare();
+  editing = true;
+  ui.edit.hidden = false;
+  ui.content.classList.add("editing");
+  document.body.classList.add("mdqr-editing");
+  // the preview is the rendered document as it is now (not mdq's plain fallbacks, not an older version)
+  const reRender = version !== null || mode === "plain";
+  version = null;
+  if (mode === "plain") setMode("rich");
+  showView();
+  if (reRender) load({ keepScroll: true });
+  await editor.open(currentPath);
+  if (editing) editor.focus();
+}
+
+function closeEdit() {
+  if (!editing) return;
+  editing = false;
+  editor.close();
+  ui.edit.hidden = true;
+  ui.content.classList.remove("editing");
+  document.body.classList.remove("mdqr-editing");
+  showView();
+}
+
+function toggleEdit() {
+  if (editing) closeEdit();
+  else openEdit();
+}
+
+ui.editClose.addEventListener("click", closeEdit);
 
 ui.view.addEventListener("click", cycleView);
 
 // --- settings view (R5.1) -----------------------------------------------------------------------------------
 
 function openSettings() {
+  closeEdit();
   closeSource();
   ui.doc.hidden = true;
   ui.settings.hidden = false;
@@ -664,6 +721,7 @@ export async function openDocument(path, anchor = null) {
   remember(true, anchor);
   await load({ anchor });
   remember(false, anchor); // a folder may have opened its index document: record the real path
+  if (editing && currentPath) await editor.open(currentPath); // R13.1: keep editing, now this document
 }
 
 window.addEventListener("popstate", (e) => {
@@ -675,7 +733,7 @@ window.addEventListener("popstate", (e) => {
     closeCompare();
     version = null;
     currentPath = state.path;
-    load({ anchor: state.anchor });
+    load({ anchor: state.anchor }).then(() => { if (editing && currentPath) editor.open(currentPath); });
   } else if (state.anchor) {
     scrollToAnchor(state.anchor);
   }
@@ -724,6 +782,7 @@ function showVersionBanner(shown) {
 
 /** Show version `id` of the current document ("original", "v0001", ...); null = the document as it is now. */
 function viewVersion(id) {
+  closeEdit();
   closeSource();
   closeSettings();
   closeCompare();
@@ -733,6 +792,7 @@ function viewVersion(id) {
 
 /** R12.4: what changed from version `a` to `b`, in place of the document. */
 function openCompare(a, b) {
+  closeEdit();
   closeSource();
   closeSettings();
   ui.doc.hidden = true;
@@ -795,7 +855,10 @@ ui.tabVersions.addEventListener("click", () => showRightTab("versions"));
 ui.calc.setAttribute("aria-pressed", String(showCalc));
 ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
-  const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
+  // R13.1: composedPath()[0] is the element really typed in, also inside the editor's shadow root (e.target is
+  // then the editor's host element)
+  const target = e.composedPath()[0];
+  const typing = target instanceof HTMLElement && target.closest("input, textarea, [contenteditable]");
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
   if (e.key === "r") {
     e.preventDefault();
@@ -812,6 +875,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();
+  } else if (e.key === "e") {
+    e.preventDefault();
+    toggleEdit(); // R13.1
   } else if (e.key === "b") {
     e.preventDefault();
     toggleSidePane(); // R9.1

@@ -61,12 +61,18 @@ def fetch(name: str, spec: dict) -> dict[str, str]:
 
 
 def main() -> None:
-    manifest = {"packages": {}, "files": {}}
+    # R13.1: keep what other scripts recorded (the editor bundle, scripts/build_editor.py)
+    path = OUT / "VENDOR.json"
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"packages": {}, "files": {}}
+    manifest = {
+        "packages": {k: v for k, v in old["packages"].items() if k not in PACKAGES},
+        "files": {k: v for k, v in old["files"].items() if k.split("/", 1)[0] not in PACKAGES},
+    }
     for name, spec in PACKAGES.items():
         manifest["packages"][name] = {"version": spec["version"], "integrity": spec["integrity"]}
         manifest["files"].update(fetch(name, spec))
     manifest["files"] = dict(sorted(manifest["files"].items()))
-    (OUT / "VENDOR.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {len(manifest['files'])} files to {OUT}")
 
 

@@ -16,7 +16,7 @@
   <span class="app">mdq-reader</span>
   <span id="mdqr-path" class="path"></span>
   <span id="mdqr-status" class="status" role="status"></span>
-  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span id="mdqr-view-label">Rendered</span></button>
+  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/><path class="i-edit" d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span id="mdqr-view-label">Rendered</span></button>
   <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
   <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
   <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
@@ -60,6 +60,14 @@
       <button id="mdqr-version-restore" type="button" title="Write this version back as a new version">Restore this version</button>
       <button id="mdqr-version-back" type="button" title="Back to the document as it is now (Esc)">Back to current</button>
     </div>
+    <section id="mdqr-edit" class="edit" aria-label="Edit" hidden>
+      <div class="source-bar">
+        <span id="mdqr-edit-path" class="path"></span>
+        <span id="mdqr-edit-note" class="note" role="status"></span>
+        <button id="mdqr-edit-close" type="button" title="Stop editing (E)">Done</button>
+      </div>
+      <div id="mdqr-editor" class="editor-host"></div>
+    </section>
     <main id="mdqr-document" class="document"></main>
     <section id="mdqr-source" class="source" aria-label="Source" hidden>
       <div class="source-bar">

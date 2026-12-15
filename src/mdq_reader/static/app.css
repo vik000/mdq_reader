@@ -18,7 +18,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .bar .view-switch { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 7.4rem; }
 .bar .view-switch path { display: none; }
 .bar .view-switch[data-view="rendered"] .i-rendered, .bar .view-switch[data-view="plain"] .i-plain,
-.bar .view-switch[data-view="source"] .i-source { display: inline; }
+.bar .view-switch[data-view="source"] .i-source, .bar .view-switch[data-view="edit"] .i-edit { display: inline; }
 .bar .switch { display: inline-flex; align-items: center; gap: 0.45rem; border: 0; background: none; padding: 0.2rem 0.3rem; }
 .bar .switch .track { position: relative; width: 1.9rem; height: 1.05rem; border-radius: 1rem; background: var(--line); }
 .bar .switch .track::after { content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 0.75rem; height: 0.75rem;
@@ -325,3 +325,17 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
   padding: 0.4rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--mark); }
 .versions-panel .confirm span { flex-basis: 100%; }
 
+/* R13.1 edit mode: the source on the left, the preview on the right, each scrolling on its own */
+.content.editing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.content.editing > .problems { grid-column: 1 / -1; }
+.content.editing > .edit { grid-column: 1; grid-row: 2; }
+.content.editing > .document { grid-column: 2; grid-row: 2; max-width: none; margin: 0;
+                               height: calc(100vh - var(--bar-height)); overflow: auto; position: sticky;
+                               top: var(--bar-height); }
+.edit { position: sticky; top: var(--bar-height); display: flex; flex-direction: column;
+        height: calc(100vh - var(--bar-height)); border-right: 1px solid var(--line); min-width: 0; }
+.edit .source-bar { margin: 0; padding: 0.35rem 0.8rem; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+.edit .source-bar .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit .source-bar .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit[hidden] { display: none; }
+.editor-host { flex: 1 1 auto; min-height: 0; }

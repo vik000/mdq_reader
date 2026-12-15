@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R10 Dark mode built on branch `r10` (feature PRs 86-89); final PR r10 -> main awaiting review and a Mac run. R11 Workspace layout built on branch `r11` (PRs 92-95), stacked on r10. The Roadmap 2 doc uses this numbering (R8-R25).
+**Last update:** 2026-12-15. R10 Dark mode (PR 91) and R11 Workspace layout (PR 96) merged to main. R12 Versions in progress on branch `r12`. The Roadmap 2 doc uses this numbering (R8-R25).
 
 ## Milestones
 
@@ -17,8 +17,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 | R8 Desktop polish (Roadmap 2) | done | none |
 | R9 Activity bar and explorers | done | none |
-| R10 Dark mode | built on branch `r10`, review pending | none |
-| R11 Workspace layout | built on branch `r11` (stacked on `r10`), review pending | none |
+| R10 Dark mode | done | none |
+| R11 Workspace layout | done | none |
+| R12 Versions | in progress on branch `r12` | none |
 
 ## R1 features
 
@@ -163,3 +164,14 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R11.4 Gate: full suite (1,228 passed on Linux, Chromium), docs, roadmap doc and tracker renumbered | done | | 0 |
 | **Total** | | | **0** |
 
+## R12 features (Roadmap 2: Versions)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R12.1 Version store: original copied once, every save a numbered version, temp + fsync + rename, packages whole | done | | 0 |
+| R12.2 Save API: `PUT /api/file` with the loaded hash; 409 if the file changed on disk | todo | | 1 |
+| R12.3 Versions tab in the right pane: list, view a version read-only with a banner | todo | | 1 |
+| R12.4 Compare two versions: line diff of their text | todo | | 1 |
+| R12.5 Restore any version (the Original too) as a new version, after a confirmation | todo | | 1 |
+| R12.6 Gate: full suite, security review, docs | todo | | 1 |
+| **Total** | | | **5** |

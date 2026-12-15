@@ -1463,3 +1463,18 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   minmax(0, 1fr)`): the column is the window's width and long paths are cut with "…". Test: tests/test_r9_13.
 - R9.12 (re-applying the window size) was a wrong guess and is removed. R9.10 (the message after the windows)
   stays: harmless, and the message no longer covers a half-built window.
+
+## R10 plan (Dark mode)
+- Numbering: R9 became the activity bar (inserted 2026-12-14), so the Roadmap 2 doc's "R9 Dark mode" is R10 here,
+  and every later doc epic moves down by one (the doc is renumbered to match).
+- Features as in the doc: R10.1 colour tokens, R10.2 Appearance setting, R10.3 rich content in both themes,
+  R10.4 desktop follows, R10.5 gate. No mdq change, no new package, CSP unchanged.
+
+## R10.1 Colour tokens
+- All colours live in `static/theme.css`: one light set (exactly the old colours, so light screenshots of the
+  samples are pixel-identical apart from the "Rendered" time) and one dark set, chosen by `data-theme` on
+  `<html>`. `color-scheme` follows, so form controls and scroll bars match.
+- `app.css` and `rich.css` hold no colour literal any more (a test checks). `mdq-reader render`'s standalone page
+  includes theme.css (light only) so rich.css keeps its colours there.
+- Dark palette: GitHub-like dark greys with brighter accent, red, green, yellow and purple, chosen for WCAG AA on
+  the dark background (checked in R10.3/R10.5).

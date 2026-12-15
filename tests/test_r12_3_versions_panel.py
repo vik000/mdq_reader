@@ -141,21 +141,21 @@ def test_browse_versions(serve, open_page, project):
     expect(rows).to_have_count(4)
     assert [rows.nth(i).locator("b").inner_text() for i in range(4)] == ["Current", "Version 2", "Version 1",
                                                                        "Original"]
-    expect(rows.nth(0).locator("button")).to_have_attribute("aria-current", "true")
+    expect(rows.nth(0).locator("button.version")).to_have_attribute("aria-current", "true")
     expect(rows.nth(2)).to_contain_text("better title")
 
-    rows.nth(3).locator("button").click()  # the Original
+    rows.nth(3).locator("button.version").click()  # the Original
     expect(p.locator("#mdqr-document h1")).to_have_text("First draft")
     banner = p.locator("#mdqr-version-banner")
     expect(banner).to_be_visible()
     expect(banner).to_contain_text(re.compile(r"Original of .*read-only"))
-    expect(panel.locator("li[data-version=original] button")).to_have_attribute("aria-current", "true")
+    expect(panel.locator("li[data-version=original] button.version")).to_have_attribute("aria-current", "true")
 
     p.click("#mdqr-version-back")
     expect(p.locator("#mdqr-document h1")).to_have_text("Third draft")
     expect(banner).to_be_hidden()
 
-    panel.locator("li[data-version=v0001] button").click()
+    panel.locator("li[data-version=v0001] button.version").click()
     expect(p.locator("#mdqr-document h1")).to_have_text("Second draft")
     p.keyboard.press("Escape")
     expect(p.locator("#mdqr-document h1")).to_have_text("Third draft")
@@ -171,7 +171,7 @@ def test_another_document_opens_as_it_is_now(serve, open_page, project):
     w = open_page(serve(project, "index.md"))
     p = w.page
     p.keyboard.press("v")
-    p.locator("#mdqr-versions li[data-version=original] button").click()
+    p.locator("#mdqr-versions li[data-version=original] button.version").click()
     expect(p.locator("#mdqr-version-banner")).to_be_visible()
     p.locator("#mdqr-tree button", has_text="other.md").click()
     expect(p.locator("#mdqr-document h1")).to_have_text("Other")

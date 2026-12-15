@@ -138,6 +138,7 @@ def test_a_new_choice_is_passed_to_the_app(serve, open_page, desktop):
         w.page.wait_for_timeout(50)
     assert asked == (["appearance"] if desktop else [])
     expect(w.page.locator("#mdqr-status")).to_have_text(re.compile(r"^Rendered"))  # still on the document
+    w.page.unroute_all(behavior="ignoreErrors")  # a late refresh (on focus) must not outlive the test
 
 
 # --- the start window --------------------------------------------------------------------------------------

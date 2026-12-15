@@ -1538,3 +1538,23 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   - Desktop: `/_desktop/appearance` carries nothing; the shell re-reads the file. The start window's new
     `appearance` command returns one of three words. Document windows still have no capability.
 - Mac to check by hand: WebKit tests, title bar and start window in dark, System following macOS live.
+
+## R11 plan (Workspace layout)
+- Asked by Victor on 2026-12-15 after trying R10 in the app; built as its own epic before Versions (his choice), so
+  Versions and every later Roadmap 2 epic move down by one (doc and tracker renumbered).
+- His points: Projects goes first and works like an Open menu (open, recent, new project; a project is a vault and
+  may be shared later); a click on a project must not open a new window (Cmd+click or right-click does); the
+  Explorer is the main view; the page index (outline) and Data move to a right pane with two tabs and one
+  show/hide button; the top bar loses Settings (the activity bar has it); Plain and Source become view types in
+  one switcher that loops (Edit joins it when editing comes); Calc gets its own switch; Reload becomes a small icon.
+
+## R11.1 Right pane
+- `#mdqr-right` holds two tabs, Outline and Data (ARIA tabs). D and the pane button show or hide the whole pane
+  (same key and session memory as the R4 data panel, so the Data behaviour is unchanged).
+- Data is the default tab (it was always open before), the tab the user picks is remembered on this computer
+  (localStorage), and a document that waits for inputs, a refresh or a key opens Data without changing that
+  preference. A tab with nothing to show is disabled; with nothing in either tab the pane hides.
+- The outline left the left pane, which now shows only the project's files.
+- Existing tests edited on purpose: test_r2_6 clicks the Outline tab first; test_r4_2's markup check follows the
+  new element.
+

@@ -147,6 +147,7 @@ def test_table_of_contents_and_outline_reach_accented_and_duplicate_headings(ser
     doc(p).get_by_role("link", name="Café — open questions").click()  # mdq's [[toc]], percent-encoded
     expect(p.locator("#café-open-questions")).to_be_in_viewport()
     p.evaluate("window.scrollTo(0, 0)")
+    p.click("#mdqr-tab-outline")  # R11.1: the outline is a tab of the right pane
     p.locator("#mdqr-outline a").nth(6).click()  # the second "Notes"
     expect(p.locator("#notes-2")).to_be_in_viewport()
     expect(p).to_have_url(re.compile(r"#notes-2$"))

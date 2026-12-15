@@ -40,10 +40,6 @@
       <p id="mdqr-tree-note" class="note" hidden></p>
       <p id="mdqr-drop-note" class="note drop-note" role="status" hidden></p>
     </nav>
-    <nav id="mdqr-outline" class="outline" aria-label="On this page" hidden>
-      <h2>On this page</h2>
-      <ul id="mdqr-outline-list"></ul>
-    </nav>
     </div>
     <div id="mdqr-pane-projects" class="pane" hidden>
       <h2>Projects</h2>
@@ -99,7 +95,16 @@
       <section id="mdqr-audit" class="audit"></section>
     </section>
   </div>
-  <aside id="mdqr-data" class="data-panel" aria-label="Document data" hidden></aside>
+  <aside id="mdqr-right" class="right-pane" aria-label="Outline and data" hidden>
+    <div class="tabs" role="tablist" aria-label="Right pane">
+      <button id="mdqr-tab-outline" type="button" role="tab" aria-selected="false" aria-controls="mdqr-outline" title="The page's headings">Outline</button>
+      <button id="mdqr-tab-data" type="button" role="tab" aria-selected="false" aria-controls="mdqr-data" title="Inputs, variables and calculations">Data</button>
+    </div>
+    <nav id="mdqr-outline" class="outline" role="tabpanel" aria-label="On this page" hidden>
+      <ul id="mdqr-outline-list"></ul>
+    </nav>
+    <section id="mdqr-data" class="data-panel" role="tabpanel" aria-label="Document data" hidden></section>
+  </aside>
 </div>
 </body>
 </html>

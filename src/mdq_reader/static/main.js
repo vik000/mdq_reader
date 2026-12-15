@@ -39,6 +39,9 @@ const ui = {
   outlineList: document.getElementById("mdqr-outline-list"),
   data: document.getElementById("mdqr-data"),
   dataToggle: document.getElementById("mdqr-data-toggle"),
+  right: document.getElementById("mdqr-right"),
+  tabOutline: document.getElementById("mdqr-tab-outline"),
+  tabData: document.getElementById("mdqr-tab-data"),
   calc: document.getElementById("mdqr-calc"),
   settings: document.getElementById("mdqr-settings"),
   settingsToggle: document.getElementById("mdqr-settings-toggle"),
@@ -59,7 +62,12 @@ const fileButtons = new Map(); // root-relative path -> its button in the files 
 // R4: what the user typed for each document's inputs ({path: {name: text}}), kept for this tab.
 const INPUTS_KEY = "mdq-reader-inputs";
 const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
+// R11.1: the right pane (outline and data tabs) is shown or hidden as a whole (D); remembered for this tab. The tab
+// last picked is remembered on this computer (localStorage); a document that waits for values opens Data.
 let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
+const TAB_KEY = "mdq-reader-right-tab";
+let rightTab = localStorage.getItem(TAB_KEY) === "outline" ? "outline" : "data";
+let outlineAvailable = false;
 // R4.4: the valuation time for currency conversions, for every document in this tab; null = latest observation.
 let valuation = sessionStorage.getItem("mdq-reader-valuation");
 
@@ -92,9 +100,26 @@ function applyInputs(path, values) {
 }
 
 function updateDataPanel() {
-  ui.data.hidden = !(dataShown && dataAvailable);
+  const available = { outline: outlineAvailable, data: dataAvailable };
+  const tab = available[rightTab] ? rightTab : available.data ? "data" : available.outline ? "outline" : null;
+  ui.right.hidden = !(dataShown && tab);
+  ui.outline.hidden = tab !== "outline";
+  ui.data.hidden = tab !== "data";
+  for (const [name, button] of [["outline", ui.tabOutline], ["data", ui.tabData]]) {
+    button.setAttribute("aria-selected", String(tab === name));
+    button.disabled = !available[name];
+  }
   ui.dataToggle.setAttribute("aria-pressed", String(dataShown));
-  ui.dataToggle.disabled = !dataAvailable;
+  ui.dataToggle.disabled = !tab;
+}
+
+/** R11.1: show a tab of the right pane (opening the pane). `remember`: the user picked it. */
+function showRightTab(tab, { remember = true } = {}) {
+  rightTab = tab;
+  if (remember) localStorage.setItem(TAB_KEY, tab);
+  dataShown = true;
+  sessionStorage.setItem("mdq-reader-data", "shown");
+  updateDataPanel();
 }
 
 function toggleData() {
@@ -240,7 +265,8 @@ function showOutline() {
       return li;
     }),
   );
-  ui.outline.hidden = headings.length < 2;
+  outlineAvailable = headings.length >= 2;
+  updateDataPanel();
 }
 
 function markCurrentFile() {
@@ -525,6 +551,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       // R4.8, R5.2: the document only waits for values (from the user, or from a refresh). Not a failure: say
       // what is needed, panel open.
       dataShown = true;
+      rightTab = "data"; // not remembered: the next document opens the tab the user picked
     }
     updateDataPanel();
     if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
@@ -644,6 +671,8 @@ function toggleMode() {
 setMode(mode);
 ui.plain.addEventListener("click", toggleMode);
 ui.dataToggle.addEventListener("click", toggleData);
+ui.tabOutline.addEventListener("click", () => showRightTab("outline"));
+ui.tabData.addEventListener("click", () => showRightTab("data"));
 ui.calc.setAttribute("aria-pressed", String(showCalc));
 ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {

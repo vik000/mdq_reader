@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R10 Dark mode (PR 91) and R11 Workspace layout (PR 96) merged to main. R12 Versions in progress on branch `r12`. The Roadmap 2 doc uses this numbering (R8-R25).
+**Last update:** 2026-12-15. R10 Dark mode (PR 91) and R11 Workspace layout (PR 96) merged to main. R12 Versions (with the new app icon, R12.7) built on branch `r12` (PRs 97-103); final PR r12 -> main awaiting review and a Mac run. The Roadmap 2 doc uses this numbering (R8-R25).
 
 ## Milestones
 
@@ -19,7 +19,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9 Activity bar and explorers | done | none |
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
-| R12 Versions | in progress on branch `r12` | none |
+| R12 Versions | built on branch `r12`, review pending | none |
 
 ## R1 features
 
@@ -173,6 +173,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.3 Versions tab in the right pane: list, view a version read-only with a banner | done | | 0 |
 | R12.4 Compare two versions: line diff of their text | done | | 0 |
 | R12.5 Restore any version (the Original too) as a new version, after a confirmation | done | | 0 |
-| R12.6 Gate: full suite, security review, docs | todo | | 1 |
+| R12.6 Gate: full suite (1,318 passed on Linux, Chromium), security review, docs | done | | 0 |
 | R12.7 New app icon: Victor's L3 concept (Q and inkwell) for the desktop app | done | | 0 |
-| **Total** | | | **1** |
+| **Total** | | | **0** |

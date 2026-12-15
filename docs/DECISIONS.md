@@ -1699,3 +1699,27 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - macOS caches app icons: after installing the new build, the Dock may show the old icon until the app is
   started again (or `killall Dock`).
 
+## R12.6 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit on the Mac): 1,314 passed, 4 failed. Fixed:
+  - test_r12_3 (2): R12.5 added a Restore button to each row, so "the row's button" matched two. The tests now
+    click `button.version`. Edited on purpose.
+  - test_r4_6 (no floats in the reader's code): versions.js formatted sizes with `toFixed`. Sizes are now whole
+    KB / MB, integer arithmetic only.
+  - test_r5_6 tour: the permission card showed "network off" once under load; it passes alone and with the other
+    gates, unchanged code. Left as is; watch it on the Mac run.
+  After the fixes the failing files pass (with R12.4 and R12.5).
+- Security review of R12:
+  - Writes: only `host/versions.py` writes file content, only through `PUT /api/file` and the restore route,
+    both behind the token, Host and Origin checks. A cross-site page cannot send PUT or a JSON POST with the
+    token header without a preflight, which the server never grants.
+  - Paths: plain root-relative paths only (no `..`, no absolute paths, no hidden components, no backslashes); no
+    symbolic link on the way to the file or to its history; files must exist; types limited to the source
+    view's; package members refused. The history's folder is derived from that clean path, so a request can
+    never name `.mdq-reader/versions/...` itself (hidden).
+  - Version ids are `original` or `v` + 4 digits, checked by the request models; copies are checked against
+    their SHA-256 before use. A damaged history is never rewritten.
+  - The page builds the Versions tab, the banner and the diff with textContent only; no innerHTML, no browser
+    dialogs, no CSP change.
+  - Known limit: a local program racing the reader (swapping a folder for a link between the check and the
+    rename) is out of scope, as for R5 snapshots and R9.5 copies.
+

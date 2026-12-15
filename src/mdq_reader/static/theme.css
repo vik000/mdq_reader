@@ -16,7 +16,7 @@
   --bad-soft: #fff5f5;
   --on-bad: #fff;
   --accent: #0969da;
-  --warn: #9a6700;
+  --warn: #8f6000; /* R10.3: was #9a6700, 4.44:1 on a warning callout; now AA */
   --good: #1a7f37;
   --purple: #8250df;
   --mark: #fff8c5;

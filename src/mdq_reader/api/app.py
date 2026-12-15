@@ -20,6 +20,7 @@ Routes:
   loaded, and a file changed on disk since gets 409 and nothing is written.
 - `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
   the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
+- `POST /api/versions/restore`: write an older version back as a new one (R12.5); nothing is deleted.
 - `POST /api/versions/compare`: a line diff of two versions (R12.4); a package member by member.
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
@@ -188,6 +189,16 @@ class CompareRequest(BaseModel):
     path: str
     a: VersionId  # the older one, shown as removed lines
     b: VersionId  # the newer one, shown as added lines
+
+
+class RestoreRequest(BaseModel):
+    """R12.5: write an older version back as a new version."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")]
+    base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]  # the file's hash as the page last saw it
 
 
 class RevokeRequest(BaseModel):
@@ -425,6 +436,19 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "changed_outside": h.changed_outside, "problem": h.problem,
             "versions": [_version_answer(v) for v in reversed(h.versions)],
         })
+
+    @app.post("/api/versions/restore")
+    def restore(req: RestoreRequest) -> JSONResponse:
+        """R12.5: save version `version` (the Original included) as a new version of the file `path` is saved in.
+        Like any save: 409 if the file changed on disk since the page listed it; the Original is never touched."""
+        file = _versioned_file(req.path)
+        try:
+            version = versions.restore(file, req.version, base=req.base)
+        except VersionError as e:
+            return _version_error(e)
+        store.forget(file)
+        return JSONResponse({"path": req.path, "file": file, "sha256": version.sha256,
+                             "version": _version_answer(version)})
 
     @app.post("/api/versions/compare")
     def compare(req: CompareRequest) -> JSONResponse:

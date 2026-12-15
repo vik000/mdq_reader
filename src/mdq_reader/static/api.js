@@ -111,6 +111,12 @@ export function compareVersions(path, a, b) {
   return call("POST", "/api/versions/compare", { path, a, b });
 }
 
+/** R12.5: write version `version` of the file `path` is saved in back as a NEW version. `base`: the file's sha256
+ *  from versions() (409 with `current` if it changed since). Resolves to {path, file, sha256, version}. */
+export function restoreVersion(path, version, base) {
+  return call("POST", "/api/versions/restore", { path, version, base });
+}
+
 function query(folder, name) {
   return `folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`;
 }

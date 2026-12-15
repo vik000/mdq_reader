@@ -14,7 +14,7 @@ import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
-import { initVersions, showCompare, showVersions, when } from "./versions.js";
+import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -48,6 +48,7 @@ const ui = {
   versionBanner: document.getElementById("mdqr-version-banner"),
   versionText: document.getElementById("mdqr-version-text"),
   versionBack: document.getElementById("mdqr-version-back"),
+  versionRestore: document.getElementById("mdqr-version-restore"), // R12.5
   compare: document.getElementById("mdqr-compare"), // R12.4
   compareTitle: document.getElementById("mdqr-compare-title"),
   compareNote: document.getElementById("mdqr-compare-note"),
@@ -746,7 +747,22 @@ function closeCompare() {
   ui.doc.hidden = false;
 }
 
-initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare });
+/** R12.5: a version was written back: show the document as it is now, with the new version listed. */
+function restored(saved) {
+  closeCompare();
+  version = null;
+  loadTree();
+  return load({ keepScroll: true }).then(() => {
+    ui.status.textContent = `Restored as ${saved.label}`;
+  });
+}
+
+initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare, onRestored: restored });
+ui.versionRestore.addEventListener("click", () => {
+  if (version === null) return;
+  showRightTab("versions");
+  restoreShown(version);
+});
 ui.compareClose.addEventListener("click", closeCompare);
 ui.versionBack.addEventListener("click", () => viewVersion(null));
 

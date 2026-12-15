@@ -172,7 +172,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.2 Save API: `PUT /api/file` with the loaded hash; 409 if the file changed on disk | done | | 0 |
 | R12.3 Versions tab in the right pane: list, view a version read-only with a banner | done | | 0 |
 | R12.4 Compare two versions: line diff of their text | done | | 0 |
-| R12.5 Restore any version (the Original too) as a new version, after a confirmation | todo | | 1 |
+| R12.5 Restore any version (the Original too) as a new version, after a confirmation | done | | 0 |
 | R12.6 Gate: full suite, security review, docs | todo | | 1 |
 | R12.7 New app icon: Victor's L3 concept (Q and inkwell) for the desktop app | todo | | 1 |
-| **Total** | | | **3** |
+| **Total** | | | **2** |

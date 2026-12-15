@@ -1,10 +1,11 @@
 // R12.3: the Versions tab of the right pane. Lists the versions of the file the shown document is saved in (the
 // document itself, or the whole package it is in): Current first, then older versions newest first, the Original
 // last. Clicking one shows it rendered, read-only (main.js renders it and shows the banner).
-import { compareVersions, versions as fetchVersions } from "./api.js";
+import { compareVersions, restoreVersion, versions as fetchVersions } from "./api.js";
 
 let panel = null;
-let hooks = { onView: () => {}, onCompare: () => {} };
+let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {} };
+let listed = null; // the last answer of versions(): its current hash is what a restore saves against
 let shownPath = null; // the document whose versions are listed
 let request = 0;
 
@@ -50,6 +51,7 @@ function row(id, label, details, viewing) {
   tick.setAttribute("aria-label", `Compare ${label}`);
   tick.addEventListener("change", updateCompare);
   li.append(tick, button);
+  if (id !== "current") li.append(restoreButton(id, label)); // R12.5
   return li;
 }
 
@@ -107,6 +109,7 @@ export async function showVersions(path, viewing = null) {
   }
   panel.replaceChildren(...parts);
   panel.dataset.file = data.file;
+  listed = data;
 }
 
 function picked() {
@@ -159,12 +162,69 @@ export async function showCompare({ body, title, note: noteEl }, path, a, b) {
   }
 }
 
+// --- R12.5 restore: an older version written back as a new one, after a confirmation -------------------------
+
+function restoreButton(id, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "restore";
+  button.textContent = "Restore";
+  button.title = `Write ${label} back as a new version (nothing is deleted)`;
+  button.addEventListener("click", () => askRestore(button.closest("li"), id, label));
+  return button;
+}
+
+/** Ask in the row itself (no browser dialog): "Restore Version 2 as a new version?" [Restore] [Cancel]. */
+export function askRestore(li, id, label) {
+  if (!li || li.querySelector(".confirm")) return;
+  const box = document.createElement("div");
+  box.className = "confirm";
+  box.setAttribute("role", "group");
+  const text = document.createElement("span");
+  text.textContent = `Restore ${label} as a new version? The current text stays in the history.`;
+  const yes = document.createElement("button");
+  yes.type = "button";
+  yes.className = "yes";
+  yes.textContent = "Restore";
+  const no = document.createElement("button");
+  no.type = "button";
+  no.className = "no";
+  no.textContent = "Cancel";
+  no.addEventListener("click", () => box.remove());
+  yes.addEventListener("click", () => doRestore(box, id));
+  box.append(text, yes, no);
+  li.append(box);
+  yes.focus();
+}
+
+async function doRestore(box, id) {
+  if (!listed || !listed.current) return;
+  for (const b of box.querySelectorAll("button")) b.disabled = true;
+  try {
+    const result = await restoreVersion(shownPath, id, listed.current.sha256);
+    hooks.onRestored(result.version);
+  } catch (err) {
+    const why = err.status === 409 && err.code === "MDQ_READER_CHANGED_ON_DISK"
+      ? "The file changed on disk since this list was shown. The list is up to date now: try again."
+      : `Not restored: ${err.message}`;
+    await showVersions(shownPath);
+    panel.prepend(note(why, "note bad"));
+  }
+}
+
+/** Restore the version shown in the banner (from main.js): opens the confirmation in its row. */
+export function restoreShown(id) {
+  const li = panel && panel.querySelector(`li[data-version="${CSS.escape(id)}"]`);
+  const label = li ? li.querySelector("b").textContent : id;
+  askRestore(li, id, label);
+}
+
 /** The document whose versions are listed (null: none). */
 export function listedPath() {
   return shownPath;
 }
 
-export function initVersions(element, { onView, onCompare }) {
+export function initVersions(element, { onView, onCompare, onRestored }) {
   panel = element;
-  hooks = { onView, onCompare };
+  hooks = { onView, onCompare, onRestored };
 }

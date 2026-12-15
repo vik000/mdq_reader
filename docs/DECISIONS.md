@@ -1676,3 +1676,14 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   one answers 409. At most 20,000 diff lines per answer; more is cut short and says so.
 - Comparing reads only.
 
+## R12.5 Restore
+- Every row but Current has Restore; the banner over a viewed version has "Restore this version". Both ask in
+  the Versions tab itself (no browser dialog, which would block the desktop window): "Restore <version> as a new
+  version? The current text stays in the history." Restore / Cancel.
+- `POST /api/versions/restore {path, version, base}`: the version's bytes (checked against their hash) are saved
+  like any other save, with the note "restored from the original" / "restored from version N". The history grows
+  by one; the Original and every other copy are untouched. `base` is the current hash from the list: if the file
+  changed on disk since, 409, nothing written, and the list is shown again (with "changed outside the reader").
+- After a restore the document is shown as it is now, the Explorer is refreshed and the status says which new
+  version was written. A package is restored whole.
+

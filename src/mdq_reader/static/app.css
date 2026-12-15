@@ -317,3 +317,11 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .compare pre.diff .hunk { color: var(--muted); background: var(--bg-soft); }
 .compare h3.diff-file { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
+/* R12.5 restore */
+.versions-panel li { flex-wrap: wrap; }
+.versions-panel li > button.version { flex: 1; width: auto; }
+.versions-panel button.restore { font: inherit; font-size: 0.85em; align-self: center; }
+.versions-panel .confirm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;
+  padding: 0.4rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--mark); }
+.versions-panel .confirm span { flex-basis: 100%; }
+

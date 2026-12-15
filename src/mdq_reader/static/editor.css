@@ -1,0 +1,34 @@
+/* R13.1 the source editor. Every rule starts with #frame so it wins over CodeMirror's own theme. Loaded inside the editor's shadow root (static/editor.js), so these rules reach only the
+   editor, and CodeMirror's own styles go into a constructable stylesheet there, which the page's CSP allows (a
+   <style> element would be refused). The theme's colours come in through inherited CSS variables. */
+:host { display: block; }
+#frame { height: 100%; }
+#frame .cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
+#frame .cm-editor.cm-focused { outline: none; }
+#frame .cm-scroller { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88rem; line-height: 1.55; }
+#frame .cm-gutters { background: var(--bg-soft); color: var(--muted); border-right: 1px solid var(--line); }
+#frame .cm-activeLine, #frame .cm-activeLineGutter { background: var(--hover); }
+#frame .cm-cursor { border-left-color: var(--fg); }
+#frame .cm-selectionBackground, #frame .cm-editor.cm-focused .cm-selectionBackground,
+#frame .cm-content ::selection { background: var(--selected); }
+#frame .cm-selectionMatch { background: var(--mark); }
+#frame .cm-searchMatch { background: var(--mark); outline: 1px solid var(--warn); }
+#frame .cm-panels { background: var(--bg-soft); color: var(--fg); border-color: var(--line); }
+#frame .cm-panels input, #frame .cm-panels button { font: inherit; color: var(--fg); background: var(--bg);
+                                                                border: 1px solid var(--line); border-radius: 4px; }
+#frame.readonly .cm-content { color: var(--muted); }
+#frame .tok-heading { font-weight: 700; color: var(--accent); }
+#frame .tok-emphasis { font-style: italic; }
+#frame .tok-strong { font-weight: 700; }
+#frame .tok-strikethrough { text-decoration: line-through; }
+#frame .tok-link, #frame .tok-url { color: var(--accent); }
+#frame .tok-monospace { color: var(--purple); }
+#frame .tok-meta, #frame .tok-processingInstruction, #frame .tok-comment { color: var(--muted); }
+#frame .cm-mdq-var { color: var(--good); background: var(--bg-soft); border-radius: 3px; }
+#frame .cm-mdq-fence { color: var(--purple); }
+#frame .cm-mdq-front { background: var(--bg-soft); }
+#frame .cm-lint-marker-error, #frame .cm-diagnostic-error { border-left-color: var(--bad); }
+#frame .cm-tooltip { background: var(--bg-soft); color: var(--fg); border: 1px solid var(--line); }
+
+/* front matter is YAML, not Markdown: the closing --- must not make its last line look like a heading */
+#frame .cm-mdq-front .tok-heading { font-weight: inherit; color: var(--fg); }

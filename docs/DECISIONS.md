@@ -1801,3 +1801,24 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   unchanged (CodeMirror's styles go through constructable stylesheets, which `style-src 'self'` does not block).
 - Every write goes through R12's version store (`PUT /api/file` with the loaded hash). Drafts are not versions.
 - Package members (R13.7) need a package writer. mdq has none today; it is checked when that feature starts.
+
+## R13.1 Edit mode
+- CodeMirror 6 (state, view, commands, language, lang-markdown, search, lint, lezer highlight; versions pinned in
+  `editor-src/package.json` and its lockfile) is bundled by `scripts/build_editor.py` (`npm ci` + esbuild) into one
+  ES module, `static/vendor/codemirror/editor.js` (570 KB), with `LICENSES.txt`. VENDOR.json records the lockfile's
+  hash and the files; `scripts/vendor_assets.py` now keeps entries it does not own. The page only uses the bundle's
+  `createEditor()`, loaded the first time Edit is opened.
+- CSP: CodeMirror styles itself with a `<style>` element in a normal page, which `style-src 'self'` refuses. Inside a
+  shadow root it uses a constructable stylesheet instead, which the CSP does not cover. So the editor lives in a
+  shadow root on `#mdqr-editor`, with our own `editor.css` linked inside it (theme colours arrive through inherited
+  CSS variables). The CSP is unchanged. Every editor.css rule starts with `#frame` so it beats CodeMirror's theme.
+- Keys: events from inside the shadow root reach the page with the host as `e.target`, so the page's one-letter
+  keys now look at `e.composedPath()[0]` (typing "e" in the editor types it).
+- Exactness: `/api/source` now says `editable` and `read_only_reason`. A file is editable only if its text is the
+  file exactly: whole (not over 2 MB), valid UTF-8, a file of its own (package members wait for R13.7). The page
+  adds one more rule: lines must all end the same way (LF or CRLF; CRLF is kept by joining lines with it). A file
+  that mixes them opens read-only, since saving would change its endings.
+- Entering Edit shows the rich preview of the document as it is now (it leaves Plain and any older version).
+- MDQ marks in the editor: `{{...}}`, `:::` fences and the front matter block. Markdown highlighting is
+  lang-markdown's (front matter is YAML, so its closing `---` no longer styles the line above as a heading).
+- `tests/test_r11_2_top_bar.py` edited on purpose: the switcher now goes Source -> Edit -> Rendered.

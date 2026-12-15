@@ -382,8 +382,18 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
         # R12.2: the hash of the whole file as it is now, which a save sends back (None: not saved on its own,
         # like a member of a package)
+        sha = versions.fingerprint(src.path)
+        # R13.1: may the editor change it? Only a whole, valid UTF-8 file of its own (a package member waits for
+        # R13.7); otherwise the editor shows it read-only and says why.
+        why = None
+        if src.truncated:
+            why = "the file is too big to edit here"
+        elif not src.exact:
+            why = "the file is not valid UTF-8 text: editing it would change bytes you cannot see"
+        elif sha is None:
+            why = "a file inside a package cannot be saved yet"
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
-                "sha256": versions.fingerprint(src.path)}
+                "sha256": sha, "editable": why is None, "read_only_reason": why}
 
     def _version_answer(v: Version) -> dict[str, object]:
         return {**asdict(v), "label": v.label}

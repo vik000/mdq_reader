@@ -1748,3 +1748,10 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   history loads, every listed version reads back exactly, nothing listed before is lost, and the next save works.
 - Existing test edited on purpose: test_r12_1's index entry now includes `"stored"`.
 
+## R12.6 gate, second run (after R12.8)
+- Full suite on Linux: 1,370 passed, 1 failed: test_r5_3 permission prompt (the same failure as the R5.6 tour in
+  the first gate run). Not a flake: a real race, exposed because R12.3 makes the page do one more request on
+  every render. The Settings form was filled from the server AFTER it was shown; a choice made in between
+  (network On) was overwritten, and Save sent the old values. The form is now disabled (`aria-busy`) until the
+  saved settings are in. test_r5_3 passed 10 of 10 alone afterwards (failed 1 of 3 before).
+

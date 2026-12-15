@@ -1770,3 +1770,13 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   Explorer = a hierarchy (sitemap) diagram, Files = a page with a folded corner and a "+". Projects and Explorer
   change now (a two-path change in `index.html`); Files arrives with its pane in R15 New documents.
 - Same 24px line style as the other icons; the Explorer tree's own file and folder icons are unchanged.
+
+## R12.11 WebKit: screenshots in tests tripped the CSP (test only)
+- Victor's Mac run: `test_diagrams_are_redrawn_when_the_theme_changes[webkit]` failed on three "Refused to apply a
+  stylesheet" errors. A diagnostic (branch `diag/r10-3-webkit`, not merged) showed the theme switch and the redraw log
+  nothing; every Playwright screenshot logged exactly one refusal in WebKit and none in Chromium.
+- Cause: Playwright hides the text caret during a screenshot by adding a `<style>` to the page (`caret="hide"`, the
+  default). Chromium adds it through the debugger, which bypasses the CSP; WebKit refuses it under `style-src 'self'`.
+  The app is not involved, and the CSP stays as it is.
+- Fix: `tests/test_r10_3_rich_dark.py` (edited on purpose) takes its screenshots with `caret="initial"`, so nothing
+  is added to the page. Any future screenshot in a WebKit test should do the same.

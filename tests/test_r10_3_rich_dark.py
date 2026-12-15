@@ -113,9 +113,11 @@ def diagram_themes(page) -> list[str]:
 
 
 def first_diagram(page) -> bytes:
-    """What the first diagram looks like (a blob: image can't be fetched under the page's CSP; a picture can)."""
+    """What the first diagram looks like (a blob: image can't be fetched under the page's CSP; a picture can).
+    caret="initial": by default Playwright hides the text caret by putting a <style> into the page, which WebKit
+    refuses under our CSP and logs as an error (R12.11). The page has no caret here, so nothing changes."""
     expect(page.locator("img.mdq-diagram").first).to_have_js_property("complete", True)
-    return page.locator("img.mdq-diagram").first.screenshot()
+    return page.locator("img.mdq-diagram").first.screenshot(caret="initial")
 
 
 def released(page, url: str) -> bool:

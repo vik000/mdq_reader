@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-14. R8 merged (PR 70). R9 Activity bar and explorers (asked for by Victor 2026-12-13, inserted before dark mode; later Roadmap 2 epics move down by one) built on branch `r9` (R9.1-R9.6); final PR r9 -> main waiting for Victor's review and a Mac run.
+**Last update:** 2026-12-15. R9 merged (PR 78, with Mac fixes 79-85). R10 Dark mode (the Roadmap 2 doc's former R9) in progress on branch `r10`.
 
 ## Milestones
 
@@ -16,7 +16,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 | R8 Desktop polish (Roadmap 2) | done | none |
-| R9 Activity bar and explorers | done on branch `r9` (review pending) | none |
+| R9 Activity bar and explorers | done | none |
+| R10 Dark mode | in progress on branch `r10` | none |
 
 ## R1 features
 
@@ -139,3 +140,14 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.9-R9.11 Mac fixes: tests use their own app folder; not-reopened message after the windows exist, and said once | done | | 0 |
 | R9.13 Start window: a long Recent path no longer pushes the content off to the right | done | | 0 |
 | **Total** | | | **0** |
+
+## R10 features (Roadmap 2: Dark mode)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R10.1 Colour tokens: every page colour is a variable in `theme.css`, light set unchanged, dark set by `data-theme` | done | | 0 |
+| R10.2 Appearance setting: Light, Dark or System; applied before the first paint | | | 1 |
+| R10.3 Rich content in both themes: callouts, code, tables, KaTeX, Mermaid redrawn | | | 1 |
+| R10.4 Desktop follows: start window and title bar | | | 1 |
+| R10.5 Gate: contrast checks, full suite, docs | | | 1 |
+| **Total** | | | **4** |

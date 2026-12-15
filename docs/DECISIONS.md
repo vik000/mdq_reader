@@ -1787,3 +1787,17 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Fix: `first_diagram()` in `tests/test_r10_3_rich_dark.py` (edited on purpose) now takes the watched page, notes how
   many errors there were, takes the picture, waits 300 ms, and drops only that exact refusal from what was logged
   meanwhile. Errors logged at any other moment still fail the test. The CSP is unchanged.
+
+## R13 plan: Source editing (Roadmap 2)
+- Victor (2026-12-15): "source editing, let's go for it", with the left-bar Files icon (a page with a "+") and its
+  pane, New file and New project, both with keyboard shortcuts. Those were R15 (New documents) in the roadmap doc;
+  they move into R13 as R13.6, so the doc's R15 row is folded in and later epics keep their numbers.
+- Shortcuts: Cmd+N stays New Window (the start window, R12.9), Cmd+Shift+N stays New Project…, and New File is
+  Cmd+Option+N (Ctrl+Alt+N elsewhere). No clash with macOS or the existing menus.
+- The editor is a view of the document area, not a separate window: the switcher loops Rendered, Plain, Source,
+  Edit (E jumps there). Edit splits the area: source on the left, the live preview on the right.
+- CodeMirror 6 is bundled once with esbuild from pinned npm packages (`editor-src/`, lockfile committed) into
+  `static/vendor/codemirror/`, like KaTeX and Mermaid: nothing is loaded from the network, and the CSP stays
+  unchanged (CodeMirror's styles go through constructable stylesheets, which `style-src 'self'` does not block).
+- Every write goes through R12's version store (`PUT /api/file` with the loaded hash). Drafts are not versions.
+- Package members (R13.7) need a package writer. mdq has none today; it is checked when that feature starts.

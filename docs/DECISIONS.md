@@ -1650,3 +1650,18 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   (root, no symbolic links, not hidden, exists, size limit, token, Host and Origin).
 - The package store forgets a saved package at once (it would be re-read anyway, as its size or time changes).
 
+## R12.3 Versions tab
+- Victor (2026-12-15): versions are a third tab of the right pane (Outline, Data, Versions), not a separate
+  panel. V opens it. Current first, then versions newest first, the Original last, with time, size and note.
+- Versions exist for every document, so the tab never opens the pane by itself: a document with no outline and
+  no data still opens with the pane closed (as in R11). D or V opens it on Versions then.
+- Clicking a version renders it read-only: `POST /api/render` with `version`. The bytes come from the version
+  store (checked against their SHA-256); mdq reads them through a file system that serves the version for the
+  document and the project as it is now for everything else (imports, data, rates, snapshots). So an older
+  version shows with today's data files: only the document's own text is from the past. Sacrifice, noted.
+- A document in a package shows the package's versions (the package is versioned whole) and renders the same
+  member from the older package; if the older package has no such member and the document was its entry, the
+  older package's entry is shown.
+- A banner says which version is shown ("Version 2 of <time>, read-only") with "Back to current"; Esc does the
+  same. Opening another document, or Back/Forward, always shows it as it is now. Viewing writes nothing.
+

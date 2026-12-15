@@ -261,6 +261,32 @@ def compile_document(store: PackageStore, path: str, **options: object) -> tuple
     return path, compile_file(store.root, path, package=package, **options)  # type: ignore[arg-type]
 
 
+def compile_version(store: PackageStore, path: str, data: bytes, **options: object) -> tuple[str, Outcome]:
+    """R12.3: compile root-relative `path` as it was in an older version. `data` is that version's bytes of the file
+    that is versioned: the document itself, or the whole package it is in (R12.1). The rest of the project is read
+    as it is now. An encrypted package's old version needs the key the user gave (kept in memory, R6.4)."""
+    where = store.locate(path)
+    if where.package is None:
+        return path, compile_file(store.root, path, replaced={path: data}, **options)  # type: ignore[arg-type]
+    cred = store.credential(where.package)
+    opened = open_package(where.package, data, passphrase=cred.passphrase if cred else None,
+                          identities=cred.identities if cred else ())
+    if isinstance(opened, Diagnostic):
+        return path, Outcome(None, (opened,))
+    if opened.member(path) == "":
+        path = opened.entry_path
+    member = opened.member(path)
+    if member and opened.read(member) is None:
+        now = store.open(where.package)
+        if isinstance(now, Package) and now.entry_path == path:
+            # The package's own entry document: in the older version, its entrypoint then.
+            path, member = opened.entry_path, opened.entrypoint
+    if not member or opened.read(member) is None:
+        return path, Outcome(None, (Diagnostic("MDQ_READER_NOT_FOUND",
+                                               f"{path} is not in this version of the package", path=path),))
+    return path, compile_file(store.root, path, package=opened, **options)  # type: ignore[arg-type]
+
+
 # --- the manifest view (R6.3) -------------------------------------------------------------------------------------
 
 _DOCUMENT_MEMBERS = (".md", ".mdq")

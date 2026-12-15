@@ -1592,3 +1592,15 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Existing tests edited on purpose: test_r9_1 (button order), test_r9_3 (actions hidden rather than absent; the
   shell's navigation hooks now pass the window label).
 
+## R11.4 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit on the Mac): 1,227 passed and one failure in
+  test_r9_5: it dropped on a tree file before the tree (loaded apart from the document) had drawn it. The test now
+  waits for that file; passes alone and in the suite. Edited on purpose.
+- Security: no CSP change (the context menu is positioned through the CSSOM). The new requests add only `in=new`;
+  New project's folder comes from the shell's own dialog and is never an existing path. Switching a window
+  records its new origin before navigating, so the navigation check never accepts another server's page for a
+  window that did not ask for it. Document windows still have no capability.
+- The Roadmap 2 doc and the tracker are renumbered for R11 (R8-R25).
+- Mac to check by hand: switching project in one window, Cmd+click and right-click, New project, the right pane
+  and view switcher in WebKit.
+

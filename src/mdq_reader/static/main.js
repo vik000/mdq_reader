@@ -9,6 +9,7 @@ import { initPermission } from "./permission.js";
 import { initPackage, packageSection } from "./package.js";
 import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
+import "./appearance.js"; // R10.2: Light, Dark or System
 import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view

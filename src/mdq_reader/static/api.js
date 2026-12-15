@@ -104,6 +104,16 @@ export function tree() {
   return call("GET", "/api/tree?all=true");
 }
 
+/** The theme choice (R10.2): {theme: "system" | "light" | "dark", stored}. */
+export function appearance() {
+  return call("GET", "/api/appearance");
+}
+
+/** Save the theme choice; resolves like appearance(). */
+export function saveAppearance(theme) {
+  return call("PUT", "/api/appearance", { theme });
+}
+
 /** The user's network settings (R5.1): {network: "off" | "on", trusted_hosts: [...], timeout, max_bytes,
  *  limits: {timeout, max_bytes} (what mdq really applies), stored, saved, diagnostics}. */
 export function settings() {

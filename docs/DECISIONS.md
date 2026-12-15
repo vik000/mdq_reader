@@ -1478,3 +1478,15 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   includes theme.css (light only) so rich.css keeps its colours there.
 - Dark palette: GitHub-like dark greys with brighter accent, red, green, yellow and purple, chosen for WCAG AA on
   the dark background (checked in R10.3/R10.5).
+
+## R10.2 Appearance setting
+- Settings > Appearance: System (default, follows the computer live), Light or Dark. A change applies at once and
+  is saved; there is no Save button for it.
+- Stored in `appearance.json` in the user's folder (`{"version": 1, "theme": ...}`), not in settings.json: that
+  file is the network policy, where a damaged file means "network off"; a damaged appearance file means "system".
+  `GET/PUT /api/appearance` (token required like every /api route).
+- **No white flash**: `GET /` writes the choice into `<html data-theme-choice="...">` (one of three fixed words),
+  and `static/theme.js`, a classic script at the top of `<head>`, turns it into `data-theme` before anything is
+  drawn ("system" through `prefers-color-scheme`). Not localStorage: each desktop window has its own server port,
+  so its own storage.
+- Other windows pick up a change when they are focused (they ask the server again).

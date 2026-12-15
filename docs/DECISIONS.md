@@ -1780,3 +1780,10 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   The app is not involved, and the CSP stays as it is.
 - Fix: `tests/test_r10_3_rich_dark.py` (edited on purpose) takes its screenshots with `caret="initial"`, so nothing
   is added to the page. Any future screenshot in a WebKit test should do the same.
+
+## R12.12 WebKit screenshot refusals, second try (test only)
+- R12.11's `caret="initial"` did not help on Victor's Mac: WebKit logs one "Refused to apply a stylesheet" for every
+  Playwright screenshot, whatever the options. The app logs nothing while switching themes (diagnostic run).
+- Fix: `first_diagram()` in `tests/test_r10_3_rich_dark.py` (edited on purpose) now takes the watched page, notes how
+  many errors there were, takes the picture, waits 300 ms, and drops only that exact refusal from what was logged
+  meanwhile. Errors logged at any other moment still fail the test. The CSP is unchanged.

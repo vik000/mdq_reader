@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 __all__ = ["FILE", "THEMES", "Appearance"]
@@ -33,7 +34,7 @@ class Appearance:
         try:
             if path.is_symlink() or path.stat().st_size > MAX_BYTES:
                 return "system"
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)  # R4.6: no floats anywhere
         except (OSError, ValueError):
             return "system"
         theme = data.get("theme") if isinstance(data, dict) and data.get("version") == 1 else None

@@ -1523,3 +1523,18 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Existing tests edited on purpose: test_r7_3_shell's exact permission list (+`allow-appearance`), and
   test_r10_2's `/api/appearance` answer (+`desktop`).
 - Not done: a View > Appearance menu (Settings is the one place to choose); Windows not tried.
+
+## R10.5 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit skipped here, run on the Mac): 1,214 passed after two
+  fixes found by the gate: `appearance.py` read JSON without `parse_float=Decimal` (the R4.6 no-floats rule), and
+  an R10.4 test left a request route behind that a late focus refresh could trip over.
+- Security review of R10:
+  - No CSP change: themes are an attribute and CSS variables. KaTeX's error colour is set through the CSSOM
+    (already allowed by `style-src-attr`), not inline markup.
+  - `appearance.json` is written only by the server, from a closed list (`Literal`, extra keys refused); the
+    first-paint attribute is injected from that list only, never from the request. Damaged file: System.
+  - Mermaid: `theme` stays in `secure`, so a document cannot pick colours or CSS (tested with a forest directive).
+    Redrawing reuses the same sanitising path (`withInertStyles`, `sized`) and releases old blob URLs.
+  - Desktop: `/_desktop/appearance` carries nothing; the shell re-reads the file. The start window's new
+    `appearance` command returns one of three words. Document windows still have no capability.
+- Mac to check by hand: WebKit tests, title bar and start window in dark, System following macOS live.

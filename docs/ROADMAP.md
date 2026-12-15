@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R9 merged (PR 78, with Mac fixes 79-85). R10 Dark mode (the Roadmap 2 doc's former R9) in progress on branch `r10`.
+**Last update:** 2026-12-15. R10 Dark mode built on branch `r10` (feature PRs 86-89); final PR r10 -> main awaiting review and a Mac run. The Roadmap 2 doc now uses this numbering (R8-R24).
 
 ## Milestones
 
@@ -17,7 +17,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 | R8 Desktop polish (Roadmap 2) | done | none |
 | R9 Activity bar and explorers | done | none |
-| R10 Dark mode | in progress on branch `r10` | none |
+| R10 Dark mode | built on branch `r10`, review pending | none |
 
 ## R1 features
 
@@ -149,5 +149,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10.2 Appearance setting: Light, Dark or System in Settings (`appearance.json`); applied before the first paint; other windows follow on focus | done | | 0 |
 | R10.3 Rich content in both themes: every sample text passes WCAG AA in light and dark; KaTeX takes the text colour; Mermaid redrawn in its dark theme on a switch; images untouched | done | | 0 |
 | R10.4 Desktop follows: title bars, menus, dialogs and the start window use the Appearance (`appearance.json`, read by the shell) | done | | 0 |
-| R10.5 Gate: contrast checks, full suite, docs | | | 1 |
-| **Total** | | | **1** |
+| R10.5 Gate: full suite (1,214 passed on Linux, Chromium), contrast checks, security review, docs | done | | 0 |
+| **Total** | | | **0** |

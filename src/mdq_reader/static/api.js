@@ -52,10 +52,12 @@ async function call(method, path, body) {
  *  2026-12-01T16:00:00Z, or null for the latest exchange-rate observation), `showCalc` (keep calc blocks' source).
  *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity, hint}], mode, rich_profile,
  *  data, inputs, valuation, unit_catalogue, show_calc}. Every number in `data` is decimal text. */
-export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false } = {}) {
+export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false,
+  version = null } = {}) {
   const body = { mode, inputs, show_calc: showCalc };
   if (path !== null) body.path = path;
   if (valuation !== null) body.valuation = valuation;
+  if (version !== null) body.version = version; // R12.3: an older version ("original", "v0001"), read-only
   return call("POST", "/api/render", body);
 }
 
@@ -92,6 +94,13 @@ async function send(path, body, method = "POST") {
 export function saveFile(path, content, base, note = "") {
   const q = `path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}&note=${encodeURIComponent(note)}`;
   return send(`/api/file?${q}`, content, "PUT");
+}
+
+/** R12.3: the versions of the file the document `path` is saved in (itself, or its whole package):
+ *  {path, file, package, current: {sha256, size} | null, changed_outside, problem, versions: [{id, label, at, size,
+ *  sha256, note}]}, newest first, the Original last. */
+export function versions(path) {
+  return call("GET", `/api/versions?path=${encodeURIComponent(path)}`);
 }
 
 function query(folder, name) {

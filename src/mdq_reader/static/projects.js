@@ -7,14 +7,10 @@
 // in the app (`can_switch`); in a plain browser the list is shown for information only.
 import { projects } from "./api.js";
 import { onViewShown } from "./activity.js";
+import { askDesktop } from "./desktop.js";
 
 const list = document.getElementById("mdqr-projects");
 const note = document.getElementById("mdqr-projects-note");
-
-function askDesktop(request, params = {}) {
-  const query = new URLSearchParams(params).toString();
-  window.location.assign(`/_desktop/${request}${query ? `?${query}` : ""}`);
-}
 
 function row(project, canSwitch) {
   const li = document.createElement("li");

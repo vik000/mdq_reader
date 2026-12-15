@@ -1,6 +1,8 @@
 // R10.2: the Appearance choice in Settings (Light, Dark or System). A change applies at once and is saved; other
-// windows (each has its own page) pick it up when they are focused.
+// windows (each has its own page) pick it up when they are focused. In the desktop app, the app's own parts
+// (title bars, menus, the start window) follow too (R10.4).
 import { appearance, saveAppearance } from "./api.js";
+import { askDesktop } from "./desktop.js";
 import { addSettingsSection } from "./settings.js";
 
 const form = document.getElementById("mdqr-appearance");
@@ -27,6 +29,7 @@ form.addEventListener("change", async (e) => {
   try {
     const answer = await saveAppearance(theme);
     note.textContent = answer.stored ? "" : "Kept for this session only (no settings folder).";
+    if (answer.desktop) askDesktop("appearance"); // R10.4: title bars, menus and the start window follow
   } catch (err) {
     note.textContent = `Cannot save the appearance: ${err.message}`;
   }

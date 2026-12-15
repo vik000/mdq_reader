@@ -1506,3 +1506,20 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Sacrifice: light `--warn` goes from #9a6700 to #8f6000. The old one gave 4.44:1 for a warning callout's title on
   its own tint. This is the only change to the light look.
 - Images in documents are never filtered, dimmed or given a background in either theme (tested).
+
+## R10.4 Desktop follows the Appearance
+- The server stays the only writer of `appearance.json` (R10.2). The shell only reads it (`appearance.rs`, same
+  tolerance: missing or damaged means System) and calls Tauri's app-wide `set_theme`: Light, Dark, or `None` for
+  System (follow the computer). That colours the title bars, menus and dialogs; on macOS it also sets the
+  appearance the windows' web views report, so `prefers-color-scheme` agrees with the page.
+- When: at launch, before the first window; when a page saves a new choice; and when any window gets the focus
+  (another reader or the browser version may have changed the file). Unchanged choices are skipped.
+- How a page tells the app: `/_desktop/appearance` (the R9.3 mechanism; the shell reads the file, the request
+  carries nothing). The page only asks when the server says it runs in the app (`desktop` in
+  `GET /api/appearance`). `askDesktop` moved from projects.js to a shared `desktop.js`.
+- The start window gets one more command, `appearance` (capabilities/start.json; document windows still have
+  none). The shell tells it about a change with an `mdqr-appearance` event. Its colours come from `color-scheme`
+  (the system's own light and dark), plus a lighter blue for the drop highlight in dark.
+- Existing tests edited on purpose: test_r7_3_shell's exact permission list (+`allow-appearance`), and
+  test_r10_2's `/api/appearance` answer (+`desktop`).
+- Not done: a View > Appearance menu (Settings is the one place to choose); Windows not tried.

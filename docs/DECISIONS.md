@@ -1569,3 +1569,26 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Existing tests edited on purpose: `#mdqr-plain` and `#mdqr-view-source` checks now read the switcher's
   `data-view` (test_r2_4, r3_1, r3_7, r4_2, r4_5), and test_r5_1 opens Settings with the gear.
 
+## R11.3 Projects menu
+- Projects is the first activity button and reads like an Open menu: New project…, Open folder…, then Recent.
+  Explorer stays the default view.
+- A click on a project shows it in THIS window; Cmd/Ctrl+click (or Shift+click), a middle click, or the
+  right-click menu's "Open in new window" opens a new window. A project already open in another window is brought
+  forward instead (never two windows on one project). Open folder… also uses this window. File > Open Folder…
+  and the new File > New Project… (Cmd+Shift+N) keep opening new windows, as menus act on the app.
+- How a window switches project: each window runs its own server for its folder (R7), so the shell starts a
+  server for the new folder, records the window's new origin (`Origins`, label -> origin, read by the
+  navigation check instead of a captured value), navigates the window there, and only then replaces (and so
+  stops) the old server. Recent and session.json follow. A failure leaves the window as it was, with a message.
+  Page preferences kept in localStorage are per origin, so they start fresh after a switch (as for any window).
+- `in=new` is the only parameter a request adds; anything else means this window. The request still carries no
+  folder for open-folder and new-project: the shell's own dialog picks it.
+- New project: a save dialog names a folder that must not exist yet (never over a file or folder); the shell
+  creates it with one `index.md` ("# <name>") so the project opens on a document. Sharing projects is for later.
+- The right-click menu is page HTML (Open, Open in new window), positioned with the CSSOM (allowed by the CSP);
+  Esc, a click elsewhere or leaving the window closes it.
+- Not tested in a real window here (no way to drive the app's navigation from the tests): the switch is covered
+  by the request tests, a source check of the order (origin, navigate, sidecar), and the Mac run.
+- Existing tests edited on purpose: test_r9_1 (button order), test_r9_3 (actions hidden rather than absent; the
+  shell's navigation hooks now pass the window label).
+

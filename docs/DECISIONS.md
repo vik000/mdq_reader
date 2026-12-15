@@ -1723,3 +1723,28 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   - Known limit: a local program racing the reader (swapping a folder for a link between the check and the
     rename) is out of scope, as for R5 snapshots and R9.5 copies.
 
+## R12.8 Versions as diffs
+- Victor (2026-12-15): full copies bloat the history; keep the first and the latest whole and store diffs.
+  Done, with one addition: every 20th version (`CHECKPOINT`) also stays whole, so a chain of diffs is at most 19
+  long and one damaged diff cannot spoil the whole history (only the versions behind it, back to the previous
+  whole copy).
+- Reverse diffs, as RCS and git's packs do: the latest is always whole (fast to show, the one most restored);
+  each older version is `vNNNN.diff`, the lines that turn the NEXT version back into it. Format: JSON
+  `{"version": 1, "base": <sha256 of the next version>, "ops": [["=", from, to] | ["+", [lines]]]}`, from
+  `difflib.SequenceMatcher` over lines split with their line endings, so the bytes come back exactly (CRLF, no
+  final newline, any UTF-8). Every rebuilt version is checked against its SHA-256 at every step.
+- When a version is added, the previous latest becomes a diff only if it is not the original or a checkpoint,
+  both are UTF-8 text, and the diff is smaller than the copy. Packages (zip, age) stay whole: a line diff would
+  not shrink them.
+- Order: new version's copy, the file, the diff of the previous one, the index (which now says "diff"), and only
+  then the old whole copy is removed. A crash before the index leaves the whole copy listed; after it, only an
+  unused file. This is the one place the reader deletes a file in a history, and only once its replacement is
+  written and listed.
+- Index entries gain `"stored": "full" | "diff"`; an entry without it is whole (histories from R12.1-R12.7). The
+  index may not call the original or the latest a diff.
+- Robustness tests (test_r12_8_robustness.py): 25 random edit histories (adds, deletes, moves, line endings,
+  Unicode, restores, changes by another program) read back byte for byte throughout; a crash injected at every
+  rename of a save, for histories of 0, 1, 2, 19, 20 and 21 versions: the file is the old or the new bytes, the
+  history loads, every listed version reads back exactly, nothing listed before is lost, and the next save works.
+- Existing test edited on purpose: test_r12_1's index entry now includes `"stored"`.
+

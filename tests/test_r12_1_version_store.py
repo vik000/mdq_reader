@@ -86,7 +86,8 @@ def test_index_records_time_size_hash_and_note(project, store):
     data = json.loads((folder(project) / "index.json").read_text())
     assert data["version"] == 1 and data["file"] == "notes/today.md"
     last = data["entries"][-1]
-    assert last == {"id": "v0001", "at": last["at"], "size": 6, "sha256": sha256(b"hello\n"), "note": "a note"}
+    assert last == {"id": "v0001", "at": last["at"], "size": 6, "sha256": sha256(b"hello\n"), "note": "a note",
+                    "stored": "full"}  # R12.8 added "stored"
     assert last["at"].startswith("2026-12-15T10:00:")
 
 

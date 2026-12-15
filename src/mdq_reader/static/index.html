@@ -64,8 +64,12 @@
       <div class="source-bar">
         <span id="mdqr-edit-path" class="path"></span>
         <span id="mdqr-edit-note" class="note" role="status"></span>
+        <input id="mdqr-edit-message" class="message" type="text" maxlength="500" placeholder="Version note"
+               aria-label="Version note (optional)" autocomplete="off">
+        <button id="mdqr-edit-save" type="button" title="Save as a new version (Cmd+S)" disabled>Save</button>
         <button id="mdqr-edit-close" type="button" title="Stop editing (E)">Done</button>
       </div>
+      <div id="mdqr-edit-banner" class="edit-banner" role="alert" hidden></div>
       <div id="mdqr-editor" class="editor-host"></div>
     </section>
     <main id="mdqr-document" class="document"></main>

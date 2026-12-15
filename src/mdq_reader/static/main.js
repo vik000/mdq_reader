@@ -1,6 +1,6 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
-import { renderDocument, source, tree } from "./api.js";
+import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, tree } from "./api.js";
 import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
@@ -65,6 +65,9 @@ const ui = {
   editNote: document.getElementById("mdqr-edit-note"),
   editHost: document.getElementById("mdqr-editor"),
   editClose: document.getElementById("mdqr-edit-close"),
+  editMessage: document.getElementById("mdqr-edit-message"), // R13.3
+  editSave: document.getElementById("mdqr-edit-save"),
+  editBanner: document.getElementById("mdqr-edit-banner"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -565,7 +568,170 @@ function schedulePreview() {
 }
 
 const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editHost }, {
-  onChange: schedulePreview,
+  onChange: edited,
+  onSave: () => saveEdit(),
+});
+
+// --- R13.3 save, unsaved marker, drafts -----------------------------------------------------------------------
+
+let baseTitle = document.title;
+let saving = false;
+let draftTimer = null;
+const DRAFT_DELAY = 1000; // ms after the last keystroke, the unsaved text is kept on the server
+let draftKept = false; // the server holds a draft for the open file
+let offerPending = false; // a kept draft is offered back: do not overwrite it until the user chooses
+
+function edited() {
+  schedulePreview();
+  showDirty();
+  if (!offerPending) {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(keepDraft, DRAFT_DELAY);
+  }
+}
+
+/** The unsaved marker: a dot after the path and in the window title; Save is enabled only with changes. */
+function showDirty() {
+  const dirty = editing && editor.dirty();
+  ui.edit.classList.toggle("dirty", dirty);
+  ui.editPath.title = dirty ? "Unsaved changes" : "";
+  ui.editSave.disabled = !dirty || saving;
+  document.title = dirty ? `● ${baseTitle}` : baseTitle;
+}
+
+/** Keep the editor's unsaved text on the server (or forget it once there is none). Never writes the file. */
+async function keepDraft() {
+  clearTimeout(draftTimer);
+  const file = editor.file();
+  if (!file || !file.editable || offerPending) return;
+  try {
+    if (editor.dirty()) {
+      await putDraft(file.path, editor.text(), file.sha256); // arguments read now, before any await
+      draftKept = true;
+    } else if (draftKept) {
+      draftKept = false;
+      await deleteDraft(file.path);
+    }
+  } catch (err) {
+    ui.editNote.textContent = `Unsaved text not kept: ${err.message}`;
+  }
+}
+
+function showBanner(text, actions) {
+  const message = document.createElement("span");
+  message.textContent = text;
+  const buttons = actions.map(({ label, run }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      hideBanner();
+      run();
+    });
+    return button;
+  });
+  ui.editBanner.replaceChildren(message, ...buttons);
+  ui.editBanner.hidden = false;
+}
+
+function hideBanner() {
+  ui.editBanner.hidden = true;
+  ui.editBanner.replaceChildren();
+}
+
+/** A draft kept from an earlier session of this file: offer it back (Restore) or forget it (Discard). */
+async function offerDraft(file) {
+  draftKept = false;
+  offerPending = false;
+  hideBanner();
+  if (!file || !file.editable) return;
+  let answer;
+  try {
+    answer = await getDraft(file.path);
+  } catch {
+    return; // no draft to offer: nothing is lost by not offering it
+  }
+  const draft = answer.draft;
+  if (!draft || editor.file() !== file) return;
+  draftKept = true;
+  if (draft.text === file.text) {
+    keepDraft(); // the same as the file: nothing to offer
+    return;
+  }
+  offerPending = true;
+  const changed = draft.base === file.sha256 ? "" : " The file has changed since.";
+  showBanner(`Unsaved edits from ${when(draft.at)} were kept.${changed}`, [
+    { label: "Restore", run: () => { offerPending = false; editor.setText(draft.text); editor.focus(); } },
+    { label: "Discard", run: () => { offerPending = false; keepDraft(); } },
+  ]);
+}
+
+/** Open `path` in the editor, keeping the unsaved text of the file it showed first. */
+async function editFile(path) {
+  if (editor.dirty()) await keepDraft();
+  const file = await editor.open(path);
+  if (editing && file && editor.file() === file) {
+    showDirty();
+    offerDraft(file);
+  }
+  return file;
+}
+
+/** Save the editor's text as a new version (Cmd+S). `base`: save over this hash (Keep mine after a 409). */
+async function saveEdit(base = null) {
+  const file = editor.file();
+  if (!editing || !file || !file.editable || saving) return;
+  if (!editor.dirty() && base === null) {
+    ui.status.textContent = "No changes to save";
+    return;
+  }
+  const text = editor.text();
+  saving = true;
+  showDirty();
+  ui.status.textContent = "Saving…";
+  try {
+    const result = await saveFile(file.path, text, base ?? file.sha256, ui.editMessage.value.trim());
+    editor.saved(text, result.sha256);
+    ui.editMessage.value = "";
+    hideBanner();
+    offerPending = false;
+    await keepDraft(); // typed while saving: kept; otherwise the draft is forgotten
+    clearTimeout(previewTimer);
+    if (editing) await load({ keepScroll: true, live: true }); // the preview now shows the saved file
+    showVersions(currentPath, null);
+    ui.status.textContent = `Saved as ${result.version.label}`;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      ui.status.textContent = "Not saved: the file changed on disk";
+      showBanner("The file was changed on disk since you opened it. Keep mine saves over it (theirs stays in "
+        + "Versions); Reload theirs drops your edits.", [
+        { label: "Keep mine", run: () => saveEdit(err.current) },
+        { label: "Reload theirs", run: () => reloadTheirs(file.path) },
+      ]);
+    } else {
+      ui.status.textContent = `Not saved: ${err.message}`;
+    }
+  } finally {
+    saving = false;
+    showDirty();
+  }
+}
+
+async function reloadTheirs(path) {
+  offerPending = false;
+  draftKept = true;
+  await editor.open(path); // the edits are dropped (as asked): not kept as a draft
+  await keepDraft(); // forgets the draft (the editor is unchanged now)
+  showDirty();
+  load({ keepScroll: true, live: true });
+}
+
+ui.editSave.addEventListener("click", () => saveEdit());
+ui.editMessage.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    saveEdit();
+  }
 });
 
 /** Edit the current document (as it is now: an older version shown read-only is left first). */
@@ -584,7 +750,7 @@ async function openEdit() {
   if (mode === "plain") setMode("rich");
   showView();
   if (reRender) load({ keepScroll: true });
-  await editor.open(currentPath);
+  await editFile(currentPath);
   if (editing) {
     editor.focus();
     load({ keepScroll: true, live: true }); // underline the file's problems, if any
@@ -595,13 +761,18 @@ function closeEdit() {
   if (!editing) return;
   const hadDraft = editor.dirty();
   clearTimeout(previewTimer);
+  if (hadDraft) keepDraft(); // R13.3: the unsaved text is kept (reads the editor before it closes)
+  hideBanner();
+  offerPending = false;
   editing = false;
   editor.close();
   if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
   ui.edit.hidden = true;
   ui.content.classList.remove("editing");
   document.body.classList.remove("mdqr-editing");
+  showDirty();
   showView();
+  if (hadDraft) ui.status.textContent = "Unsaved edits kept: Edit (E) offers them back";
 }
 
 function toggleEdit() {
@@ -711,6 +882,8 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     if (needsKey) ui.data.querySelector(".mdqr-unlock .passphrase")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
+    baseTitle = document.title; // R13.3: showDirty() puts the unsaved dot in front of it
+    showDirty();
     showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))
       && !(refresh.length && isMissingSource(d)) && !(needsKey && isMissingKey(d))));
     const keepPreview = editing && !result.html && previewShown; // R13.2: keep the last good preview
@@ -727,7 +900,8 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     showVersionBanner(result.version || null);
     if (!live) showVersions(result.path, version);
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
-    ui.status.textContent = result.path ? `${live ? "Preview" : "Rendered"} ${new Date().toLocaleTimeString()}` : "";
+    const stamp = `Rendered ${new Date().toLocaleTimeString()}`; // the only clock read here (test_r4_4)
+    ui.status.textContent = result.path ? (live ? stamp.replace("Rendered", "Preview") : stamp) : "";
     // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
     ui.status.title = mode === "rich" && !result.rich_profile
       ? "This mdq has no 'rich' export profile: details, columns, callouts and highlights show as plain Markdown."
@@ -762,7 +936,7 @@ export async function openDocument(path, anchor = null) {
   remember(true, anchor);
   await load({ anchor });
   remember(false, anchor); // a folder may have opened its index document: record the real path
-  if (editing && currentPath) await editor.open(currentPath); // R13.1: keep editing, now this document
+  if (editing && currentPath) await editFile(currentPath); // R13.1: keep editing, now this document
 }
 
 window.addEventListener("popstate", (e) => {
@@ -774,7 +948,7 @@ window.addEventListener("popstate", (e) => {
     closeCompare();
     version = null;
     currentPath = state.path;
-    load({ anchor: state.anchor }).then(() => { if (editing && currentPath) editor.open(currentPath); });
+    load({ anchor: state.anchor }).then(() => { if (editing && currentPath) editFile(currentPath); });
   } else if (state.anchor) {
     scrollToAnchor(state.anchor);
   }
@@ -853,7 +1027,8 @@ function restored(saved) {
   closeCompare();
   version = null;
   loadTree();
-  return load({ keepScroll: true }).then(() => {
+  return load({ keepScroll: true }).then(async () => {
+    if (editing && currentPath) await editFile(currentPath); // R13.3: the editor shows the restored text
     ui.status.textContent = `Restored as ${saved.label}`;
   });
 }
@@ -900,6 +1075,12 @@ document.addEventListener("keydown", (e) => {
   // then the editor's host element)
   const target = e.composedPath()[0];
   const typing = target instanceof HTMLElement && target.closest("input, textarea, [contenteditable]");
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s" && editing) {
+    const handled = e.defaultPrevented; // the editor saved already (its own Mod-s)
+    e.preventDefault(); // R13.3: Cmd+S saves wherever the focus is, never the browser's "Save page"
+    if (!handled) saveEdit();
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
   if (e.key === "r") {
     e.preventDefault();

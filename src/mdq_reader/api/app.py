@@ -18,6 +18,8 @@ Routes:
   permission, refresh); the package's own path opens its entrypoint.
 - `PUT /api/file`: save a file's new bytes (raw body) as a new version (R12.2); `base` is the hash the page
   loaded, and a file changed on disk since gets 409 and nothing is written.
+- `GET|PUT|DELETE /api/draft?path=`: the editor's unsaved text for a file (R13.3), kept beside the project; never
+  the file itself.
 - `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
   the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
 - `POST /api/versions/restore`: write an older version back as a new one (R12.5); nothing is deleted.
@@ -49,6 +51,7 @@ from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
+from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
 from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
@@ -103,7 +106,6 @@ class SourceRequest(BaseModel):
     path: str  # root-relative, `/`-separated
 
 
-MAX_DRAFT_CHARS = 4 * 1024 * 1024  # R13.2: an unsaved buffer sent for the live preview
 
 
 class RenderRequest(BaseModel):
@@ -278,6 +280,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         raise ValueError(f"root is not a directory: {root}")
     store = PackageStore(root)  # R6: packages opened once and kept while unchanged
     versions = VersionStore(root, clock)  # R12: the only way the reader writes a file's content
+    drafts = DraftStore(versions, clock)  # R13.3: unsaved editor text, never the file
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
@@ -466,6 +469,48 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return _version_error(e)
         store.forget(path)  # a package read before the save is not served from memory
         return JSONResponse({"path": path, "sha256": version.sha256, "version": _version_answer(version)})
+
+    @app.get("/api/draft")
+    def get_draft(path: str) -> JSONResponse:
+        """R13.3: the unsaved text kept for `path`, or `draft: null`."""
+        try:
+            d = drafts.get(path)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "draft": None if d is None else
+                             {"base": d.base, "at": d.at, "text": d.text}})
+
+    @app.put("/api/draft")
+    async def put_draft(request: Request, path: str,
+                        base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]) -> JSONResponse:
+        """R13.3: keep the request body (UTF-8 text) as the unsaved text of `path`, edited from the file `base`."""
+        limit = MAX_DRAFT_CHARS * 4
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > limit:
+            return _version_error(VersionError("MDQ_READER_TOO_BIG", "the draft is too long to keep", status=413))
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > limit:
+                return _version_error(VersionError("MDQ_READER_TOO_BIG", "the draft is too long to keep", status=413))
+        try:
+            text = bytes(body).decode("utf-8")
+        except UnicodeDecodeError:
+            return _version_error(VersionError("MDQ_READER_BAD_REQUEST", "a draft is UTF-8 text", status=400))
+        try:
+            d = drafts.put(path, text, base)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "at": d.at})
+
+    @app.delete("/api/draft")
+    def delete_draft(path: str) -> JSONResponse:
+        """R13.3: forget the unsaved text of `path` (after a save, or when the user discards it)."""
+        try:
+            deleted = drafts.delete(path)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "deleted": deleted})
 
     def _versioned_file(path: str) -> str:
         """The file a document is saved in (R12.1): the document itself, or the whole package it is in."""

@@ -98,6 +98,21 @@ export function saveFile(path, content, base, note = "") {
   return send(`/api/file?${q}`, content, "PUT");
 }
 
+/** R13.3: the editor's unsaved text kept for `path`: {path, draft: {base, at, text} | null}. */
+export function getDraft(path) {
+  return call("GET", `/api/draft?path=${encodeURIComponent(path)}`);
+}
+
+/** R13.3: keep `text` as the unsaved text of `path`, edited from the file whose hash is `base`. Never the file. */
+export function putDraft(path, text, base) {
+  return send(`/api/draft?path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}`, text, "PUT");
+}
+
+/** R13.3: forget the unsaved text of `path`. Resolves to {path, deleted}. */
+export function deleteDraft(path) {
+  return call("DELETE", `/api/draft?path=${encodeURIComponent(path)}`);
+}
+
 /** R12.3: the versions of the file the document `path` is saved in (itself, or its whole package):
  *  {path, file, package, current: {sha256, size} | null, changed_outside, problem, versions: [{id, label, at, size,
  *  sha256, note}]}, newest first, the Original last. */

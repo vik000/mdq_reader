@@ -103,12 +103,12 @@ def test_page_plain_toggle(project, serve, open_page):
 
     w = open_page(serve(project, "doc.mdq"))
     page = w.page
-    plain = page.locator("#mdqr-plain")
-    expect(plain).to_have_attribute("aria-pressed", "false")
+    plain = page.locator("#mdqr-view")  # R11.2: the view switcher (Rendered -> Plain -> Source)
+    expect(plain).to_have_attribute("data-view", "rendered")
     page.keyboard.press("p")
-    expect(plain).to_have_attribute("aria-pressed", "true")
+    expect(plain).to_have_attribute("data-view", "plain")
     expect(page.locator("#mdqr-document strong", has_text="Tip")).to_be_visible()
     expect(page.locator("#mdqr-document h2", has_text="More")).to_be_visible()  # details -> heading (fallback)
-    plain.click()
-    expect(plain).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("p")
+    expect(plain).to_have_attribute("data-view", "rendered")
     assert w.errors == [] and w.foreign == []

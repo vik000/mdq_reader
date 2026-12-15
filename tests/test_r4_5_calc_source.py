@@ -94,7 +94,7 @@ def test_calc_toggle(serve, open_page):
 
     # it stays on for other documents and in plain mode
     page.keyboard.press("p")
-    expect(page.locator("#mdqr-plain")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#mdqr-view")).to_have_attribute("data-view", "plain")  # R11.2
     expect(doc.locator("pre.mdq-calc")).to_have_count(2)
     page.get_by_role("button", name="Calc").click()
     expect(doc.locator("pre.mdq-calc")).to_have_count(0)

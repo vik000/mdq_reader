@@ -130,7 +130,7 @@ def test_columns_count_code_points_as_the_page_does(tmp_path):
 
 def test_page_has_the_source_view():
     page = (STATIC / "index.html").read_text()
-    for el in ("mdqr-view-source", "mdqr-source", "mdqr-source-text", "mdqr-source-close"):
+    for el in ("mdqr-view", "mdqr-source", "mdqr-source-text", "mdqr-source-close"):
         assert f'id="{el}"' in page
     js = (STATIC / "main.js").read_text()
     assert "openSource(d.path, d.line, d.column)" in js

@@ -113,7 +113,7 @@ def test_rich_tour_in_the_browser(serve, open_page):
 
     # Plain: mdq's fallbacks, no typesetting
     page.keyboard.press("p")
-    expect(page.locator("#mdqr-plain")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#mdqr-view")).to_have_attribute("data-view", "plain")  # R11.2
     expect(doc.locator(".mdq-callout, .katex, img.mdq-diagram, details, mark")).to_have_count(0)
     expect(doc.locator("h3", has_text="What happens when you open a file")).to_be_visible()
     expect(doc.locator("pre code", has_text="sequenceDiagram")).to_be_visible()

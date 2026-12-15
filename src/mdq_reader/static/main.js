@@ -21,7 +21,8 @@ const ui = {
   path: document.getElementById("mdqr-path"),
   status: document.getElementById("mdqr-status"),
   reload: document.getElementById("mdqr-reload"),
-  plain: document.getElementById("mdqr-plain"),
+  view: document.getElementById("mdqr-view"), // R11.2: Rendered -> Plain -> Source
+  viewLabel: document.getElementById("mdqr-view-label"),
   root: document.getElementById("mdqr-root"),
   tree: document.getElementById("mdqr-tree"),
   treeNote: document.getElementById("mdqr-tree-note"),
@@ -29,7 +30,6 @@ const ui = {
   problemCount: document.getElementById("mdqr-problem-count"),
   problemList: document.getElementById("mdqr-problem-list"),
   doc: document.getElementById("mdqr-document"),
-  viewSource: document.getElementById("mdqr-view-source"),
   source: document.getElementById("mdqr-source"),
   sourcePath: document.getElementById("mdqr-source-path"),
   sourceNote: document.getElementById("mdqr-source-note"),
@@ -44,7 +44,7 @@ const ui = {
   tabData: document.getElementById("mdqr-tab-data"),
   calc: document.getElementById("mdqr-calc"),
   settings: document.getElementById("mdqr-settings"),
-  settingsToggle: document.getElementById("mdqr-settings-toggle"),
+  settingsToggle: document.getElementById("mdqr-activity-settings"), // R11.2: the gear at the bottom of the activity bar
   settingsClose: document.getElementById("mdqr-settings-close"),
 };
 
@@ -420,7 +420,7 @@ async function openSource(path, line = null, column = null) {
   ui.sourceText.replaceChildren();
   ui.doc.hidden = true;
   ui.source.hidden = false;
-  ui.viewSource.setAttribute("aria-pressed", "true");
+  showView();
   try {
     const result = await source(path);
     if (mine !== sourceRequest) return;
@@ -451,7 +451,7 @@ function closeSource() {
   sourceRequest++;
   ui.source.hidden = true;
   ui.doc.hidden = false;
-  ui.viewSource.setAttribute("aria-pressed", "false");
+  showView();
 }
 
 function toggleSource() {
@@ -459,7 +459,37 @@ function toggleSource() {
   else if (currentPath) openSource(currentPath);
 }
 
-ui.viewSource.addEventListener("click", toggleSource);
+// --- R11.2 the view switcher: one button that loops Rendered -> Plain -> Source (P and S still jump) ------------
+
+const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source" };
+const NEXT_VIEW = { rendered: "plain", plain: "source", source: "rendered" };
+
+function currentViewType() {
+  if (!ui.source.hidden) return "source";
+  return mode === "plain" ? "plain" : "rendered";
+}
+
+function showView() {
+  const view = currentViewType();
+  ui.view.dataset.view = view;
+  ui.viewLabel.textContent = VIEW_NAMES[view];
+  ui.view.title = `View: ${VIEW_NAMES[view]}. Click for ${VIEW_NAMES[NEXT_VIEW[view]]} `
+    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S)";
+}
+
+function cycleView() {
+  const view = currentViewType();
+  if (view === "rendered") return toggleMode(); // -> plain
+  if (view === "plain") {
+    if (currentPath) return openSource(currentPath); // -> source
+    return toggleMode();
+  }
+  closeSource(); // source -> rendered
+  if (mode === "plain") return toggleMode();
+  return undefined;
+}
+
+ui.view.addEventListener("click", cycleView);
 
 // --- settings view (R5.1) -----------------------------------------------------------------------------------
 
@@ -659,7 +689,7 @@ ui.reload.addEventListener("click", reload);
 function setMode(next) {
   mode = next;
   sessionStorage.setItem("mdq-reader-mode", mode);
-  ui.plain.setAttribute("aria-pressed", String(mode === "plain"));
+  showView();
   document.body.classList.toggle("mdqr-plain", mode === "plain");
 }
 
@@ -669,7 +699,6 @@ function toggleMode() {
 }
 
 setMode(mode);
-ui.plain.addEventListener("click", toggleMode);
 ui.dataToggle.addEventListener("click", toggleData);
 ui.tabOutline.addEventListener("click", () => showRightTab("outline"));
 ui.tabData.addEventListener("click", () => showRightTab("data"));

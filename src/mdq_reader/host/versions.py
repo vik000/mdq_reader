@@ -42,6 +42,7 @@ import tempfile
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 
 from mdq_reader.host.project import SOURCE_SUFFIXES
@@ -205,6 +206,13 @@ class VersionStore:
             raise VersionError("MDQ_READER_TOO_BIG", f"bigger than {MAX_SAVE_BYTES // (1024 * 1024)} MiB", status=413)
         return data
 
+    def fingerprint(self, path: str) -> str | None:
+        """The SHA-256 of `path` as it is now, if the reader may write it (None otherwise)."""
+        try:
+            return sha256(self._read_current(self.target(path)))
+        except (OSError, VersionError):
+            return None
+
     # --- the history --------------------------------------------------------------------------------------------
 
     def _folder(self, rel: str) -> Path:
@@ -224,7 +232,7 @@ class VersionStore:
         try:
             if index.is_symlink() or not index.is_file() or index.stat().st_size > MAX_INDEX_BYTES:
                 raise ValueError("not a plain file of a sensible size")
-            data = json.loads(index.read_text(encoding="utf-8"))
+            data = json.loads(index.read_text(encoding="utf-8"), parse_float=Decimal)  # no float, ever (R4.6)
             if not isinstance(data, dict) or set(data) != {"version", "file", "entries"}:
                 raise ValueError("wrong keys")
             if data["version"] != 1 or data["file"] != rel or not isinstance(data["entries"], list):

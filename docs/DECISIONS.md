@@ -1638,3 +1638,15 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   kept `original`; later copies are overwritten. Deleting the folder is the user's way to start over.
 - On Windows, a directory cannot be fsynced; that step is skipped there (the rename itself is still atomic).
 
+## R12.2 Save API
+- `PUT /api/file?path=&base=&note=` with the raw bytes as the body (like R9.5's copies: no JSON, so a package's
+  bytes go as they are). `base` (required) is the SHA-256 the page loaded; `/api/source` now answers it as
+  `sha256` (of the whole file, also when the text shown was cut short; null for a member of a package).
+- A file changed on disk since it was loaded: 409 with `current` (its hash now) and nothing written. The page's
+  "keep mine or reload theirs" question belongs to the editor (R13), the first thing in the page that saves.
+- Sacrifice: the doc said "a file not used by the open document" is refused. The reader cannot list everything
+  a document reads without compiling it, and the source editor (R13) is meant to edit data files too, so the
+  rule is "a document, metadata or data file (or a whole package) of this project", with every other check kept
+  (root, no symbolic links, not hidden, exists, size limit, token, Host and Origin).
+- The package store forgets a saved package at once (it would be re-read anyway, as its size or time changes).
+

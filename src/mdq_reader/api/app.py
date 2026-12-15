@@ -16,6 +16,8 @@ Routes:
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
 - R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
   permission, refresh); the package's own path opens its entrypoint.
+- `PUT /api/file`: save a file's new bytes (raw body) as a new version (R12.2); `base` is the hash the page
+  loaded, and a file changed on disk since gets 409 and nothing is written.
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -70,6 +72,7 @@ from mdq_reader.host.projects import list_projects
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
+from mdq_reader.host.versions import MAX_SAVE_BYTES, VersionError, VersionStore
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -224,6 +227,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
     store = PackageStore(root)  # R6: packages opened once and kept while unchanged
+    versions = VersionStore(root, clock)  # R12: the only way the reader writes a file's content
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
@@ -328,7 +332,39 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         except SourceError as e:
             return {"path": req.path, "text": None, "truncated": False,
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
-        return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
+        # R12.2: the hash of the whole file as it is now, which a save sends back (None: not saved on its own,
+        # like a member of a package)
+        return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
+                "sha256": versions.fingerprint(src.path)}
+
+    def _version_error(e: VersionError) -> JSONResponse:
+        error: dict[str, object] = {"code": e.code, "message": str(e)}
+        if e.current is not None:
+            error["current"] = e.current  # 409: the hash the file has now
+        return JSONResponse({"error": error}, status_code=e.status)
+
+    @app.put("/api/file")
+    async def save(request: Request, path: str,
+                   base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")],
+                   note: Annotated[str, StringConstraints(max_length=500)] = "") -> JSONResponse:
+        """R12.2: write the request body as the new content of `path` (a document, data file or whole package of
+        this project). `base`: the SHA-256 the page loaded; if the file changed on disk since, 409 and nothing is
+        written. The first save keeps the original; every save is a new version (host/versions.py)."""
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_SAVE_BYTES:
+            return _version_error(VersionError("MDQ_READER_TOO_BIG", "the file is too big to save", status=413))
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_SAVE_BYTES:
+                return _version_error(VersionError("MDQ_READER_TOO_BIG", "the file is too big to save", status=413))
+        try:
+            version = versions.save(path, bytes(body), base=base, note=note)
+        except VersionError as e:
+            return _version_error(e)
+        store.forget(path)  # a package read before the save is not served from memory
+        return JSONResponse({"path": path, "sha256": version.sha256,
+                             "version": {**asdict(version), "label": version.label}})
 
     @app.get("/api/projects")
     def projects() -> dict[str, object]:

@@ -169,9 +169,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R12.1 Version store: original copied once, every save a numbered version, temp + fsync + rename, packages whole | done | | 0 |
-| R12.2 Save API: `PUT /api/file` with the loaded hash; 409 if the file changed on disk | todo | | 1 |
+| R12.2 Save API: `PUT /api/file` with the loaded hash; 409 if the file changed on disk | done | | 0 |
 | R12.3 Versions tab in the right pane: list, view a version read-only with a banner | todo | | 1 |
 | R12.4 Compare two versions: line diff of their text | todo | | 1 |
 | R12.5 Restore any version (the Original too) as a new version, after a confirmation | todo | | 1 |
 | R12.6 Gate: full suite, security review, docs | todo | | 1 |
-| **Total** | | | **5** |
+| **Total** | | | **4** |

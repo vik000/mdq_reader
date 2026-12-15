@@ -182,7 +182,11 @@ function showProblems(diagnostics) {
       if (d.path) {
         loc.type = "button";
         loc.title = "Show this place in the source";
-        loc.addEventListener("click", () => openSource(d.path, d.line, d.column));
+        loc.addEventListener("click", () => {
+          // R13.2: while editing that file, go to the place in the editor instead
+          if (editing && editor.file()?.path === d.path && d.line) editor.goTo(d.line, d.column || 1);
+          else openSource(d.path, d.line, d.column);
+        });
       }
       li.append(code, " ", loc, loc.textContent ? " " : "", d.message); // text only: never parsed as HTML
       if (d.hint) {
@@ -276,7 +280,14 @@ function showMessage(text) {
   ui.doc.replaceChildren(p);
 }
 
+/** R13.2: the preview shows the last text that compiled; say so while the text in the editor does not. */
+function markPreviewStale() {
+  ui.doc.classList.add("stale");
+  ui.doc.dataset.staleNote = "Preview of the last version that compiled: see the problems above.";
+}
+
 function showDocument(html) {
+  ui.doc.classList.remove("stale");
   if (html) {
     // `html` was sanitised by the server (nh3), and the page's CSP forbids inline scripts besides.
     ui.doc.innerHTML = html;
@@ -535,7 +546,27 @@ function cycleView() {
 // --- R13.1 edit mode: the source in an editor beside the preview ----------------------------------------------
 
 let editing = false;
-const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editHost });
+let previewShown = false; // R13.2: the preview holds a rendered document (kept while the text does not compile)
+let previewTimer = null;
+const PREVIEW_DELAY = 300; // ms after the last keystroke
+
+/** R13.2: the editor's unsaved text, compiled instead of the file (null when there is none). */
+function currentDrafts() {
+  if (!editing || !editor.dirty()) return null;
+  const file = editor.file();
+  return { [file.path]: editor.text() };
+}
+
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    if (editing) load({ keepScroll: true, live: true });
+  }, PREVIEW_DELAY);
+}
+
+const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editHost }, {
+  onChange: schedulePreview,
+});
 
 /** Edit the current document (as it is now: an older version shown read-only is left first). */
 async function openEdit() {
@@ -554,13 +585,19 @@ async function openEdit() {
   showView();
   if (reRender) load({ keepScroll: true });
   await editor.open(currentPath);
-  if (editing) editor.focus();
+  if (editing) {
+    editor.focus();
+    load({ keepScroll: true, live: true }); // underline the file's problems, if any
+  }
 }
 
 function closeEdit() {
   if (!editing) return;
+  const hadDraft = editor.dirty();
+  clearTimeout(previewTimer);
   editing = false;
   editor.close();
+  if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
   ui.edit.hidden = true;
   ui.content.classList.remove("editing");
   document.body.classList.remove("mdqr-editing");
@@ -635,14 +672,14 @@ function scrollToAnchor(anchor) {
 
 /** Render `currentPath` again. `keepScroll`: stay at the same reading position (reload); `anchor`: scroll to
  *  it; neither: go to the top. Resolves to the rendered path. */
-async function load({ keepScroll = false, anchor = null } = {}) {
+async function load({ keepScroll = false, anchor = null, live = false } = {}) {
   const mine = ++latest;
-  ui.status.textContent = "Rendering…";
+  ui.status.textContent = live ? "Updating preview…" : "Rendering…";
   const scrollY = window.scrollY;
   try {
     const asked = currentPath;
     const result = await renderDocument(currentPath, mode, {
-      inputs: inputsFor(currentPath), valuation, showCalc, version,
+      inputs: inputsFor(currentPath), valuation, showCalc, version, drafts: currentDrafts(),
     });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
@@ -676,17 +713,21 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
     showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))
       && !(refresh.length && isMissingSource(d)) && !(needsKey && isMissingKey(d))));
+    const keepPreview = editing && !result.html && previewShown; // R13.2: keep the last good preview
     if (result.path === null) showMessage("Pick a document from the files list.");
     else if (needsKey) showNeedsKey(result.package);
     else if (needs.length) showNeedsInputs(needs);
     else if (refresh.length) showNeedsRefresh(refresh, result.sources.declared);
+    else if (keepPreview) markPreviewStale();
     else showDocument(result.html);
+    if (!keepPreview) previewShown = Boolean(result.html) && !needsKey && !needs.length && !refresh.length;
+    if (editing) editor.setProblems(result.diagnostics.filter((d) => d.path === editor.file()?.path));
     showOutline();
     markCurrentFile();
     showVersionBanner(result.version || null);
-    showVersions(result.path, version);
+    if (!live) showVersions(result.path, version);
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
-    ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
+    ui.status.textContent = result.path ? `${live ? "Preview" : "Rendered"} ${new Date().toLocaleTimeString()}` : "";
     // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
     ui.status.title = mode === "rich" && !result.rich_profile
       ? "This mdq has no 'rich' export profile: details, columns, callouts and highlights show as plain Markdown."

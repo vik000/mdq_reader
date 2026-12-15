@@ -103,6 +103,9 @@ class SourceRequest(BaseModel):
     path: str  # root-relative, `/`-separated
 
 
+MAX_DRAFT_CHARS = 4 * 1024 * 1024  # R13.2: an unsaved buffer sent for the live preview
+
+
 class RenderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -120,6 +123,11 @@ class RenderRequest(BaseModel):
     show_calc: StrictBool = False
     # R12.3: render an older version of the document ("original", "v0001", ...), read-only; None = as it is now.
     version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")] | None = None
+    # R13.2: unsaved editor text, {root-relative path: text}, compiled instead of the files on disk (live preview).
+    # Nothing is written. Only files of their own under the root (not in a package, not in .mdq-reader/).
+    drafts: dict[Annotated[str, StringConstraints(min_length=1, max_length=1024)],
+                 Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]] = Field(default_factory=dict,
+                                                                                        max_length=20)
 
 
 Host = Annotated[str, StringConstraints(min_length=1, max_length=253)]
@@ -234,6 +242,16 @@ def _sources_answer(outcome: Outcome, snapshot: Snapshot | None, fetched: set[tu
     }
 
 
+def _clean_relative(rel: str) -> str | None:
+    """`rel` as mdq names files (`/`-separated, no `.` parts), or None if it has `..`, is absolute or empty."""
+    if "\0" in rel or "\\" in rel or rel.startswith("/"):
+        return None
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        return None
+    return "/".join(parts)
+
+
 def _inside(root: Path, rel: str) -> bool:
     """True if root-relative `rel` resolves (symlinks and `..` followed) to a place under `root`."""
     return (root / rel).resolve().is_relative_to(root)
@@ -300,6 +318,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         # plain mode), so the page can say why callouts and details look plain.
         return {**result, "mode": req.mode, "rich_profile": result.pop("profile", None) == RICH_PROFILE}
 
+    def _draft_path(name: str) -> str | None:
+        """R13.2: the root-relative path a draft stands in for, or None if it may not stand in for anything."""
+        clean = _clean_relative(name)
+        if clean is None or clean.split("/")[0] == ".mdq-reader" or not _inside(root, clean):
+            return None
+        if store.locate(clean).package is not None:
+            return None
+        return clean
+
     def _render_document(req: RenderRequest) -> dict[str, object]:
         rich = req.mode == "rich"
         path = entry if req.path is None else req.path
@@ -327,7 +354,21 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "rich": rich, "inputs": req.inputs, "observations": rates.observations, "valuation": valuation.value,
             "show_calc": req.show_calc, "snapshot": snapshot.entries if snapshot else ()}
         shown_version = None
-        if req.version is None:
+        if req.version is None and req.drafts:
+            # R13.2: the editor's unsaved text instead of the files on disk (live preview); nothing is written
+            drafts: dict[str, bytes] = {}
+            for name, text in req.drafts.items():
+                clean = _draft_path(name)
+                if clean is None:
+                    return {"path": path, "html": "", "diagnostics": [asdict(Diagnostic(
+                        "MDQ_READER_BAD_DRAFT", "unsaved text can only stand in for a file of its own under the "
+                        "opened folder", path=name))]}
+                drafts[clean] = text.encode("utf-8")
+            if store.locate(path).package is not None:
+                return {"path": path, "html": "", "diagnostics": [asdict(Diagnostic(
+                    "MDQ_READER_BAD_DRAFT", "a document inside a package has no live preview yet", path=path))]}
+            _, outcome = compile_document(store, path, replaced=drafts, **options)
+        elif req.version is None:
             _, outcome = compile_document(store, path, **options)  # mdq confines it to `root`
         else:
             # R12.3: an older version, read-only: the bytes come from the version store (checked against their

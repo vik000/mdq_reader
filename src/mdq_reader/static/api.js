@@ -53,11 +53,12 @@ async function call(method, path, body) {
  *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity, hint}], mode, rich_profile,
  *  data, inputs, valuation, unit_catalogue, show_calc}. Every number in `data` is decimal text. */
 export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false,
-  version = null } = {}) {
+  version = null, drafts = null } = {}) {
   const body = { mode, inputs, show_calc: showCalc };
   if (path !== null) body.path = path;
   if (valuation !== null) body.valuation = valuation;
   if (version !== null) body.version = version; // R12.3: an older version ("original", "v0001"), read-only
+  if (drafts !== null) body.drafts = drafts; // R13.2: unsaved editor text {path: text}, compiled instead of the files
   return call("POST", "/api/render", body);
 }
 

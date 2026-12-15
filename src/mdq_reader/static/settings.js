@@ -39,14 +39,24 @@ function fill(answer) {
 }
 
 /** Load the settings into the view. */
+/** The form cannot be changed while the saved settings load: they would overwrite what was just chosen (and
+ *  a quick Save would then send the old values). */
+function setBusy(busy) {
+  for (const element of form.elements) element.disabled = busy;
+  form.setAttribute("aria-busy", String(busy));
+}
+
 export async function showSettings() {
   say("Loading…");
+  setBusy(true);
   try {
     const answer = await settings();
     fill(answer);
     for (const f of extras) await f(answer);
   } catch (err) {
     say(`Cannot load the settings: ${err.message}`, true);
+  } finally {
+    setBusy(false);
   }
 }
 

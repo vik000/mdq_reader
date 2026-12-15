@@ -1,4 +1,9 @@
-:root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+:root { color-scheme: light dark; --drop: #2563eb;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+/* R10.4: the Appearance chosen in the reader's Settings (start.js sets data-theme; none = follow the computer) */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; --drop: #6ea8fe; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --drop: #6ea8fe; } }
 /* minmax(0, 1fr): the column is the window's width. Without it the column grows to fit the longest unbroken
    line (a long path in Recent) and the page slides off to the right (R9.13). */
 body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
@@ -24,5 +29,5 @@ code { font-size: .85em; }
 #recent .remove { font-size: .8rem; padding: .25rem .6rem; }
 /* R9.4 drop files and folders on the window */
 .drop-hint { font-size: .85rem; margin: 1rem 0 0; }
-body.dropping { outline: 3px dashed #2563eb; outline-offset: -10px; background: #2563eb14; }
-body.dropping .drop-hint { opacity: 1; color: #2563eb; font-weight: 600; }
+body.dropping { outline: 3px dashed var(--drop); outline-offset: -10px; background: color-mix(in srgb, var(--drop) 8%, transparent); }
+body.dropping .drop-hint { opacity: 1; color: var(--drop); font-weight: 600; }

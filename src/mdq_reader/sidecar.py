@@ -150,7 +150,7 @@ def self_test() -> dict[str, object]:
     def page() -> str:
         from mdq_reader.api.app import STATIC_DIR
 
-        needed = ["index.html", "api.js", "main.js", "app.css", "vendor/VENDOR.json"]
+        needed = ["index.html", "api.js", "main.js", "app.css", "theme.css", "vendor/VENDOR.json"]
         missing = [n for n in needed if not (STATIC_DIR / n).is_file()]
         for folder in ("vendor/katex", "vendor/mermaid"):
             if not any((STATIC_DIR / folder).rglob("*.js")):

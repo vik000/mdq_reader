@@ -17,6 +17,7 @@
 //! - `move |...| { ... }` is a closure (a lambda) that takes ownership of what it uses.
 
 mod appdir;
+mod appearance;
 mod links;
 mod recent;
 mod session;
@@ -58,6 +59,10 @@ struct Opened(Mutex<HashMap<String, PathBuf>>);
 
 /// R8.5: when session.json was last written because a window moved or was resized (to write at most once a second).
 struct LastMove(Mutex<Instant>);
+
+/// R10.4: the Appearance last given to the app (`None` before the first time).
+#[derive(Default)]
+struct Applied(Mutex<Option<appearance::Choice>>);
 
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
@@ -337,11 +342,14 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
 /// R9.3: what the page may ask the app, by navigating to its own server's `/_desktop/...`:
 /// - `/_desktop/open-project?path=P`: show project folder P, if it is in the recent list (a folder the user opened
 ///   before): focus its window if one is open, else open it in a new window;
-/// - `/_desktop/open-folder`: the Open Folder dialog, as File > Open Folder….
+/// - `/_desktop/open-folder`: the Open Folder dialog, as File > Open Folder…;
+/// - `/_desktop/appearance`: Settings > Appearance changed: apply it to the app (R10.4).
 /// Anything else is ignored. The worst a request can do is what the user can do from the File menu.
 fn desktop_request(app: &AppHandle, url: &Url) {
     match url.path() {
         "/_desktop/open-folder" => pick_folder(app),
+        // R10.4: the page saved a new Appearance; the shell reads it from the file (never from the request).
+        "/_desktop/appearance" => apply_appearance(app),
         "/_desktop/open-project" => {
             let Some(path) = url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()) else { return };
             let known = app.state::<RecentState>().0.lock().unwrap().find(&path).cloned();
@@ -475,6 +483,31 @@ fn recent_list(app: AppHandle) -> Vec<RecentView> {
 #[tauri::command]
 fn open_recent(app: AppHandle, path: String) {
     open_recent_path(&app, &path);
+}
+
+/// R10.4, start window: the Appearance choice ("system", "light" or "dark"), so its page matches the others.
+#[tauri::command]
+fn appearance() -> &'static str {
+    appearance::load(app_dir().as_deref()).name()
+}
+
+/// R10.4: give the native parts (title bars, menus, dialogs) the Appearance chosen in the reader's Settings, and
+/// tell the start window. Called at launch, when a page saves a new choice (`/_desktop/appearance`) and when a
+/// window gets the focus (the file may have changed meanwhile, e.g. from the browser version of the reader).
+fn apply_appearance(app: &AppHandle) {
+    let choice = appearance::load(app_dir().as_deref());
+    {
+        let state = app.state::<Applied>();
+        let mut applied = state.0.lock().unwrap();
+        if *applied == Some(choice) {
+            return; // unchanged (the usual case when a window just gets the focus)
+        }
+        *applied = Some(choice);
+    }
+    app.set_theme(choice.window_theme());
+    if let Some(start) = app.get_webview_window(START) {
+        let _ = start.eval("window.dispatchEvent(new Event('mdqr-appearance'))");
+    }
 }
 
 /// R8.2, start window: Remove (for a missing path, or any entry).
@@ -752,6 +785,13 @@ pub fn run() {
         println!("{}", serde_json::json!({"open": open, "skipped": skipped}));
         std::process::exit(0);
     }
+    if args.first().map(String::as_str) == Some("--appearance-check") {
+        // R10.4: the Appearance the shell reads from the app folder, and the window theme it gives (JSON, for tests).
+        let choice = appearance::load(app_dir().as_deref());
+        let window = choice.window_theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" });
+        println!("{}", serde_json::json!({"theme": choice.name(), "window": window}));
+        std::process::exit(0);
+    }
     if args.first().map(String::as_str) == Some("--app-dir") {
         // R8.1: the folder the shell uses, for the test that compares it with the Python server's.
         println!("{}", serde_json::json!({"dir": app_dir().map(|d| d.to_string_lossy().into_owned())}));
@@ -771,6 +811,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecars::default())
         .manage(Opened::default())
+        .manage(Applied::default())
         .manage(LastMove(Mutex::new(Instant::now())))
         .manage(RecentState(Mutex::new(Recent::load(app_dir().as_deref()))))
         .menu(build_menu)
@@ -782,8 +823,9 @@ pub fn run() {
             id if id.starts_with("recent-") => on_recent_menu(app, id),
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent])
+        .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent, appearance])
         .setup(move |app| {
+            apply_appearance(app.handle()); // R10.4: before the first window, so it opens in the right colours
             refresh_recent_menu(app.handle());
             match initial.clone() {
                 Some(path) => open_path(app.handle(), path),
@@ -819,6 +861,8 @@ pub fn run() {
                     let quitting = others == 0 && !cfg!(target_os = "macos");
                     save_session(app, if quitting { None } else { Some(window.label()) });
                 }
+                // R10.4: the Appearance may have changed elsewhere (another reader, the browser version).
+                WindowEvent::Focused(true) => apply_appearance(window.app_handle()),
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if is_document => {
                     let app = window.app_handle();
                     let due = {

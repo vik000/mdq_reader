@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-14. R8 merged (PR 70). R9 Activity bar and explorers (asked for by Victor 2026-12-13, inserted before dark mode; later Roadmap 2 epics move down by one) built on branch `r9` (R9.1-R9.6); final PR r9 -> main waiting for Victor's review and a Mac run.
+**Last update:** 2026-12-15. R10 Dark mode built on branch `r10` (feature PRs 86-89); final PR r10 -> main awaiting review and a Mac run. The Roadmap 2 doc now uses this numbering (R8-R24).
 
 ## Milestones
 
@@ -16,7 +16,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6 Packages | done | F20, F21: done in mdq 0b20746 (E7.1-E7.3, PackageFS E8.1c); no change needed |
 | R7 Tauri app | done | none (thin shell around the Python server; see DECISIONS.md R7 plan) |
 | R8 Desktop polish (Roadmap 2) | done | none |
-| R9 Activity bar and explorers | done on branch `r9` (review pending) | none |
+| R9 Activity bar and explorers | done | none |
+| R10 Dark mode | built on branch `r10`, review pending | none |
 
 ## R1 features
 
@@ -138,4 +139,15 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9.8 WebKit drop fix: dropped files read with getAsFile(), entries only for folders | done | | 0 |
 | R9.9-R9.11 Mac fixes: tests use their own app folder; not-reopened message after the windows exist, and said once | done | | 0 |
 | R9.13 Start window: a long Recent path no longer pushes the content off to the right | done | | 0 |
+| **Total** | | | **0** |
+
+## R10 features (Roadmap 2: Dark mode)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R10.1 Colour tokens: every page colour is a variable in `theme.css`, light set unchanged, dark set by `data-theme` | done | | 0 |
+| R10.2 Appearance setting: Light, Dark or System in Settings (`appearance.json`); applied before the first paint; other windows follow on focus | done | | 0 |
+| R10.3 Rich content in both themes: every sample text passes WCAG AA in light and dark; KaTeX takes the text colour; Mermaid redrawn in its dark theme on a switch; images untouched | done | | 0 |
+| R10.4 Desktop follows: title bars, menus, dialogs and the start window use the Appearance (`appearance.json`, read by the shell) | done | | 0 |
+| R10.5 Gate: full suite (1,214 passed on Linux, Chromium), contrast checks, security review, docs | done | | 0 |
 | **Total** | | | **0** |

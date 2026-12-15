@@ -7,6 +7,7 @@ Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
 - `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
 - `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
+- `GET /api/appearance`, `PUT /api/appearance`: Light, Dark or System (R10.2); `GET /` starts the page in it.
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
@@ -38,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
+from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
@@ -120,6 +122,14 @@ class SettingsRequest(BaseModel):
     trusted_hosts: list[Host] = Field(default_factory=list, max_length=256)
     timeout: Annotated[int, Field(strict=True, ge=1, le=3600)] = 10
     max_bytes: Annotated[int, Field(strict=True, ge=1, le=1 << 30)] = 1 << 20
+
+
+class AppearanceRequest(BaseModel):
+    """R10.2: the theme chosen in Settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    theme: Literal["system", "light", "dark"]
 
 
 class PermissionRequest(BaseModel):
@@ -228,9 +238,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                           for e in exc.errors()[:5])
         return JSONResponse({"error": {"code": "MDQ_READER_BAD_REQUEST", "message": where}}, status_code=422)
 
+    appearance = Appearance(user.folder)  # R10.2
+
     @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+    def index() -> Response:
+        # R10.2: the page starts in the chosen theme (no white flash before the first request). `theme.js` turns
+        # "system" into light or dark before the first paint. The value is one of three fixed words.
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        html = page.replace('<html lang="en">', f'<html lang="en" data-theme-choice="{appearance.load()}">', 1)
+        return Response(html, media_type="text/html")
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
@@ -414,6 +430,17 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "grants": [{"document": _shown_document(g.document), "key": g.document, "hosts": list(g.hosts),
                         "granted_at": g.granted_at} for g in sorted(user.grants().values(), key=lambda g: g.document)],
         }
+
+    @app.get("/api/appearance")
+    def get_appearance() -> dict[str, object]:
+        """R10.2: the theme choice: "system" (follow the computer), "light" or "dark"."""
+        # `desktop`: the page tells the app when the choice changes (`/_desktop/appearance`, R10.4)
+        return {"theme": appearance.load(), "stored": user.folder is not None, "desktop": desktop}
+
+    @app.put("/api/appearance")
+    def put_appearance(req: AppearanceRequest) -> dict[str, object]:
+        appearance.save(req.theme)
+        return get_appearance()
 
     @app.get("/api/settings")
     def get_settings() -> dict[str, object]:

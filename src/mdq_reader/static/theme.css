@@ -1,0 +1,43 @@
+/* R10.1 colour tokens. Every colour of the page is one of these, shared by the page (app.css, rich.css) and by
+   `mdq-reader render`'s standalone page. [data-theme] on <html> picks the set (set before the first paint, R10.2);
+   the light set is the look the reader always had. */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fff;
+  --fg: #1f2328;
+  --muted: #57606a;
+  --line: #d0d7de;
+  --bg-soft: #f6f8fa;
+  --bg-activity: #e9edf1;
+  --hover: #eaeef2;
+  --selected: #ddf4ff;
+  --focus-ring: #b6e3ff;
+  --bad: #cf222e;
+  --bad-soft: #fff5f5;
+  --on-bad: #fff;
+  --accent: #0969da;
+  --warn: #8f6000; /* R10.3: was #9a6700, 4.44:1 on a warning callout; now AA */
+  --good: #1a7f37;
+  --purple: #8250df;
+  --mark: #fff8c5;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --fg: #e6edf3;
+  --muted: #9198a1;
+  --line: #3d444d;
+  --bg-soft: #151b23;
+  --bg-activity: #010409;
+  --hover: #262c36;
+  --selected: #152a45;
+  --focus-ring: #1f4f8f;
+  --bad: #f85149;
+  --bad-soft: #2d1517;
+  --on-bad: #0d1117;
+  --accent: #4493f8;
+  --warn: #d29922;
+  --good: #3fb950;
+  --purple: #ab7df8;
+  --mark: #4d3c0f;
+}

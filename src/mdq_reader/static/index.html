@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mdq-reader</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/theme.css">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/rich.css">
 <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
@@ -19,7 +21,7 @@
   <button id="mdqr-data-toggle" type="button" aria-pressed="true" title="Show or hide the document's inputs, variables and calculations (D)">Data</button>
   <button id="mdqr-view-source" type="button" title="Show the document's source (S)">Source</button>
   <button id="mdqr-reload" type="button" title="Compile and render again (R)">Reload</button>
-  <button id="mdqr-settings-toggle" type="button" aria-pressed="false" title="Network settings, approved documents and audit log (,)">Settings</button>
+  <button id="mdqr-settings-toggle" type="button" aria-pressed="false" title="Appearance, network settings, approved documents and audit log (,)">Settings</button>
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
@@ -68,6 +70,15 @@
         <h2>Settings</h2>
         <button id="mdqr-settings-close" type="button" title="Back to the document (Esc)">Back to document</button>
       </div>
+      <form id="mdqr-appearance" class="settings-form" aria-label="Appearance">
+        <fieldset>
+          <legend>Appearance</legend>
+          <label><input type="radio" name="theme" value="system"> <b>System</b>: follow the computer (default)</label>
+          <label><input type="radio" name="theme" value="light"> <b>Light</b></label>
+          <label><input type="radio" name="theme" value="dark"> <b>Dark</b></label>
+        </fieldset>
+        <p id="mdqr-appearance-note" class="note" role="status"></p>
+      </form>
       <form id="mdqr-settings-form" class="settings-form">
         <fieldset>
           <legend>Network</legend>

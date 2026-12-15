@@ -1463,3 +1463,78 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   minmax(0, 1fr)`): the column is the window's width and long paths are cut with "…". Test: tests/test_r9_13.
 - R9.12 (re-applying the window size) was a wrong guess and is removed. R9.10 (the message after the windows)
   stays: harmless, and the message no longer covers a half-built window.
+
+## R10 plan (Dark mode)
+- Numbering: R9 became the activity bar (inserted 2026-12-14), so the Roadmap 2 doc's "R9 Dark mode" is R10 here,
+  and every later doc epic moves down by one (the doc is renumbered to match).
+- Features as in the doc: R10.1 colour tokens, R10.2 Appearance setting, R10.3 rich content in both themes,
+  R10.4 desktop follows, R10.5 gate. No mdq change, no new package, CSP unchanged.
+
+## R10.1 Colour tokens
+- All colours live in `static/theme.css`: one light set (exactly the old colours, so light screenshots of the
+  samples are pixel-identical apart from the "Rendered" time) and one dark set, chosen by `data-theme` on
+  `<html>`. `color-scheme` follows, so form controls and scroll bars match.
+- `app.css` and `rich.css` hold no colour literal any more (a test checks). `mdq-reader render`'s standalone page
+  includes theme.css (light only) so rich.css keeps its colours there.
+- Dark palette: GitHub-like dark greys with brighter accent, red, green, yellow and purple, chosen for WCAG AA on
+  the dark background (checked in R10.3/R10.5).
+
+## R10.2 Appearance setting
+- Settings > Appearance: System (default, follows the computer live), Light or Dark. A change applies at once and
+  is saved; there is no Save button for it.
+- Stored in `appearance.json` in the user's folder (`{"version": 1, "theme": ...}`), not in settings.json: that
+  file is the network policy, where a damaged file means "network off"; a damaged appearance file means "system".
+  `GET/PUT /api/appearance` (token required like every /api route).
+- **No white flash**: `GET /` writes the choice into `<html data-theme-choice="...">` (one of three fixed words),
+  and `static/theme.js`, a classic script at the top of `<head>`, turns it into `data-theme` before anything is
+  drawn ("system" through `prefers-color-scheme`). Not localStorage: each desktop window has its own server port,
+  so its own storage.
+- Other windows pick up a change when they are focused (they ask the server again).
+
+## R10.3 Rich content in both themes
+- Mermaid draws with its "neutral" theme on a light page and its "dark" theme on a dark one. Pictures are SVG
+  images (R3.6), so CSS can't recolour them: on a theme switch the page draws the shown diagrams again from their
+  kept source, swaps each image and releases the old blob. `data-rich` says `pending` meanwhile (tests wait for
+  it). A diagram's own `%%{init}%%` still can't pick the theme (`theme` is in Mermaid's `secure` list); tested.
+- KaTeX already uses `currentColor`; its error red is now the theme's `--bad` (`errorColor: "var(--bad)"`, set as
+  a style property by KaTeX, which the CSP allows). Light errors move from #cc0000 to #cf222e.
+- Links in dark documents use `--accent`; light keeps the browser's own link colours (unchanged look).
+- Contrast is checked in the browser, not by token pairs: every visible text of 13 sample documents, light and
+  dark, against what is really behind it (ancestor backgrounds and opacity painted on a 1x1 canvas), WCAG AA
+  (4.5:1, 3:1 for large text). Disabled controls are exempt (as in WCAG). Encrypted and problem samples are left
+  out (they show cards already covered by the other samples).
+- Sacrifice: light `--warn` goes from #9a6700 to #8f6000. The old one gave 4.44:1 for a warning callout's title on
+  its own tint. This is the only change to the light look.
+- Images in documents are never filtered, dimmed or given a background in either theme (tested).
+
+## R10.4 Desktop follows the Appearance
+- The server stays the only writer of `appearance.json` (R10.2). The shell only reads it (`appearance.rs`, same
+  tolerance: missing or damaged means System) and calls Tauri's app-wide `set_theme`: Light, Dark, or `None` for
+  System (follow the computer). That colours the title bars, menus and dialogs; on macOS it also sets the
+  appearance the windows' web views report, so `prefers-color-scheme` agrees with the page.
+- When: at launch, before the first window; when a page saves a new choice; and when any window gets the focus
+  (another reader or the browser version may have changed the file). Unchanged choices are skipped.
+- How a page tells the app: `/_desktop/appearance` (the R9.3 mechanism; the shell reads the file, the request
+  carries nothing). The page only asks when the server says it runs in the app (`desktop` in
+  `GET /api/appearance`). `askDesktop` moved from projects.js to a shared `desktop.js`.
+- The start window gets one more command, `appearance` (capabilities/start.json; document windows still have
+  none). The shell tells it about a change with an `mdqr-appearance` event. Its colours come from `color-scheme`
+  (the system's own light and dark), plus a lighter blue for the drop highlight in dark.
+- Existing tests edited on purpose: test_r7_3_shell's exact permission list (+`allow-appearance`), and
+  test_r10_2's `/api/appearance` answer (+`desktop`).
+- Not done: a View > Appearance menu (Settings is the one place to choose); Windows not tried.
+
+## R10.5 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit skipped here, run on the Mac): 1,214 passed after two
+  fixes found by the gate: `appearance.py` read JSON without `parse_float=Decimal` (the R4.6 no-floats rule), and
+  an R10.4 test left a request route behind that a late focus refresh could trip over.
+- Security review of R10:
+  - No CSP change: themes are an attribute and CSS variables. KaTeX's error colour is set through the CSSOM
+    (already allowed by `style-src-attr`), not inline markup.
+  - `appearance.json` is written only by the server, from a closed list (`Literal`, extra keys refused); the
+    first-paint attribute is injected from that list only, never from the request. Damaged file: System.
+  - Mermaid: `theme` stays in `secure`, so a document cannot pick colours or CSS (tested with a forest directive).
+    Redrawing reuses the same sanitising path (`withInertStyles`, `sized`) and releases old blob URLs.
+  - Desktop: `/_desktop/appearance` carries nothing; the shell re-reads the file. The start window's new
+    `appearance` command returns one of three words. Document windows still have no capability.
+- Mac to check by hand: WebKit tests, title bar and start window in dark, System following macOS live.

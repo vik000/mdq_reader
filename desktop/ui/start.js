@@ -47,3 +47,12 @@ async function showRecent() {
 }
 
 showRecent();
+
+// R10.4: the Appearance chosen in the reader's Settings. The app tells this page when it changes.
+async function showAppearance() {
+  const theme = await invoke("appearance");
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme; // System: the computer's (color-scheme: light dark)
+}
+window.addEventListener("mdqr-appearance", showAppearance);
+showAppearance();

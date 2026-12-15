@@ -29,6 +29,8 @@ ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
 # The reader page's stylesheet for rich content (callouts, details, columns...), so the standalone page shows
 # them too. Maths and diagrams need scripts, which this page never runs: they stay as their source text.
 _RICH_CSS = (files("mdq_reader") / "static" / "rich.css").read_text(encoding="utf-8")
+# R10.1: rich.css takes its colours from the tokens (always the light set here: no theme switching).
+_THEME_CSS = (files("mdq_reader") / "static" / "theme.css").read_text(encoding="utf-8")
 
 
 def _where(d: Diagnostic) -> str:
@@ -56,6 +58,6 @@ def page(title: str, body_html: str, diagnostics: Sequence[Diagnostic] = (), bas
     return (
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">\n'
-        f"{base}<title>{escape(title)}</title>\n<style>{_CSS}{_RICH_CSS}</style>\n</head>\n"
+        f"{base}<title>{escape(title)}</title>\n<style>{_THEME_CSS}{_CSS}{_RICH_CSS}</style>\n</head>\n"
         f"<body>\n{problems}<main>\n{body_html}</main>\n</body>\n</html>\n"
     )

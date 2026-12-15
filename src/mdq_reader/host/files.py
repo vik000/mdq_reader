@@ -13,15 +13,17 @@ Everything stays under the root, like the rest of the reader:
 """
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
-__all__ = ["MAX_COPY_BYTES", "MAX_NAME_BYTES", "Copied", "CopyError", "check_name", "make_folder", "save_file",
-           "target_folder", "unique_names"]
+__all__ = ["MAX_COPY_BYTES", "MAX_NAME_BYTES", "Copied", "CopyError", "check_name", "make_folder", "new_document",
+           "recent_documents", "save_file", "skeleton", "target_folder", "unique_names"]
 
 MAX_COPY_BYTES = 200 * 1024 * 1024  # one dropped file; bigger ones are refused, not cut short
 MAX_NAME_BYTES = 255  # the longest name most file systems allow
@@ -142,3 +144,71 @@ async def save_file(root: Path, folder: str, name: str, chunks: AsyncIterator[by
         Path(temp).unlink(missing_ok=True)
         raise
     return Copied(_relative(root, final), renamed)
+
+
+# --- R13.6 new documents ----------------------------------------------------------------------------------------
+
+NEW_SUFFIXES = (".mdq", ".md")
+DEFAULT_SUFFIX = ".mdq"
+
+
+def skeleton(name: str) -> bytes:
+    """The first text of a new document called `name` ("Trip notes.mdq"): a title, ready to type under."""
+    stem = name[: name.rfind(".")] if "." in name else name
+    if name.lower().endswith(".mdq"):
+        # a JSON string is a valid YAML scalar: a title with ":" or "#" stays one string
+        return f"---\ntitle: {json.dumps(stem, ensure_ascii=False)}\n---\n\n# {stem}\n\n".encode()
+    return f"# {stem}\n\n".encode()
+
+
+def new_document(root: Path, folder: str, name: str) -> Copied:
+    """Create the document `name` in `folder` with its first text. `name` without .mdq or .md gets .mdq. A name
+    that is taken is refused (unlike a drop, the user typed this name: a silent "name 2" would surprise)."""
+    parent = target_folder(root, folder)
+    name = name.strip()
+    if not name.lower().endswith(NEW_SUFFIXES):
+        name += DEFAULT_SUFFIX
+    check_name(name)
+    if ":" in name:
+        # mdq reads "a:b" as a scheme or drive letter and refuses it, so such a document could not be opened
+        raise CopyError("MDQ_READER_BAD_NAME", f"a document name cannot have a colon: {name}")
+    final = parent / name
+    fd, temp = tempfile.mkstemp(prefix=TEMP_PREFIX, dir=parent)  # hidden: the Explorer never lists it
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(skeleton(name))
+            out.flush()
+            os.fsync(out.fileno())
+        os.chmod(temp, 0o644)
+        try:
+            # A hard link gives the complete file its name only if the name is free: never overwrites.
+            os.link(temp, final)
+        except FileExistsError:
+            raise CopyError("MDQ_READER_NAME_TAKEN", f"there is already a file called {name} here", status=409)
+        except OSError:
+            # A file system without hard links: claim the name (O_EXCL), then move the full file over it.
+            try:
+                fd2 = os.open(final, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            except FileExistsError:
+                raise CopyError("MDQ_READER_NAME_TAKEN", f"there is already a file called {name} here",
+                                status=409) from None
+            os.close(fd2)
+            os.replace(temp, final)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+    return Copied(_relative(root, final), renamed=False)
+
+
+def recent_documents(root: Path, paths: list[str], limit: int = 15) -> list[dict[str, object]]:
+    """The `limit` most recently changed of `paths` (root-relative documents): [{path, changed}] newest first,
+    `changed` as `YYYY-MM-DDTHH:MM:SSZ`."""
+    root = Path(root).resolve()
+    found: list[tuple[int, str]] = []
+    for path in paths:
+        try:
+            found.append((os.stat(root / path, follow_symlinks=False).st_mtime_ns, path))
+        except OSError:
+            continue
+    found.sort(reverse=True)
+    return [{"path": p, "changed": datetime.fromtimestamp(ns // 1_000_000_000, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            for ns, p in found[:limit]]

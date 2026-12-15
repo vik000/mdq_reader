@@ -192,7 +192,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13.3 Save (Cmd+S) as a new version with a note; unsaved marker; drafts kept and offered back | done | | 0 |
 | R13.4 Watch files: live reload when a file changes on disk; with unsaved edits, keep mine or reload theirs | done | | 0 |
 | R13.5 Other files: edit the document's imports and data files in the same editor | done | | 0 |
-| R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | todo | | 1 |
+| R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | done | | 0 |
 | R13.7 Packages: edit a package member and save the package | todo | | 1 |
 | R13.8 Gate: full suite, security review, docs | todo | | 1 |
-| **Total** | | | **3** |
+| **Total** | | | **2** |

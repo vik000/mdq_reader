@@ -17,6 +17,7 @@ import { initDrop } from "./drop.js";
 import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
 import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
+import { initFiles, startNewDocument } from "./files.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -1187,6 +1188,11 @@ document.addEventListener("keydown", (e) => {
   // then the editor's host element)
   const target = e.composedPath()[0];
   const typing = target instanceof HTMLElement && target.closest("input, textarea, [contenteditable]");
+  if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === "KeyN") {
+    e.preventDefault(); // R13.6: New document (Cmd+Option+N; e.code, since Option+N types a dead key on a Mac)
+    startNewDocument();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s" && editing) {
     const handled = e.defaultPrevented; // the editor saved already (its own Mod-s)
     e.preventDefault(); // R13.3: Cmd+S saves wherever the focus is, never the browser's "Save page"
@@ -1230,6 +1236,20 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "Escape" && version !== null) {
     viewVersion(null);
   }
+});
+
+// R13.6: the Files view makes new documents; a new one opens in the editor, ready to type under its title.
+initFiles({
+  async onCreated(path) {
+    await loadTree();
+    await openDocument(path);
+    if (!editing) await openEdit();
+    const lines = (editor.text() || "").split("\n").length;
+    editor.goTo(lines, 1);
+    editor.focus();
+  },
+  onOpen: (path) => openDocument(path),
+  currentFolder: () => (currentPath && currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : ""),
 });
 
 // R9.5: drop files and folders on the Explorer to copy them into the project.

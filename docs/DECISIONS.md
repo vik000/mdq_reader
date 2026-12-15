@@ -1604,3 +1604,186 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Mac to check by hand: switching project in one window, Cmd+click and right-click, New project, the right pane
   and view switcher in WebKit.
 
+## R12 plan (Versions)
+- Victor asked to start the next epic (2026-12-15). D5 and D6 of the Roadmap 2 doc were open; the doc's
+  recommendations are used, so only R12.1 changes if Victor decides otherwise:
+  - D5: versions live beside the project in `.mdq-reader/versions/<file path>/` (like the R5 snapshots), also
+    for a package file.
+  - D6: a version is a save (with an optional note); no autosave.
+- The doc's R10.x feature numbers in the Versions tab are this epic's R12.1-R12.6.
+- R12 has no editor yet (R13 Source editing is next): the only thing that writes in R12 is Restore. The save API
+  is built and tested now so the editors use it from day one.
+- No mdq change: a version is rendered by giving mdq a file system that serves the version's bytes for the
+  document and the project's files for everything else (mdq's FileSystem is any object with `read(path)`).
+
+## R12.1 Version store
+- `host/versions.py` is the only code that writes a project file's content. Per file: `original` (the bytes
+  before the first change, copied once, read-only), `v0001`, `v0002`, ... (full copies, read-only) and
+  `index.json` (id, time, size, SHA-256, note).
+- Every write is temporary file, fsync, rename, in this order: the version's copy, the file, the index. A crash
+  before the file's rename leaves the old file and a valid index; an unlisted copy may stay and is overwritten by
+  the next save. A crash after it leaves the new file, which the next save keeps as "changed outside the reader".
+- A file changed by another program since the reader's last version is kept as a version before the next save
+  (note "changed outside the reader"), so saving never loses bytes the reader has not seen in its history.
+- What may be written: documents, metadata and data files (the source view's types) and whole packages, under
+  the root, reached without symbolic links, not hidden, existing already (the store never creates files).
+  A member of a package is never written on its own: the package is versioned whole, and an encrypted package's
+  versions are the same ciphertext (mdq has no package writer yet; editing members needs one, see R14 plan).
+- A damaged history (index unreadable, wrong shape, out of order, a copy whose SHA-256 no longer matches, a
+  symbolic link in its path) is reported and never repaired: saves to that file are refused until the folder is
+  moved away. Nothing in the reader deletes a version.
+- Sacrifice: versions are full copies (no deltas) and nothing is cleaned up yet. Open question (from the doc):
+  a size limit or a "delete old versions" action that always keeps the Original.
+- Sacrifice: if `index.json` is deleted by hand while copies remain, the next save starts a new history from the
+  kept `original`; later copies are overwritten. Deleting the folder is the user's way to start over.
+- On Windows, a directory cannot be fsynced; that step is skipped there (the rename itself is still atomic).
+
+## R12.2 Save API
+- `PUT /api/file?path=&base=&note=` with the raw bytes as the body (like R9.5's copies: no JSON, so a package's
+  bytes go as they are). `base` (required) is the SHA-256 the page loaded; `/api/source` now answers it as
+  `sha256` (of the whole file, also when the text shown was cut short; null for a member of a package).
+- A file changed on disk since it was loaded: 409 with `current` (its hash now) and nothing written. The page's
+  "keep mine or reload theirs" question belongs to the editor (R13), the first thing in the page that saves.
+- Sacrifice: the doc said "a file not used by the open document" is refused. The reader cannot list everything
+  a document reads without compiling it, and the source editor (R13) is meant to edit data files too, so the
+  rule is "a document, metadata or data file (or a whole package) of this project", with every other check kept
+  (root, no symbolic links, not hidden, exists, size limit, token, Host and Origin).
+- The package store forgets a saved package at once (it would be re-read anyway, as its size or time changes).
+
+## R12.3 Versions tab
+- Victor (2026-12-15): versions are a third tab of the right pane (Outline, Data, Versions), not a separate
+  panel. V opens it. Current first, then versions newest first, the Original last, with time, size and note.
+- Versions exist for every document, so the tab never opens the pane by itself: a document with no outline and
+  no data still opens with the pane closed (as in R11). D or V opens it on Versions then.
+- Clicking a version renders it read-only: `POST /api/render` with `version`. The bytes come from the version
+  store (checked against their SHA-256); mdq reads them through a file system that serves the version for the
+  document and the project as it is now for everything else (imports, data, rates, snapshots). So an older
+  version shows with today's data files: only the document's own text is from the past. Sacrifice, noted.
+- A document in a package shows the package's versions (the package is versioned whole) and renders the same
+  member from the older package; if the older package has no such member and the document was its entry, the
+  older package's entry is shown.
+- A banner says which version is shown ("Version 2 of <time>, read-only") with "Back to current"; Esc does the
+  same. Opening another document, or Back/Forward, always shows it as it is now. Viewing writes nothing.
+
+## R12.4 Compare
+- Tick two rows of the Versions tab (Current included) and Compare: the older one is "before", the newer one
+  "after", whatever order they were ticked in. The diff replaces the document view, like the source view; Esc or
+  "Back to document" closes it.
+- Python's `difflib.unified_diff` with 3 lines of context, line endings normalised (CRLF is not a change).
+  Removed and added lines are coloured with the theme's bad and good colours at 15%, so both themes work.
+- A package is compared member by member: text members as lines, other members only as "changed, not text";
+  added and removed members are listed. An encrypted package needs the key given this session (R6.4); a locked
+  one answers 409. At most 20,000 diff lines per answer; more is cut short and says so.
+- Comparing reads only.
+
+## R12.5 Restore
+- Every row but Current has Restore; the banner over a viewed version has "Restore this version". Both ask in
+  the Versions tab itself (no browser dialog, which would block the desktop window): "Restore <version> as a new
+  version? The current text stays in the history." Restore / Cancel.
+- `POST /api/versions/restore {path, version, base}`: the version's bytes (checked against their hash) are saved
+  like any other save, with the note "restored from the original" / "restored from version N". The history grows
+  by one; the Original and every other copy are untouched. `base` is the current hash from the list: if the file
+  changed on disk since, 409, nothing written, and the list is shown again (with "changed outside the reader").
+- After a restore the document is shown as it is now, the Explorer is refreshed and the status says which new
+  version was written. A package is restored whole.
+
+## R12.7 App icon
+- Victor (2026-12-15) chose concept L3 (a Q with a quill and inkwell, enlarged) and asked for it right after
+  the current epic. Added as the last feature of R12 rather than a new epic, so the later epics keep their
+  numbers.
+- Source: `desktop/icon-src/icon.png` (1024x1024, transparent margin, rounded tile and shadow drawn in) and
+  `icon.svg`. The SVG uses filters for its watercolour texture, so the platform icons are made from the PNG.
+- `scripts/make_icons.py` (Pillow, run with `uv run --with pillow`, never needed by the app) writes the PNG
+  sizes tauri.conf.json lists, `icon.icns` and `icon.ico`: the same files `cargo tauri icon` makes for these
+  entries, without installing tauri-cli. `scripts/make_app_icon.py`, which drew the old blue page icon, is gone.
+- macOS caches app icons: after installing the new build, the Dock may show the old icon until the app is
+  started again (or `killall Dock`).
+
+## R12.6 Gate
+- Full suite on Linux under xvfb + dbus (Chromium; WebKit on the Mac): 1,314 passed, 4 failed. Fixed:
+  - test_r12_3 (2): R12.5 added a Restore button to each row, so "the row's button" matched two. The tests now
+    click `button.version`. Edited on purpose.
+  - test_r4_6 (no floats in the reader's code): versions.js formatted sizes with `toFixed`. Sizes are now whole
+    KB / MB, integer arithmetic only.
+  - test_r5_6 tour: the permission card showed "network off" once under load; it passes alone and with the other
+    gates, unchanged code. Left as is; watch it on the Mac run.
+  After the fixes the failing files pass (with R12.4 and R12.5).
+- Security review of R12:
+  - Writes: only `host/versions.py` writes file content, only through `PUT /api/file` and the restore route,
+    both behind the token, Host and Origin checks. A cross-site page cannot send PUT or a JSON POST with the
+    token header without a preflight, which the server never grants.
+  - Paths: plain root-relative paths only (no `..`, no absolute paths, no hidden components, no backslashes); no
+    symbolic link on the way to the file or to its history; files must exist; types limited to the source
+    view's; package members refused. The history's folder is derived from that clean path, so a request can
+    never name `.mdq-reader/versions/...` itself (hidden).
+  - Version ids are `original` or `v` + 4 digits, checked by the request models; copies are checked against
+    their SHA-256 before use. A damaged history is never rewritten.
+  - The page builds the Versions tab, the banner and the diff with textContent only; no innerHTML, no browser
+    dialogs, no CSP change.
+  - Known limit: a local program racing the reader (swapping a folder for a link between the check and the
+    rename) is out of scope, as for R5 snapshots and R9.5 copies.
+
+## R12.8 Versions as diffs
+- Victor (2026-12-15): full copies bloat the history; keep the first and the latest whole and store diffs.
+  Done, with one addition: every 20th version (`CHECKPOINT`) also stays whole, so a chain of diffs is at most 19
+  long and one damaged diff cannot spoil the whole history (only the versions behind it, back to the previous
+  whole copy).
+- Reverse diffs, as RCS and git's packs do: the latest is always whole (fast to show, the one most restored);
+  each older version is `vNNNN.diff`, the lines that turn the NEXT version back into it. Format: JSON
+  `{"version": 1, "base": <sha256 of the next version>, "ops": [["=", from, to] | ["+", [lines]]]}`, from
+  `difflib.SequenceMatcher` over lines split with their line endings, so the bytes come back exactly (CRLF, no
+  final newline, any UTF-8). Every rebuilt version is checked against its SHA-256 at every step.
+- When a version is added, the previous latest becomes a diff only if it is not the original or a checkpoint,
+  both are UTF-8 text, and the diff is smaller than the copy. Packages (zip, age) stay whole: a line diff would
+  not shrink them.
+- Order: new version's copy, the file, the diff of the previous one, the index (which now says "diff"), and only
+  then the old whole copy is removed. A crash before the index leaves the whole copy listed; after it, only an
+  unused file. This is the one place the reader deletes a file in a history, and only once its replacement is
+  written and listed.
+- Index entries gain `"stored": "full" | "diff"`; an entry without it is whole (histories from R12.1-R12.7). The
+  index may not call the original or the latest a diff.
+- Robustness tests (test_r12_8_robustness.py): 25 random edit histories (adds, deletes, moves, line endings,
+  Unicode, restores, changes by another program) read back byte for byte throughout; a crash injected at every
+  rename of a save, for histories of 0, 1, 2, 19, 20 and 21 versions: the file is the old or the new bytes, the
+  history loads, every listed version reads back exactly, nothing listed before is lost, and the next save works.
+- Existing test edited on purpose: test_r12_1's index entry now includes `"stored"`.
+
+## R12.6 gate, second run (after R12.8)
+- Full suite on Linux: 1,370 passed, 1 failed: test_r5_3 permission prompt (the same failure as the R5.6 tour in
+  the first gate run). Not a flake: a real race, exposed because R12.3 makes the page do one more request on
+  every render. The Settings form was filled from the server AFTER it was shown; a choice made in between
+  (network On) was overwritten, and Save sent the old values. The form is now disabled (`aria-busy`) until the
+  saved settings are in. test_r5_3 passed 10 of 10 alone afterwards (failed 1 of 3 before).
+
+
+## R12.9 New Window (Cmd+N)
+- Victor asked where the start window went and what Cmd+N should do. The start window still exists but only showed
+  when no window was open (launch with nothing to reopen, Dock click), and Cmd+N did nothing.
+- Decision: File > New Window (Cmd/Ctrl+N) shows the start window, or focuses it if it is open. The start window gains
+  a "New project…" button (`start_new_project` command, allowed only for the start window). Cmd+Shift+N stays
+  New Project… so both routes lead to the same dialog.
+- `tests/test_r7_3_shell.py` edited on purpose: its expected permissions and command list now include
+  `start_new_project`.
+
+## R12.10 Activity bar icons
+- Victor (2026-12-15) picked distinct icons for the left bar: Projects = stacked layers (three offset sheets),
+  Explorer = a hierarchy (sitemap) diagram, Files = a page with a folded corner and a "+". Projects and Explorer
+  change now (a two-path change in `index.html`); Files arrives with its pane in R15 New documents.
+- Same 24px line style as the other icons; the Explorer tree's own file and folder icons are unchanged.
+
+## R12.11 WebKit: screenshots in tests tripped the CSP (test only)
+- Victor's Mac run: `test_diagrams_are_redrawn_when_the_theme_changes[webkit]` failed on three "Refused to apply a
+  stylesheet" errors. A diagnostic (branch `diag/r10-3-webkit`, not merged) showed the theme switch and the redraw log
+  nothing; every Playwright screenshot logged exactly one refusal in WebKit and none in Chromium.
+- Cause: Playwright hides the text caret during a screenshot by adding a `<style>` to the page (`caret="hide"`, the
+  default). Chromium adds it through the debugger, which bypasses the CSP; WebKit refuses it under `style-src 'self'`.
+  The app is not involved, and the CSP stays as it is.
+- Fix: `tests/test_r10_3_rich_dark.py` (edited on purpose) takes its screenshots with `caret="initial"`, so nothing
+  is added to the page. Any future screenshot in a WebKit test should do the same.
+
+## R12.12 WebKit screenshot refusals, second try (test only)
+- R12.11's `caret="initial"` did not help on Victor's Mac: WebKit logs one "Refused to apply a stylesheet" for every
+  Playwright screenshot, whatever the options. The app logs nothing while switching themes (diagnostic run).
+- Fix: `first_diagram()` in `tests/test_r10_3_rich_dark.py` (edited on purpose) now takes the watched page, notes how
+  many errors there were, takes the picture, waits 300 ms, and drops only that exact refusal from what was logged
+  meanwhile. Errors logged at any other moment still fail the test. The CSP is unchanged.

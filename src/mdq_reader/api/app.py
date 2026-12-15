@@ -16,6 +16,12 @@ Routes:
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
 - R6: a document inside a `.mdq` package has the path `<package>/<member>` everywhere (render, source, /doc/,
   permission, refresh); the package's own path opens its entrypoint.
+- `PUT /api/file`: save a file's new bytes (raw body) as a new version (R12.2); `base` is the hash the page
+  loaded, and a file changed on disk since gets 409 and nothing is written.
+- `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
+  the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
+- `POST /api/versions/restore`: write an older version back as a new one (R12.5); nothing is deleted.
+- `POST /api/versions/compare`: a line diff of two versions (R12.4); a package member by member.
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -41,6 +47,7 @@ from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
 from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
+from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
 from mdq_reader.host.mdq_adapter import (
@@ -60,6 +67,8 @@ from mdq_reader.host.packages import (
     Located,
     PackageStore,
     compile_document,
+    compile_version,
+    open_package,
     package_view,
     parse_identities,
 )
@@ -70,6 +79,7 @@ from mdq_reader.host.projects import list_projects
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
+from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -108,6 +118,8 @@ class RenderRequest(BaseModel):
     valuation: Annotated[str, StringConstraints(max_length=64)] | None = None
     # Keep the ```calc blocks' source in the document (calc source toggle, R4.5).
     show_calc: StrictBool = False
+    # R12.3: render an older version of the document ("original", "v0001", ...), read-only; None = as it is now.
+    version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")] | None = None
 
 
 Host = Annotated[str, StringConstraints(min_length=1, max_length=253)]
@@ -164,6 +176,29 @@ class LockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str
+
+
+VersionId = Annotated[str, StringConstraints(pattern=r"^(current|original|v\d{4})$")]
+
+
+class CompareRequest(BaseModel):
+    """R12.4: two versions of the file `path` is saved in; "current" is the file as it is now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    a: VersionId  # the older one, shown as removed lines
+    b: VersionId  # the newer one, shown as added lines
+
+
+class RestoreRequest(BaseModel):
+    """R12.5: write an older version back as a new version."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")]
+    base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]  # the file's hash as the page last saw it
 
 
 class RevokeRequest(BaseModel):
@@ -224,6 +259,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     if not root.is_dir():
         raise ValueError(f"root is not a directory: {root}")
     store = PackageStore(root)  # R6: packages opened once and kept while unchanged
+    versions = VersionStore(root, clock)  # R12: the only way the reader writes a file's content
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
@@ -287,9 +323,24 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         # R5.2: recorded source values are replayed offline; opening a document never fetches anything.
         snapshot = load_snapshot(root, path) if _inside(root, path) else None
         notes = tuple(d for d in (rates.problem, valuation_problem, snapshot and snapshot.problem) if d is not None)
-        _, outcome = compile_document(store, path, rich=rich, inputs=req.inputs, observations=rates.observations,
-                                      valuation=valuation.value, show_calc=req.show_calc,
-                                      snapshot=snapshot.entries if snapshot else ())  # mdq confines it to `root`
+        options: dict[str, object] = {
+            "rich": rich, "inputs": req.inputs, "observations": rates.observations, "valuation": valuation.value,
+            "show_calc": req.show_calc, "snapshot": snapshot.entries if snapshot else ()}
+        shown_version = None
+        if req.version is None:
+            _, outcome = compile_document(store, path, **options)  # mdq confines it to `root`
+        else:
+            # R12.3: an older version, read-only: the bytes come from the version store (checked against their
+            # hash), the rest of the project as it is now.
+            file = _versioned_file(path)
+            try:
+                old = versions.read(file, req.version)
+                shown_version = _version_answer(next(v for v in versions.history(file).versions
+                                                     if v.id == req.version))
+            except VersionError as e:
+                return {"path": path, "html": "", "version": None, "diagnostics": [asdict(Diagnostic(
+                    e.code, str(e), path=file, hint="The document as it is now is not affected."))]}
+            _, outcome = compile_version(store, path, old, **options)
         view = package_view(store, path)
         data = {
             "package": None if view is None else asdict(view),  # R6.3: the Package section (manifest, members)
@@ -308,6 +359,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "needs_refresh": list(outcome.needs_refresh),
             # R6.4: the document is in an encrypted package with no accepted key yet
             "needs_key": view is not None and view.state == "locked",
+            "version": shown_version,  # R12.3: the older version shown, or None (the document as it is now)
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
@@ -328,7 +380,107 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         except SourceError as e:
             return {"path": req.path, "text": None, "truncated": False,
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
-        return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": []}
+        # R12.2: the hash of the whole file as it is now, which a save sends back (None: not saved on its own,
+        # like a member of a package)
+        return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
+                "sha256": versions.fingerprint(src.path)}
+
+    def _version_answer(v: Version) -> dict[str, object]:
+        return {**asdict(v), "label": v.label}
+
+    def _version_error(e: VersionError) -> JSONResponse:
+        error: dict[str, object] = {"code": e.code, "message": str(e)}
+        if e.current is not None:
+            error["current"] = e.current  # 409: the hash the file has now
+        return JSONResponse({"error": error}, status_code=e.status)
+
+    @app.put("/api/file")
+    async def save(request: Request, path: str,
+                   base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")],
+                   note: Annotated[str, StringConstraints(max_length=500)] = "") -> JSONResponse:
+        """R12.2: write the request body as the new content of `path` (a document, data file or whole package of
+        this project). `base`: the SHA-256 the page loaded; if the file changed on disk since, 409 and nothing is
+        written. The first save keeps the original; every save is a new version (host/versions.py)."""
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_SAVE_BYTES:
+            return _version_error(VersionError("MDQ_READER_TOO_BIG", "the file is too big to save", status=413))
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_SAVE_BYTES:
+                return _version_error(VersionError("MDQ_READER_TOO_BIG", "the file is too big to save", status=413))
+        try:
+            version = versions.save(path, bytes(body), base=base, note=note)
+        except VersionError as e:
+            return _version_error(e)
+        store.forget(path)  # a package read before the save is not served from memory
+        return JSONResponse({"path": path, "sha256": version.sha256, "version": _version_answer(version)})
+
+    def _versioned_file(path: str) -> str:
+        """The file a document is saved in (R12.1): the document itself, or the whole package it is in."""
+        where = store.locate(path)
+        return where.package if where.package is not None else path
+
+    @app.get("/api/versions")
+    def list_versions(path: str) -> JSONResponse:
+        """R12.3: the versions of the file `path` (a document, or anything in a package) is saved in. Newest first,
+        the Original last. `current`: the file as it is now (its hash is what a restore saves against)."""
+        file = _versioned_file(path)
+        try:
+            h = versions.history(file)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({
+            "path": path, "file": file, "package": file != path,
+            "current": None if h.current is None else {"sha256": h.current, "size": h.size},
+            "changed_outside": h.changed_outside, "problem": h.problem,
+            "versions": [_version_answer(v) for v in reversed(h.versions)],
+        })
+
+    @app.post("/api/versions/restore")
+    def restore(req: RestoreRequest) -> JSONResponse:
+        """R12.5: save version `version` (the Original included) as a new version of the file `path` is saved in.
+        Like any save: 409 if the file changed on disk since the page listed it; the Original is never touched."""
+        file = _versioned_file(req.path)
+        try:
+            version = versions.restore(file, req.version, base=req.base)
+        except VersionError as e:
+            return _version_error(e)
+        store.forget(file)
+        return JSONResponse({"path": req.path, "file": file, "sha256": version.sha256,
+                             "version": _version_answer(version)})
+
+    @app.post("/api/versions/compare")
+    def compare(req: CompareRequest) -> JSONResponse:
+        """R12.4: what changed from version `a` to version `b`. Reads only; writes nothing."""
+        file = _versioned_file(req.path)
+        try:
+            history = versions.history(file)
+            labels = {v.id: v.label for v in history.versions} | {"current": "Current"}
+            for vid in (req.a, req.b):
+                if vid not in labels:
+                    raise VersionError("MDQ_READER_NO_VERSION", f"{file} has no version {vid!r}", status=404)
+            old, new = (versions.current(file) if vid == "current" else versions.read(file, vid)
+                        for vid in (req.a, req.b))
+        except VersionError as e:
+            return _version_error(e)
+        if store.locate(file).package != file:  # a document or data file: one text
+            files_a, files_b = {file: old}, {file: new}
+        else:
+            # A package is compared member by member, each opened as mdq opens it (a key the user gave is used).
+            cred = store.credential(file)
+            opened = [open_package(file, data, passphrase=cred.passphrase if cred else None,
+                                   identities=cred.identities if cred else ()) for data in (old, new)]
+            for o in opened:
+                if isinstance(o, Diagnostic):
+                    return JSONResponse({"error": {"code": o.code, "message": o.message}}, status_code=409)
+            files_a, files_b = ({m: o.read(m) or b"" for m in o.files} for o in opened)  # type: ignore[union-attr]
+        diffs, truncated = diff_files(files_a, files_b, lambda name: name.lower().endswith(TEXT_SUFFIXES))
+        return JSONResponse({
+            "path": req.path, "file": file,
+            "a": {"id": req.a, "label": labels[req.a]}, "b": {"id": req.b, "label": labels[req.b]},
+            "identical": not diffs, "truncated": truncated, "files": [asdict(d) for d in diffs],
+        })
 
     @app.get("/api/projects")
     def projects() -> dict[str, object]:

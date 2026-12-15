@@ -112,10 +112,21 @@ def diagram_themes(page) -> list[str]:
     return page.evaluate("[...document.querySelectorAll('img.mdq-diagram')].map((i) => i.dataset.theme)")
 
 
-def first_diagram(page) -> bytes:
-    """What the first diagram looks like (a blob: image can't be fetched under the page's CSP; a picture can)."""
+SCREENSHOT_REFUSAL = "Refused to apply a stylesheet because its hash"
+
+
+def first_diagram(w) -> bytes:
+    """What the first diagram looks like (a blob: image can't be fetched under the page's CSP; a picture can).
+    In WebKit, taking any Playwright screenshot logs one CSP style refusal, whatever the page does (R12.11/R12.12:
+    a diagnostic showed theme switches log nothing and each screenshot exactly one). Those refusals are dropped
+    here, and only those: anything the page logs outside a screenshot still fails the test."""
+    page = w.page
     expect(page.locator("img.mdq-diagram").first).to_have_js_property("complete", True)
-    return page.locator("img.mdq-diagram").first.screenshot()
+    before = len(w.errors)
+    picture = page.locator("img.mdq-diagram").first.screenshot(caret="initial")
+    page.wait_for_timeout(300)  # the console message arrives after the picture
+    w.errors[before:] = [e for e in w.errors[before:] if not e.startswith(SCREENSHOT_REFUSAL)]
+    return picture
 
 
 def released(page, url: str) -> bool:
@@ -130,20 +141,20 @@ def test_diagrams_are_redrawn_when_the_theme_changes(serve, open_page):
     rendered(w)
     count = len(diagram_themes(w.page))
     assert count >= 2 and set(diagram_themes(w.page)) == {"neutral"}
-    light = first_diagram(w.page)
+    light = first_diagram(w)
     old = w.page.evaluate("[...document.querySelectorAll('img.mdq-diagram')].map((i) => i.src)")
 
     w.page.emulate_media(color_scheme="dark")
     expect(w.page.locator("img.mdq-diagram[data-theme=dark]")).to_have_count(count)
     rendered(w)
-    assert first_diagram(w.page) != light
+    assert first_diagram(w) != light
     new = w.page.evaluate("[...document.querySelectorAll('img.mdq-diagram')].map((i) => i.src)")
     assert set(old).isdisjoint(new)
 
     w.page.emulate_media(color_scheme="light")
     expect(w.page.locator("img.mdq-diagram[data-theme=neutral]")).to_have_count(count)
     rendered(w)
-    assert first_diagram(w.page) == light
+    assert first_diagram(w) == light
     assert w.errors == []
     assert released(w.page, old[0])  # the first light pictures were let go (logs a load error, so checked last)
 
@@ -169,7 +180,7 @@ def test_a_document_cannot_pick_the_diagram_theme(serve, open_page, tmp_path):
         w.page.reload()
         rendered(w)
         assert diagram_themes(w.page) == ["dark"]
-        looks.append(first_diagram(w.page))
+        looks.append(first_diagram(w))
     assert looks[0] == looks[1]
 
 

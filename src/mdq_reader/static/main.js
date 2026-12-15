@@ -14,6 +14,7 @@ import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
+import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -42,6 +43,17 @@ const ui = {
   right: document.getElementById("mdqr-right"),
   tabOutline: document.getElementById("mdqr-tab-outline"),
   tabData: document.getElementById("mdqr-tab-data"),
+  tabVersions: document.getElementById("mdqr-tab-versions"), // R12.3
+  versions: document.getElementById("mdqr-versions"),
+  versionBanner: document.getElementById("mdqr-version-banner"),
+  versionText: document.getElementById("mdqr-version-text"),
+  versionBack: document.getElementById("mdqr-version-back"),
+  versionRestore: document.getElementById("mdqr-version-restore"), // R12.5
+  compare: document.getElementById("mdqr-compare"), // R12.4
+  compareTitle: document.getElementById("mdqr-compare-title"),
+  compareNote: document.getElementById("mdqr-compare-note"),
+  compareBody: document.getElementById("mdqr-compare-body"),
+  compareClose: document.getElementById("mdqr-compare-close"),
   calc: document.getElementById("mdqr-calc"),
   settings: document.getElementById("mdqr-settings"),
   settingsToggle: document.getElementById("mdqr-activity-settings"), // R11.2: the gear at the bottom of the activity bar
@@ -66,8 +78,12 @@ const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
 // last picked is remembered on this computer (localStorage); a document that waits for values opens Data.
 let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
 const TAB_KEY = "mdq-reader-right-tab";
-let rightTab = localStorage.getItem(TAB_KEY) === "outline" ? "outline" : "data";
+const RIGHT_TABS = ["outline", "data", "versions"];
+let rightTab = RIGHT_TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "data";
 let outlineAvailable = false;
+// R12.3: the older version shown ("original", "v0001", ...), read-only; null = the document as it is now. Not kept
+// across documents: opening another document (or going Back) shows it as it is now.
+let version = null;
 // R4.4: the valuation time for currency conversions, for every document in this tab; null = latest observation.
 let valuation = sessionStorage.getItem("mdq-reader-valuation");
 
@@ -99,18 +115,27 @@ function applyInputs(path, values) {
   return load({ keepScroll: true });
 }
 
+/** The right pane's tab to show: the one picked, if this document has it, else Data or Outline. Versions (R12.3)
+ *  exist for every document, so they are shown only when picked: a document with no outline and no data opens
+ *  with the pane closed, as before. */
+function visibleTab() {
+  const available = { outline: outlineAvailable, data: dataAvailable, versions: currentPath !== null };
+  return available[rightTab] ? rightTab : RIGHT_TABS.find((t) => available[t] && t !== "versions") || null;
+}
+
 function updateDataPanel() {
-  const available = { outline: outlineAvailable, data: dataAvailable };
-  const tab = available[rightTab] ? rightTab : available.data ? "data" : available.outline ? "outline" : null;
+  const available = { outline: outlineAvailable, data: dataAvailable, versions: currentPath !== null };
+  const tab = visibleTab();
   ui.right.hidden = !(dataShown && tab);
   ui.outline.hidden = tab !== "outline";
   ui.data.hidden = tab !== "data";
-  for (const [name, button] of [["outline", ui.tabOutline], ["data", ui.tabData]]) {
+  ui.versions.hidden = tab !== "versions";
+  for (const [name, button] of [["outline", ui.tabOutline], ["data", ui.tabData], ["versions", ui.tabVersions]]) {
     button.setAttribute("aria-selected", String(tab === name));
     button.disabled = !available[name];
   }
-  ui.dataToggle.setAttribute("aria-pressed", String(dataShown));
-  ui.dataToggle.disabled = !tab;
+  ui.dataToggle.setAttribute("aria-pressed", String(dataShown && tab !== null));
+  ui.dataToggle.disabled = !tab && !available.versions;
 }
 
 /** R11.1: show a tab of the right pane (opening the pane). `remember`: the user picked it. */
@@ -123,6 +148,10 @@ function showRightTab(tab, { remember = true } = {}) {
 }
 
 function toggleData() {
+  if (visibleTab() === null) {
+    if (currentPath !== null) showRightTab("versions", { remember: false }); // R12.3: the only tab this document has
+    return;
+  }
   dataShown = !dataShown;
   sessionStorage.setItem("mdq-reader-data", dataShown ? "shown" : "hidden");
   updateDataPanel();
@@ -556,7 +585,7 @@ async function load({ keepScroll = false, anchor = null } = {}) {
   try {
     const asked = currentPath;
     const result = await renderDocument(currentPath, mode, {
-      inputs: inputsFor(currentPath), valuation, showCalc,
+      inputs: inputsFor(currentPath), valuation, showCalc, version,
     });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
@@ -597,6 +626,8 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     else showDocument(result.html);
     showOutline();
     markCurrentFile();
+    showVersionBanner(result.version || null);
+    showVersions(result.path, version);
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
     ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
     // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
@@ -627,6 +658,8 @@ function remember(push, anchor) {
 export async function openDocument(path, anchor = null) {
   closeSource();
   closeSettings();
+  closeCompare();
+  version = null; // R12.3: another document is shown as it is now
   currentPath = path;
   remember(true, anchor);
   await load({ anchor });
@@ -639,6 +672,8 @@ window.addEventListener("popstate", (e) => {
   if (state.path !== currentPath) {
     closeSource();
     closeSettings();
+    closeCompare();
+    version = null;
     currentPath = state.path;
     load({ anchor: state.anchor });
   } else if (state.anchor) {
@@ -677,6 +712,60 @@ function onDocumentLink(e) {
 ui.doc.addEventListener("click", onDocumentLink);
 ui.doc.addEventListener("auxclick", onDocumentLink);
 
+// --- R12.3 versions: an older version is shown read-only, with a banner ------------------------------------
+
+function showVersionBanner(shown) {
+  ui.versionBanner.hidden = shown === null;
+  document.body.classList.toggle("mdqr-old-version", shown !== null);
+  if (shown === null) return;
+  const note = shown.note ? ` (${shown.note})` : "";
+  ui.versionText.textContent = `${shown.label} of ${when(shown.at)}${note}, read-only.`;
+}
+
+/** Show version `id` of the current document ("original", "v0001", ...); null = the document as it is now. */
+function viewVersion(id) {
+  closeSource();
+  closeSettings();
+  closeCompare();
+  version = id;
+  return load();
+}
+
+/** R12.4: what changed from version `a` to `b`, in place of the document. */
+function openCompare(a, b) {
+  closeSource();
+  closeSettings();
+  ui.doc.hidden = true;
+  ui.compare.hidden = false;
+  window.scrollTo(0, 0);
+  return showCompare({ body: ui.compareBody, title: ui.compareTitle, note: ui.compareNote }, currentPath, a, b);
+}
+
+function closeCompare() {
+  if (ui.compare.hidden) return;
+  ui.compare.hidden = true;
+  ui.doc.hidden = false;
+}
+
+/** R12.5: a version was written back: show the document as it is now, with the new version listed. */
+function restored(saved) {
+  closeCompare();
+  version = null;
+  loadTree();
+  return load({ keepScroll: true }).then(() => {
+    ui.status.textContent = `Restored as ${saved.label}`;
+  });
+}
+
+initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare, onRestored: restored });
+ui.versionRestore.addEventListener("click", () => {
+  if (version === null) return;
+  showRightTab("versions");
+  restoreShown(version);
+});
+ui.compareClose.addEventListener("click", closeCompare);
+ui.versionBack.addEventListener("click", () => viewVersion(null));
+
 function reload() {
   loadTree();
   if (!ui.source.hidden && shownSource) openSource(...shownSource);
@@ -702,6 +791,7 @@ setMode(mode);
 ui.dataToggle.addEventListener("click", toggleData);
 ui.tabOutline.addEventListener("click", () => showRightTab("outline"));
 ui.tabData.addEventListener("click", () => showRightTab("data"));
+ui.tabVersions.addEventListener("click", () => showRightTab("versions"));
 ui.calc.setAttribute("aria-pressed", String(showCalc));
 ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
@@ -728,10 +818,17 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === ",") {
     e.preventDefault();
     toggleSettings();
+  } else if (e.key === "v") {
+    e.preventDefault();
+    if (currentPath) showRightTab("versions"); // R12.3
   } else if (e.key === "Escape" && !ui.source.hidden) {
     closeSource();
+  } else if (e.key === "Escape" && !ui.compare.hidden) {
+    closeCompare();
   } else if (e.key === "Escape" && !ui.settings.hidden) {
     closeSettings();
+  } else if (e.key === "Escape" && version !== null) {
+    viewVersion(null);
   }
 });
 

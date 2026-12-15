@@ -162,6 +162,21 @@ def _target(root: str | os.PathLike[str], path: str, package: Package | None) ->
     return member or package.entrypoint, package._fs, package.path + "/"
 
 
+class _Replaced:
+    """R12.3: the project's files as mdq reads them, except the ones in `files`, which are served from memory (an
+    older version of the document). Any object with `read(path)` is an mdq file system; mdq still confines every
+    other read to the root through DirectoryFS."""
+
+    def __init__(self, base: object, files: Mapping[str, bytes]) -> None:
+        self._base = base
+        self._files = dict(files)
+
+    def read(self, path: str) -> bytes | None:
+        if path in self._files:
+            return self._files[path]
+        return self._base.read(path)  # type: ignore[attr-defined]
+
+
 def _prefixed(d: Diagnostic, prefix: str) -> Diagnostic:
     if not prefix or d.path is None:
         return d
@@ -171,7 +186,8 @@ def _prefixed(d: Diagnostic, prefix: str) -> Diagnostic:
 def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bool = True,
                  inputs: Mapping[str, str] | None = None, observations: Sequence[Mapping[str, str]] = (),
                  valuation: str | None = None, show_calc: bool = False,
-                 snapshot: Sequence[Mapping[str, object]] = (), package: Package | None = None) -> Outcome:
+                 snapshot: Sequence[Mapping[str, object]] = (), package: Package | None = None,
+                 replaced: Mapping[str, bytes] | None = None) -> Outcome:
     """Compile the document `path` (relative to `root`, `/`-separated) offline.
 
     `rich`: keep MDQ's rich constructs for the rich renderer (profile `rich`, when this mdq has it); False gives
@@ -190,6 +206,10 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
     File access is confined to `root` by mdq itself: absolute paths, `..` escapes and symlinks leading out are
     reported as MDQ_SECURITY_DENIED. Problems in the document become diagnostics; only programming errors
     (a bad `root`, a wrong argument type) raise.
+
+    `replaced` (R12.3): root-relative paths whose bytes are given here instead of read from disk: an older version
+    of the document, rendered with the rest of the project as it is now. Not for package members (an older version
+    of a package is opened as a package of its own).
     """
     root_path = Path(root)
     if not root_path.is_dir():
@@ -201,6 +221,10 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
 
     profile = RICH_PROFILE if rich and rich_profile_supported() else PROFILE
     entry, fs, prefix = _target(root_path, path, package)
+    if replaced:
+        if package is not None:
+            raise ValueError("replaced files are for folder documents; open the older package instead")
+        fs = _Replaced(fs, replaced)
     declarations = _declarations(entry, fs)
     specs = _host_inputs(declarations, inputs or {})
     entries, unused = _usable_entries(declarations, snapshot)

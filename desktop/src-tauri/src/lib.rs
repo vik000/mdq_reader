@@ -555,6 +555,12 @@ fn open_folder(app: AppHandle) {
     pick_folder(&app);
 }
 
+/// R12.9: the start window's "New project…" button (the same as File > New Project…).
+#[tauri::command]
+fn start_new_project(app: AppHandle) {
+    new_project(&app, None);
+}
+
 /// R8.2, start window: the recent list.
 #[tauri::command]
 fn recent_list(app: AppHandle) -> Vec<RecentView> {
@@ -633,6 +639,9 @@ fn pick_folder_for(app: &AppHandle, target: Option<String>) {
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let open_file = MenuItem::with_id(app, "open-file", "Open File…", true, Some("CmdOrCtrl+O"))?;
     let open_folder = MenuItem::with_id(app, "open-folder", "Open Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
+    // R12.9: Cmd+N brings up the start window (open, recent, drop files, new project), like a new window does in
+    // other apps. It is never a second start window: an open one comes to the front.
+    let new_window = MenuItem::with_id(app, "new-window", "New Window", true, Some("CmdOrCtrl+N"))?;
     // R11.3: a new project folder, in a new window
     let new_project_item = MenuItem::with_id(app, "new-project", "New Project…", true, Some("CmdOrCtrl+Shift+N"))?;
     // R8.2: filled by refresh_recent_menu once the app is set up.
@@ -647,6 +656,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         "File",
         true,
         &[
+            &new_window,
             &new_project_item,
             &PredefinedMenuItem::separator(app)?,
             &open_file,
@@ -918,12 +928,14 @@ pub fn run() {
             "open-file" => pick_file(app),
             "open-folder" => pick_folder(app),
             "new-project" => new_project(app, None),
+            "new-window" => show_start(app),
             "reload" => reload_front_window(app),
             "reopen-windows" => toggle_reopen(app),
             id if id.starts_with("recent-") => on_recent_menu(app, id),
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent, appearance])
+        .invoke_handler(tauri::generate_handler![open_file, open_folder, recent_list, open_recent, forget_recent, appearance,
+                                                 start_new_project])
         .setup(move |app| {
             apply_appearance(app.handle()); // R10.4: before the first window, so it opens in the right colours
             refresh_recent_menu(app.handle());

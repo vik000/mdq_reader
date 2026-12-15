@@ -19,10 +19,11 @@ function readToken() {
 const token = readToken();
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, current = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.current = current; // R12.2: a 409 says which hash the file has now
   }
 }
 
@@ -51,25 +52,28 @@ async function call(method, path, body) {
  *  2026-12-01T16:00:00Z, or null for the latest exchange-rate observation), `showCalc` (keep calc blocks' source).
  *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity, hint}], mode, rich_profile,
  *  data, inputs, valuation, unit_catalogue, show_calc}. Every number in `data` is decimal text. */
-export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false } = {}) {
+export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false,
+  version = null } = {}) {
   const body = { mode, inputs, show_calc: showCalc };
   if (path !== null) body.path = path;
   if (valuation !== null) body.valuation = valuation;
+  if (version !== null) body.version = version; // R12.3: an older version ("original", "v0001"), read-only
   return call("POST", "/api/render", body);
 }
 
 /** The text of a document or data file under the root, for the source view.
- *  Resolves to {path, text, truncated, diagnostics}; `text` is null (and diagnostics say why) if it can't be shown. */
+ *  Resolves to {path, text, truncated, diagnostics, sha256}; `sha256` is the whole file's hash for saveFile (null
+ *  if it cannot be saved on its own); `text` is null (and diagnostics say why) if it can't be shown. */
 export function source(path) {
   return call("POST", "/api/source", { path });
 }
 
-async function send(path, body) {
+async function send(path, body, method = "POST") {
   if (!token) {
     throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");
   }
   const response = await fetch(path, {
-    method: "POST",
+    method,
     headers: { [TOKEN_HEADER]: token, "Content-Type": "application/octet-stream" },
     body,
     cache: "no-store",
@@ -77,9 +81,40 @@ async function send(path, body) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const err = (data && data.error) || {};
-    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText);
+    throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText,
+      err.current || null);
   }
   return data;
+}
+
+/** R12.2: save `content` (text, a Blob or bytes) as the new content of root-relative `path`. `base` is the
+ *  sha256 the page loaded (from source()); if the file changed on disk since, rejects with ApiError status 409
+ *  and `current` (its hash now), and nothing is written. Resolves to {path, sha256, version: {id, label, at, size,
+ *  sha256, note}}. Every save is a new version; the first one keeps the original. */
+export function saveFile(path, content, base, note = "") {
+  const q = `path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}&note=${encodeURIComponent(note)}`;
+  return send(`/api/file?${q}`, content, "PUT");
+}
+
+/** R12.3: the versions of the file the document `path` is saved in (itself, or its whole package):
+ *  {path, file, package, current: {sha256, size} | null, changed_outside, problem, versions: [{id, label, at, size,
+ *  sha256, note}]}, newest first, the Original last. */
+export function versions(path) {
+  return call("GET", `/api/versions?path=${encodeURIComponent(path)}`);
+}
+
+/** R12.4: what changed from version `a` to `b` ("current", "original", "v0001", ...) of the file `path` is saved
+ *  in: {file, a: {id, label}, b: {id, label}, identical, truncated, files: [{name, status, lines: [{op, text}]}]},
+ *  `op` " " (same), "-" (only in a), "+" (only in b) or "@" (a new part); status same | changed | added | removed
+ *  | binary. */
+export function compareVersions(path, a, b) {
+  return call("POST", "/api/versions/compare", { path, a, b });
+}
+
+/** R12.5: write version `version` of the file `path` is saved in back as a NEW version. `base`: the file's sha256
+ *  from versions() (409 with `current` if it changed since). Resolves to {path, file, sha256, version}. */
+export function restoreVersion(path, version, base) {
+  return call("POST", "/api/versions/restore", { path, version, base });
 }
 
 function query(folder, name) {

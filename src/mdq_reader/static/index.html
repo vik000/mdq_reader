@@ -23,8 +23,8 @@
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
-    <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg><span>Projects</span></button>
-    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Explorer</span></button>
+    <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 2 8l10 5 10-5zM2 12.5l10 5 10-5M2 17l10 5 10-5"/></svg><span>Projects</span></button>
+    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4"/></svg><span>Explorer</span></button>
     <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
   </nav>
   <aside id="mdqr-sidebar" class="sidebar">
@@ -55,6 +55,11 @@
       <h2>Problems <span id="mdqr-problem-count"></span></h2>
       <ul id="mdqr-problem-list"></ul>
     </section>
+    <div id="mdqr-version-banner" class="version-banner" role="status" hidden>
+      <span id="mdqr-version-text"></span>
+      <button id="mdqr-version-restore" type="button" title="Write this version back as a new version">Restore this version</button>
+      <button id="mdqr-version-back" type="button" title="Back to the document as it is now (Esc)">Back to current</button>
+    </div>
     <main id="mdqr-document" class="document"></main>
     <section id="mdqr-source" class="source" aria-label="Source" hidden>
       <div class="source-bar">
@@ -63,6 +68,14 @@
         <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
       </div>
       <pre id="mdqr-source-text" class="source-text"></pre>
+    </section>
+    <section id="mdqr-compare" class="compare" aria-label="Compare versions" hidden>
+      <div class="source-bar">
+        <span id="mdqr-compare-title" class="path"></span>
+        <span id="mdqr-compare-note" class="note"></span>
+        <button id="mdqr-compare-close" type="button" title="Back to the document (Esc)">Back to document</button>
+      </div>
+      <div id="mdqr-compare-body"></div>
     </section>
     <section id="mdqr-settings" class="settings" aria-label="Settings" hidden>
       <div class="source-bar">
@@ -98,15 +111,17 @@
       <section id="mdqr-audit" class="audit"></section>
     </section>
   </div>
-  <aside id="mdqr-right" class="right-pane" aria-label="Outline and data" hidden>
+  <aside id="mdqr-right" class="right-pane" aria-label="Outline, data and versions" hidden>
     <div class="tabs" role="tablist" aria-label="Right pane">
       <button id="mdqr-tab-outline" type="button" role="tab" aria-selected="false" aria-controls="mdqr-outline" title="The page's headings">Outline</button>
       <button id="mdqr-tab-data" type="button" role="tab" aria-selected="false" aria-controls="mdqr-data" title="Inputs, variables and calculations">Data</button>
+      <button id="mdqr-tab-versions" type="button" role="tab" aria-selected="false" aria-controls="mdqr-versions" title="The original and every saved version (V)">Versions</button>
     </div>
     <nav id="mdqr-outline" class="outline" role="tabpanel" aria-label="On this page" hidden>
       <ul id="mdqr-outline-list"></ul>
     </nav>
     <section id="mdqr-data" class="data-panel" role="tabpanel" aria-label="Document data" hidden></section>
+    <section id="mdqr-versions" class="versions-panel" role="tabpanel" aria-label="Versions" hidden></section>
   </aside>
 </div>
 </body>

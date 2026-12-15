@@ -24,7 +24,9 @@ def test_api_js_sends_inputs_as_text():
 
 def test_page_has_the_panel_and_its_toggle():
     html = (STATIC_DIR / "index.html").read_text()
-    assert re.search(r'<aside id="mdqr-data" class="data-panel" aria-label="Document data" hidden></aside>', html)
+    # R11.1: the panel is the Data tab of the right pane
+    assert re.search(r'<section id="mdqr-data" class="data-panel" role="tabpanel" aria-label="Document data" hidden>'
+                     r'</section>', html)
     assert 'id="mdqr-data-toggle"' in html
 
 

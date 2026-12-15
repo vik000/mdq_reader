@@ -19,6 +19,12 @@ the folder:
                  "entries": [{"id": "original", "at": "2026-12-15T21:00:00Z", "size": 120, "sha256": "...",
                               "note": "before the first change"}, {"id": "v0001", ...}]}
 
+R12.8 (Victor: full copies bloat the history): only the original, the latest version and every CHECKPOINT-th
+version are kept whole. Every other version is stored as a diff (`v0003.diff`): the lines that turn the NEXT
+version back into it. Reading one walks back from the nearest whole copy after it, and the result is checked
+against its SHA-256, so a damaged diff is reported, never shown, and only spoils the versions behind it up to the
+previous whole copy. A package (binary, often encrypted) is always kept whole: a line diff would not shrink it.
+
 A package (`.mdq`, `.mdq.age`) is one file, versioned as whole bytes: an encrypted package stays encrypted in its
 versions. A member of a package is never written on its own.
 
@@ -34,6 +40,7 @@ when read, nothing is read or written through a symbolic link, and a damaged his
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
@@ -41,14 +48,14 @@ import re
 import tempfile
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path, PurePosixPath
 
 from mdq_reader.host.project import SOURCE_SUFFIXES
 
-__all__ = ["MAX_SAVE_BYTES", "ORIGINAL", "VERSIONS_DIR", "History", "Version", "VersionError", "VersionStore",
-           "sha256", "versions_folder"]
+__all__ = ["CHECKPOINT", "MAX_SAVE_BYTES", "ORIGINAL", "VERSIONS_DIR", "History", "Version", "VersionError",
+           "VersionStore", "apply_patch", "make_patch", "sha256", "versions_folder"]
 
 VERSIONS_DIR = ".mdq-reader/versions"
 ORIGINAL = "original"
@@ -59,6 +66,8 @@ SAVE_TEMP_PREFIX = ".mdq-reader-save-"  # hidden: the Explorer never lists a hal
 _ID = re.compile(r"v(\d{4})", re.ASCII)
 _SHA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 _KEYS = {"id", "at", "size", "sha256", "note"}
+CHECKPOINT = 20  # v0020, v0040, ... stay whole, so a chain of diffs is at most 19 long (R12.8)
+MAX_PATCH_BYTES = MAX_INDEX_BYTES * 16
 
 
 class VersionError(Exception):
@@ -79,6 +88,7 @@ class Version:
     size: int
     sha256: str
     note: str = ""
+    stored: str = "full"  # R12.8: "full" (a whole copy, `vNNNN`) or "diff" (`vNNNN.diff`, from the next version)
 
     @property
     def number(self) -> int:
@@ -168,6 +178,62 @@ def _write_atomic(target: Path, data: bytes, mode: int, prefix: str) -> None:
     _fsync_dir(target.parent)
 
 
+# --- R12.8 diffs ----------------------------------------------------------------------------------------------
+# A diff is JSON: {"version": 1, "base": "<sha256 of the version it applies to>",
+#                  "ops": [["=", start, end] | ["+", [line, ...]], ...]}
+# Applied to the next version's lines (split keeping their line endings, so the bytes come back exactly): "="
+# copies lines start..end of it, "+" adds lines it does not have. Anything not copied is left out.
+
+
+def _text_lines(data: bytes) -> list[str] | None:
+    try:
+        return data.decode("utf-8").splitlines(keepends=True)
+    except UnicodeDecodeError:
+        return None  # not text (a package, an encrypted file): kept whole
+
+
+def make_patch(base: bytes, target: bytes) -> bytes | None:
+    """A diff that turns `base` into `target`, or None if either is not UTF-8 text or the diff would not be
+    smaller than `target` itself."""
+    a, b = _text_lines(base), _text_lines(target)
+    if a is None or b is None:
+        return None
+    ops: list[list[object]] = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            ops.append(["=", i1, i2])
+        elif tag in ("replace", "insert"):
+            ops.append(["+", b[j1:j2]])
+    patch = json.dumps({"version": 1, "base": sha256(base), "ops": ops}, ensure_ascii=False,
+                       separators=(",", ":")).encode("utf-8")
+    return patch if len(patch) < len(target) else None
+
+
+def apply_patch(base: bytes, patch: bytes) -> bytes:
+    """`base` changed by `patch` (from make_patch). ValueError if the patch is malformed or not for `base`."""
+    if len(patch) > MAX_PATCH_BYTES:
+        raise ValueError("diff too big")
+    data = json.loads(patch.decode("utf-8"), parse_float=Decimal)  # no float, ever (R4.6)
+    if not isinstance(data, dict) or set(data) != {"version", "base", "ops"} or data["version"] != 1:
+        raise ValueError("not a version diff")
+    if data["base"] != sha256(base):
+        raise ValueError("the diff is not for this version")
+    lines = _text_lines(base)
+    if lines is None or not isinstance(data["ops"], list):
+        raise ValueError("not a text diff")
+    out: list[str] = []
+    for op in data["ops"]:
+        if (isinstance(op, list) and len(op) == 3 and op[0] == "=" and all(type(x) is int for x in op[1:])
+                and 0 <= op[1] <= op[2] <= len(lines)):
+            out.extend(lines[op[1]:op[2]])
+        elif (isinstance(op, list) and len(op) == 2 and op[0] == "+" and isinstance(op[1], list)
+              and all(isinstance(x, str) for x in op[1])):
+            out.extend(op[1])
+        else:
+            raise ValueError("a diff step is malformed")
+    return "".join(out).encode("utf-8")
+
+
 class VersionStore:
     """The version histories of the files under one root. `clock()` gives the time a version is written."""
 
@@ -243,16 +309,20 @@ class VersionStore:
                 raise ValueError("wrong version or file")
             out: list[Version] = []
             for i, e in enumerate(data["entries"]):
-                if not isinstance(e, dict) or set(e) != _KEYS:
+                if not isinstance(e, dict) or set(e) not in (_KEYS, _KEYS | {"stored"}):
                     raise ValueError("an entry has the wrong keys")
                 vid, at, size, sha, note = e["id"], e["at"], e["size"], e["sha256"], e["note"]
+                stored = e.get("stored", "full")
+                if stored not in ("full", "diff") or (stored == "diff" and (vid == ORIGINAL or i == len(
+                        data["entries"]) - 1)):
+                    raise ValueError("only versions between the original and the latest can be diffs")
                 if not (isinstance(at, str) and isinstance(note, str) and isinstance(sha, str) and _SHA.fullmatch(sha)
                         and isinstance(size, int) and not isinstance(size, bool) and size >= 0):
                     raise ValueError("an entry has a wrong value")
                 if (vid == ORIGINAL) != (i == 0) or (vid != ORIGINAL and not (isinstance(vid, str)
                                                                               and _ID.fullmatch(vid))):
                     raise ValueError("the original must come first, then v0001...")
-                version = Version(vid, at, size, sha, note[:500])
+                version = Version(vid, at, size, sha, note[:500], stored)
                 if out and version.number <= out[-1].number:
                     raise ValueError("versions out of order")
                 out.append(version)
@@ -262,8 +332,8 @@ class VersionStore:
 
     def _store(self, rel: str, versions: list[Version]) -> None:
         data = {"version": 1, "file": rel,
-                "entries": [{"id": v.id, "at": v.at, "size": v.size, "sha256": v.sha256, "note": v.note}
-                            for v in versions]}
+                "entries": [{"id": v.id, "at": v.at, "size": v.size, "sha256": v.sha256, "note": v.note,
+                             "stored": v.stored} for v in versions]}
         text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
         _write_atomic(self._folder(rel) / "index.json", text.encode("utf-8"), 0o644, "index.")
 
@@ -284,12 +354,34 @@ class VersionStore:
                        None if current is None else len(current))
 
     def read(self, path: str, vid: str) -> bytes:
-        """The bytes of version `vid` of `path`, checked against the index's SHA-256."""
+        """The bytes of version `vid` of `path`, checked against the index's SHA-256. A version stored as a diff is
+        rebuilt from the nearest whole copy after it (R12.8), each step checked."""
         rel = _clean(path)
-        version = next((v for v in self._load(rel) if v.id == vid), None)
-        if version is None:
+        versions = self._load(rel)
+        at = next((i for i, v in enumerate(versions) if v.id == vid), None)
+        if at is None:
             raise VersionError("MDQ_READER_NO_VERSION", f"{rel} has no version {vid!r}", status=404)
-        copy = self._folder(rel) / vid
+        # Walk forward to the first whole copy, then back, applying each diff.
+        end = at
+        while versions[end].stored == "diff":
+            end += 1  # the index guarantees the latest version is whole
+        data = self._copy(rel, versions[end], versions[end].id)
+        for i in range(end - 1, at - 1, -1):
+            v = versions[i]
+            patch = self._copy(rel, v, v.id + ".diff", check=False)
+            try:
+                data = apply_patch(data, patch)
+            except (ValueError, UnicodeDecodeError) as e:
+                raise VersionError("MDQ_READER_BAD_VERSIONS", f"{v.label} of {rel} cannot be rebuilt: {e}",
+                                   status=409) from None
+            if sha256(data) != v.sha256:
+                raise VersionError("MDQ_READER_BAD_VERSIONS",
+                                   f"{v.label} of {rel} has been changed since it was written: not used", status=409)
+        return data
+
+    def _copy(self, rel: str, version: Version, name: str, check: bool = True) -> bytes:
+        """The bytes of the file `name` in `rel`'s history (a whole copy, checked; or a diff, unchecked)."""
+        copy = self._folder(rel) / name
         try:
             if copy.is_symlink():
                 raise OSError("a symbolic link")
@@ -298,19 +390,41 @@ class VersionStore:
         except OSError as e:
             raise VersionError("MDQ_READER_BAD_VERSIONS", f"{version.label} of {rel} cannot be read: {e}",
                                status=409) from None
-        if sha256(data) != version.sha256:
+        if check and sha256(data) != version.sha256:
             raise VersionError("MDQ_READER_BAD_VERSIONS",
                                f"{version.label} of {rel} has been changed since it was written: not used", status=409)
         return data
 
     # --- writing ------------------------------------------------------------------------------------------------
 
-    def _add(self, rel: str, folder: Path, versions: list[Version], vid: str, data: bytes, note: str) -> Version:
-        """Write the copy `vid` and list it. The copy is read-only: nothing in the reader writes it again."""
+    def _add(self, rel: str, folder: Path, versions: list[Version], vid: str, data: bytes, note: str,
+             before_listing=None) -> Version:
+        """Write the whole copy `vid` and list it (read-only: nothing in the reader writes it again).
+        `before_listing` runs between the copy and the index (the save writes the file itself there).
+        R12.8: the version that was the latest becomes a diff from this one, unless it must stay whole."""
         version = Version(vid, self.clock(), len(data), sha256(data), note)
         _write_atomic(folder / vid, data, 0o444, f".{vid}.")
+        if before_listing is not None:
+            before_listing()
+        previous = versions[-1] if versions else None
         versions.append(version)
+        whole = None
+        if previous is not None and previous.id != ORIGINAL and previous.stored == "full" \
+                and previous.number % CHECKPOINT != 0:
+            try:
+                old = self._copy(rel, previous, previous.id)
+            except VersionError:
+                old = None  # a damaged copy is left as it is (and reported when read)
+            patch = None if old is None else make_patch(data, old)
+            if patch is not None:
+                _write_atomic(folder / f"{previous.id}.diff", patch, 0o444, f".{previous.id}.diff.")
+                versions[-2] = replace(previous, stored="diff")
+                whole = folder / previous.id
         self._store(rel, versions)
+        if whole is not None:
+            # The diff is written and listed: the whole copy is no longer used. A crash before this line only
+            # leaves an unused file behind.
+            whole.unlink(missing_ok=True)
         return version
 
     def save(self, path: str, data: bytes, *, base: str | None, note: str = "") -> Version:
@@ -349,15 +463,10 @@ class VersionStore:
             elif versions[-1].sha256 != now:
                 # Changed by another program since the reader's last version: keep those bytes too.
                 self._add(rel, folder, versions, self._next(versions), current, "changed outside the reader")
-            vid = self._next(versions)
-            new = Version(vid, self.clock(), len(data), sha256(data), note[:500])
-            _write_atomic(folder / vid, data, 0o444, f".{vid}.")
-            # The file itself, keeping its permissions. Its temporary file sits beside it (same file system, so
-            # the rename is atomic) under a hidden name.
-            _write_atomic(file, data, file.stat().st_mode & 0o7777, SAVE_TEMP_PREFIX)
-            versions.append(new)
-            self._store(rel, versions)
-            return new
+            # The new version's copy, then the file itself (keeping its permissions; its temporary file sits
+            # beside it, same file system, so the rename is atomic), then the index.
+            return self._add(rel, folder, versions, self._next(versions), data, note[:500], before_listing=lambda:
+                             _write_atomic(file, data, file.stat().st_mode & 0o7777, SAVE_TEMP_PREFIX))
 
     def restore(self, path: str, vid: str, *, base: str | None) -> Version:
         """Write version `vid` (the original included) back as a NEW version. Nothing is deleted or rewritten."""

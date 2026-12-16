@@ -18,9 +18,9 @@
 // R15.7: "[[" in a text box, or Cmd+K, opens the link menu (the project's documents; a web address); an image dropped
 // or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
 // R16 Layout blocks (static/layout.js has the text changes): R16.1 a callout is one block, with a bar that picks its
-// type or turns it into a quote or a toggle.
+// type or turns it into a quote or a toggle. R16.2 Highlight (==) in the text box's toolbar and Cmd+Shift+H.
 import { blocks, copyFile, tree } from "./api.js";
-import { CALLOUT_TYPES, calloutToQuote, calloutToToggle, setCalloutType, typeLabel } from "./layout.js";
+import { CALLOUT_TYPES, calloutToQuote, calloutToToggle, setCalloutType, toggleHighlight, typeLabel } from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -36,6 +36,7 @@ const TOOLS = [
   { label: "B", name: "Bold (Cmd+B)", run: (t) => wrap(t, "**") },
   { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
   { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
+  { label: "==", name: "Highlight (Cmd+Shift+H)", run: (t) => highlight(t) }, // R16.2
   { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
   { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
   { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
@@ -61,6 +62,15 @@ function wrap(t, mark) {
   }
   t.setRangeText(`${mark}${v.slice(a, b)}${mark}`, a, b, "end");
   t.setSelectionRange(a + n, b + n);
+}
+
+/** R16.2: highlight the selection, or take its highlight away. Answers the reason when it cannot be done. */
+function highlight(t) {
+  const done = toggleHighlight(t.value, t.selectionStart, t.selectionEnd);
+  if (done.error) return done.error;
+  t.setRangeText(done.text, 0, t.value.length, "end");
+  t.setSelectionRange(done.a, done.b);
+  return null;
 }
 
 /** `[selection](url)`, with "url" selected to be typed over. */
@@ -330,7 +340,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
           linkMenu({ web: true });
           return;
         }
-        tool.run(input);
+        const refused = tool.run(input);
+        if (typeof refused === "string") {
+          onNote(refused); // R16.2: nothing changed
+          return;
+        }
         typed();
       });
       bar.append(button);
@@ -993,6 +1007,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (mod && !e.altKey && !e.shiftKey && key === "k") {
       e.preventDefault(); // R15.7: the link menu (a document of the project, or a web address)
       linkMenu({ web: true });
+      return;
+    }
+    if (mod && !e.altKey && e.shiftKey && key === "h") { // R16.2
+      e.preventDefault();
+      const refused = highlight(t);
+      if (refused) onNote(refused);
+      else typed();
       return;
     }
     const shortcut = mod && !e.altKey && !e.shiftKey ? SHORTCUTS[key] : undefined;

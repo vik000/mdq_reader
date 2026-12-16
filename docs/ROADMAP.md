@@ -21,7 +21,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
 | R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
-| R14 History inside packages | next (planned 2026-12-16) | none: mdq already opens packages with extra members |
+| R14 History inside packages | in progress on branch `r14` (stacked on `r13`) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | planned | a public block outline with source spans |
 
 ## R1 features
@@ -198,3 +198,16 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13.7 Packages: edit a package member and save the package | done (plain packages; encrypted stay read-only) | | 0 |
 | R13.8 Gate: full suite, security review, docs | done | | 0 |
 | **Total** | | | **0** |
+
+## R14 features (Roadmap 2: History inside packages)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R14.0 Plan, history format; mdq pinned to E8.1g (public encrypt) | done | | 0 |
+| R14.1 History inside the package: every member save is recorded in `.mdq-reader/history/<member>.json` in the ZIP | planned | | 1 |
+| R14.2 Versions tab, compare and restore from the package's own history | planned | | 1 |
+| R14.3 Share without history: a clean copy beside the package | planned | | 0.5 |
+| R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | planned | | 1 |
+| R14.5 Encrypt the history of a plain package (its own passphrase) | planned | | 1 |
+| R14.6 Gate: full suite, security review, docs | planned | | 0.5 |
+| **Total** | | | **5** |

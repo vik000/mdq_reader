@@ -409,9 +409,9 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 /* R15.1 the block surface: an unlocked rendered view shows the file as blocks in the edit pane (the editor hidden) */
 .editor-host[hidden] { display: none; }
 .edit .blocks { flex: 1 1 auto; min-height: 0; overflow: auto; max-width: none; width: 100%; box-sizing: border-box;
-                margin: 0; padding: 1rem 1.5rem 4rem 2.6rem; } /* R15.4: room for the + on the left */
+                margin: 0; padding: 1rem 1.5rem 4rem 4rem; } /* R15.4, R15.5: room for the handle and + on the left */
 .edit .blocks[hidden] { display: none; }
-.content.editing:not(.split) > .edit .blocks { padding-left: max(2.6rem, calc((100% - 48rem) / 2));
+.content.editing:not(.split) > .edit .blocks { padding-left: max(4rem, calc((100% - 48rem) / 2));
                                                padding-right: max(1.5rem, calc((100% - 48rem) / 2)); }
 .mdqr-block { position: relative; margin: 0 -0.5rem; padding: 0.05rem 0.5rem; border-radius: 6px;
               border: 1px solid transparent; }
@@ -483,3 +483,16 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .insert-menu button { text-align: left; font: inherit; font-size: 0.9em; padding: 0.25rem 0.5rem; border: 0;
                       border-radius: 4px; background: none; color: var(--fg); cursor: pointer; }
 .insert-menu button[aria-selected="true"], .insert-menu button:hover { background: var(--bg-soft); }
+
+/* R15.5: the handle (drag to move, click for the block menu) left of the +, and where a dragged block goes */
+.mdqr-block > .block-handle, .container-label > .block-handle {
+  position: absolute; left: -3rem; top: 0.2rem; width: 1.3rem; height: 1.3rem; padding: 0; line-height: 1;
+  font: inherit; font-size: 0.75em; letter-spacing: -0.2em; border: 0; border-radius: 4px; background: none;
+  color: var(--muted); cursor: grab; opacity: 0; }
+.mdqr-block:hover > .block-handle, .mdqr-block:hover > .container-label > .block-handle,
+.mdqr-block.selected > .block-handle, .block-handle:focus-visible { opacity: 1; }
+.block-handle:hover { background: var(--bg-soft); }
+.mdqr-block.typing > .block-handle { display: none; }
+.mdqr-block.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.mdqr-block.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.mdqr-block .task-list-item-checkbox { cursor: pointer; }

@@ -227,9 +227,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R15.2 Block edits and undo: every change goes through the source editor (Cmd+Z, drafts, Cmd+S, versions) | done | | 0 |
 | R15.3 Text in place: paragraphs, headings, list items and quotes; toolbar, Cmd+B/I/K, Markdown shortcuts | done | | 0 |
 | R15.4 Insert: `+` in the gutter and `/` on an empty line | done | | 0 |
-| R15.5 Handle and lists: drag, block menu, Alt+Shift+Up/Down, Tab nesting, checkboxes | todo | | 1 |
+| R15.5 Handle and lists: drag, block menu, Alt+Shift+Up/Down, Tab nesting, checkboxes | done | | 0 |
 | R15.6 Tables: rows, columns, align, header, sort | todo | | 1 |
 | R15.7 Links and images: `[[` and Cmd+K link menu; drop or paste images | todo | | 1 |
 | R15.8 Gate | todo | | 1 |
-| **Total** | | | **4** |
+| **Total** | | | **3** |
 

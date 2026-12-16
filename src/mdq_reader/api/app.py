@@ -649,6 +649,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             html = None if b.kind in ("front_matter", "container") else render(own, document=req.path, rich=rich)
             answer.append({"id": i, "kind": b.kind, "start_line": b.start_line, "end_line": b.end_line,
                            "start": b.start, "end": b.end, "parent": b.parent, "name": b.name,
+                           # R15.5: spaces before the first line (a nested list item is drawn indented)
+                           "indent": len(own) - len(own.lstrip(" ")),
                            "attrs": [list(a) for a in b.attrs],
                            "source": own if b.kind == "front_matter" else None, "html": html})
         return {"path": req.path, "blocks": answer, "problem": None}

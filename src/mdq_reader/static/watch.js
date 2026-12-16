@@ -7,12 +7,14 @@ const INTERVAL = 1500; // ms
 const MAX_PATHS = 200; // as many as the server answers at once
 
 /** `onChange({path: sha256 | null})` gets the files that changed (null: gone). Returns {watch(paths), expect(path,
- *  sha256), check()}: `watch({path: sha256})` sets the files to follow, `expect` records a change the page made itself (a save), so
+ *  sha256), check(), hold()}: `watch({path: sha256})` sets the files to follow, `expect` records a change the page made itself (a save), so
  *  it is not reported, `check` asks now. */
 export function initWatch({ onChange, interval = INTERVAL }) {
   let paths = [];
   let known = new Map(); // path -> the hash last seen (null: missing)
   let busy = false;
+  let held = 0; // R14.7: > 0 while the page itself writes (a save): changes seen then are its own
+  let era = 0; // bumped when a hold starts: an answer asked for before it is not trusted
 
   /** Follow the files in `files` ({path: sha256 | null | undefined}); a given hash is the file as the page
    *  showed it (a change after it is reported), undefined: whatever the next answer says. */
@@ -23,11 +25,13 @@ export function initWatch({ onChange, interval = INTERVAL }) {
   }
 
   async function check() {
-    if (busy || document.hidden || !paths.length) return;
+    if (busy || held || document.hidden || !paths.length) return;
     busy = true;
     const asked = paths;
+    const started = era;
     try {
       const { fingerprints: now } = await fingerprints(asked);
+      if (held || started !== era) return; // a save started meanwhile: this answer may show it half done
       const changed = {};
       for (const p of asked) {
         const sha = now[p] ?? null;
@@ -48,5 +52,13 @@ export function initWatch({ onChange, interval = INTERVAL }) {
     watch,
     expect: (path, sha256) => { if (paths.includes(path)) known.set(path, sha256); },
     check,
+    /** R14.7: stop reporting changes until the returned function is called (around the page's own save, which
+     *  can take seconds for an encrypted package); then `expect` records the result. */
+    hold() {
+      held += 1;
+      era += 1;
+      let done = false;
+      return () => { if (!done) { done = true; held -= 1; } };
+    },
   };
 }

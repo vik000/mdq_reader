@@ -2402,3 +2402,10 @@ update the roadmap and proceed", 2026-12-16).
   columns (the block in the first column, the second empty).
 - Cmd+Shift+H also matches by key position (`KeyH`), and on a selected block (not typing) it says how to highlight:
   it works on words selected in a block's text box.
+
+## R16.8 A cut-off answer is an error
+
+- On Victor's Mac, WebKit cut off the Versions answer when the R8.4 reload test reloaded the page: the 200 answer's
+  body could not be read, `api.js` turned that into `null`, and `versions.js` read `data.history` on it.
+- `api.js` now throws `ApiError` `MDQ_READER_NO_ANSWER` ("The answer was cut off: reload to try again.") when a
+  successful answer (not 204) has no readable body. Every caller already handles `ApiError`, so no caller sees null.

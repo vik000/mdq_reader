@@ -35,6 +35,7 @@ __all__ = [
     "RICH_PROFILE",
     "KeyRejected",
     "Outcome",
+    "OutlineBlock",
     "Package",
     "PolicyView",
     "RequestLayer",
@@ -47,6 +48,7 @@ __all__ = [
     "document_policy",
     "fetch_source",
     "open_package",
+    "outline",
     "rich_profile_supported",
     "unit_catalogue_version",
 ]
@@ -203,6 +205,33 @@ def age_encrypt(data: bytes, *, passphrase: str | None = None, recipients: Seque
 def age_recipients(identities: Sequence[str]) -> tuple[str, ...]:
     """The public `age1...` recipient of each identity (to encrypt again for the same key)."""
     return tuple(mdq.recipient_of(i) for i in identities)
+
+@dataclass(frozen=True)
+class OutlineBlock:
+    """R15: one block of a source file (mdq's outline): lines 1-based and inclusive, offsets in code points, `end`
+    exclusive and before the last line ending. `segments`: a paragraph's or heading's inline text per line."""
+
+    kind: str
+    start_line: int
+    end_line: int
+    start: int
+    end: int
+    segments: tuple[tuple[int, int], ...] = ()
+    name: str | None = None
+    attrs: tuple[tuple[str, str], ...] = ()
+    parent: int | None = None
+
+
+def outline(text: str) -> tuple[tuple[OutlineBlock, ...], Diagnostic | None]:
+    """R15: the blocks of one file's text (nothing evaluated), or no blocks and the problem that stopped mdq (a
+    container syntax error: the file is then edited in Source)."""
+    try:
+        blocks = mdq.outline(text)
+    except mdq.MdqError as e:
+        return (), _diagnostic(e)
+    return tuple(OutlineBlock(b.kind, b.start_line, b.end_line, b.start, b.end, tuple(b.segments), b.name,
+                              tuple(b.attrs), b.parent) for b in blocks), None
+
 
 def _target(root: str | os.PathLike[str], path: str, package: Package | None) -> tuple[str, object, str]:
     """(entry, mdq file system, prefix): where mdq reads `path` from. In a package, the entry is the member and

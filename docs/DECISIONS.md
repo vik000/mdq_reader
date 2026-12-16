@@ -2238,3 +2238,17 @@ update the roadmap and proceed", 2026-12-16).
 - A click on a link in a block selects the block; Cmd+click (Ctrl+click) follows it as in the document (another
   document stays in editing). `followLink` in main.js is shared by the two.
 - test_r15_3's Cmd+K test edited on purpose: Cmd+K now opens the link menu (Enter picks "Web address…").
+
+## R15.8 Gate
+- tests/test_r15_8_gate.py: /api/blocks needs the token and the right Host and writes nothing; the CSP is unchanged;
+  only api.js fetches; blocks.js puts only the server's (sanitised) block HTML into the page; the writers are
+  unchanged; every sample document's blocks carry no script-like tag or on* attribute; and one browser session edits
+  a page block by block (type, insert with /, move, tick, a table cell, the live split, save, undo, lock) and a
+  package member, saved into its package.
+- Needs mdq PR 6 (E8.1h public `mdq.outline`) merged; the reader pins its head 48aa9f1 until then, then re-pins the
+  merge commit and re-syncs the library vectors.
+- Gate fixes: blocks.js builds its package-path regex with `new RegExp(...)` (a `/.../` literal ending in `\//i.test`
+  looked like a network URL to test_r1_4), and reads whole numbers with `parseInt(text, 10)` (test_r4_6 forbids
+  `Number(`).
+- Full run in the container: everything passes in Chromium except test_r10_3_rich_dark's maths colour, which fails
+  here on main too (known, not R15). WebKit runs on Victor's Mac only.

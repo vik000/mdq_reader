@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R15 Block editor started on branch `r15`: the Rendered and MD native views become editable, block by block, from mdq's outline of the file. R13 Source editing (PR 120) and R14 History inside packages (PR 135) are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R15 Block editor built on branch `r15` (R15.0-R15.8), review pending: the Rendered and MD native views are edited block by block when unlocked, from mdq's outline of the file. Needs mdq PR 6 (public `mdq.outline`). R13 Source editing and R14 History inside packages are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -22,7 +22,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12 Versions | done | none |
 | R13 Source editing | done (PR 120) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
-| R15 Block editor | in progress on branch `r15` | public `mdq.outline()` (mdq PR 6, E8.1h) |
+| R15 Block editor | built on branch `r15`, review pending | public `mdq.outline()` (mdq PR 6, E8.1h) |
 
 ## R1 features
 
@@ -230,6 +230,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R15.5 Handle and lists: drag, block menu, Alt+Shift+Up/Down, Tab nesting, checkboxes | done | | 0 |
 | R15.6 Tables: rows, columns, align, header, sort | done | | 0 |
 | R15.7 Links and images: `[[` and Cmd+K link menu; drop or paste images | done | | 0 |
-| R15.8 Gate | todo | | 1 |
-| **Total** | | | **1** |
+| R15.8 Gate | done | | 0 |
+| **Total** | | | **0** |
 

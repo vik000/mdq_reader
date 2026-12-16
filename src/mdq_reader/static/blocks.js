@@ -13,8 +13,11 @@
 // R15.5: a handle beside each block: drag it to move the block, click it for the block menu (move, duplicate,
 // delete, turn into). Alt+Shift+Up/Down move the selected block; Tab and Shift+Tab nest a list item (also while
 // typing in it); a checklist's boxes are ticked on the blocks.
+// R15.6: a selected table has a table bar (rows, columns, alignment, header, sort); a click picks a cell, a double
+// click (or Enter on a picked cell) types in it, Tab goes on to the next cell.
 import { blocks } from "./api.js";
 import { enhance } from "./rich.js";
+import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
 /** The files the surface can show: documents (Markdown). Data files are edited in Source. */
 export function hasBlocks(path) {
@@ -435,6 +438,156 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
   }
 
+  // --- R15.6 tables ----------------------------------------------------------------------------------------
+
+  let cellAt = null; // the picked cell: {line (the table block's first line), row (-1: header), col, typing}
+
+  const TABLE_TOOLS = [
+    { label: "+ Row", name: "Add a row below", op: "addRow" },
+    { label: "− Row", name: "Delete the row", op: "removeRow" },
+    { label: "+ Column", name: "Add a column to the right", op: "addColumn" },
+    { label: "− Column", name: "Delete the column", op: "removeColumn" },
+    { label: "Left", name: "Align the column left", op: "align", arg: "left" },
+    { label: "Centre", name: "Centre the column", op: "align", arg: "center" },
+    { label: "Right", name: "Align the column right", op: "align", arg: "right" },
+    { label: "Header", name: "Header row on or off", op: "header" },
+    { label: "A→Z", name: "Sort by the column, A to Z", op: "sort", arg: 1 },
+    { label: "Z→A", name: "Sort by the column, Z to A", op: "sort", arg: -1 },
+    { label: "Markdown", name: "Type in the table as Markdown", op: null },
+  ];
+
+  function tableOf(el) {
+    const lines = [];
+    for (let n = Number(el.dataset.start); n <= Number(el.dataset.end); n++) lines.push(editor.line(n));
+    return parseTable(lines);
+  }
+
+  /** Apply a table operation to table block `el` at the picked cell (one undo step; the table is realigned). */
+  function tableOp(el, op, arg, text) {
+    if (!writable()) return;
+    const table = tableOf(el);
+    if (!table) {
+      onNote("This table cannot be changed cell by cell: press Enter to type in it as text");
+      return;
+    }
+    const start = Number(el.dataset.start);
+    const at = cellAt && cellAt.line === start ? cellAt : { row: -1, col: 0 };
+    const done = TABLE_OPS[op](table, at, op === "setCell" ? text : arg);
+    if (!done) return;
+    const [next, cell] = done;
+    cellAt = { line: start, row: cell.row, col: cell.col, typing: Boolean(cellAt?.typing && op === "setCell") };
+    edit(start, Number(el.dataset.end), formatTable(next), start);
+  }
+
+  function tableBar() {
+    const bar = document.createElement("div");
+    bar.className = "table-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Table");
+    for (const tool of TABLE_TOOLS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tool.label;
+      button.title = tool.name;
+      button.setAttribute("aria-label", tool.name);
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const el = button.closest("[data-mdq-block]");
+        if (tool.op) tableOp(el, tool.op, tool.arg);
+        else openText(el);
+      });
+      bar.append(button);
+    }
+    return bar;
+  }
+
+  function cellElement(el, row, col) {
+    const table = el.querySelector("table");
+    const tr = row < 0 ? table?.tHead?.rows[0] : table?.tBodies[0]?.rows[row];
+    return tr?.cells[col] || null;
+  }
+
+  function pickCell(el, cell) {
+    for (const old of host.querySelectorAll(".cell-current")) old.classList.remove("cell-current");
+    const tr = cell.parentElement;
+    const row = tr.parentElement.tagName === "THEAD" ? -1 : [...tr.parentElement.rows].indexOf(tr);
+    cellAt = { line: Number(el.dataset.start), row, col: cell.cellIndex, typing: false };
+    cell.classList.add("cell-current");
+  }
+
+  /** Type in the picked cell: an input with the cell's Markdown. Enter or a click elsewhere keeps it, Esc does
+   *  not, Tab (Shift+Tab) keeps it and goes on to the next (previous) cell. */
+  function typeInCell(el) {
+    if (!writable() || !cellAt) return;
+    const table = tableOf(el);
+    const cell = cellElement(el, cellAt.row, cellAt.col);
+    if (!table || !cell) {
+      onNote("This table cannot be changed cell by cell: press Enter to type in it as text");
+      return;
+    }
+    const text = cellAt.row < 0 ? table.header[cellAt.col] : table.rows[cellAt.row][cellAt.col];
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cell-input";
+    input.value = cellInput(text);
+    input.setAttribute("aria-label", "Cell");
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (keep, move = 0) => {
+      if (done) return;
+      done = true;
+      const at = { ...cellAt };
+      if (move) { // the next cell, row by row (the header first)
+        const cols = table.header.length;
+        let index = (at.row + 1) * cols + at.col + move;
+        index = Math.max(0, Math.min(index, (table.rows.length + 1) * cols - 1));
+        cellAt = { ...at, row: Math.floor(index / cols) - 1, col: index % cols, typing: true };
+      } else {
+        cellAt = { ...at, typing: false };
+      }
+      const typed = cellText(input.value);
+      if (keep && typed !== text) {
+        const target = { ...cellAt };
+        cellAt = at;
+        tableOp(el, "setCell", null, typed);
+        cellAt = { ...target, line: at.line };
+      } else {
+        onChanged(); // redrawn as it was (and the next cell typed in, after Tab)
+      }
+      host.focus();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // not the surface's keys (Delete would remove the table)
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        finish(true, e.shiftKey ? -1 : 1);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
+  /** After a redraw: the picked cell shown again (and typed in, after Tab). */
+  function showCell() {
+    if (!cellAt) return;
+    const el = selected();
+    if (!el || Number(el.dataset.start) !== cellAt.line || !el.classList.contains("kind-table")) {
+      cellAt = null;
+      return;
+    }
+    const cell = cellElement(el, cellAt.row, cellAt.col);
+    if (!cell) return;
+    cell.classList.add("cell-current");
+    if (cellAt.typing) typeInCell(el);
+  }
+
   let dragged = null; // the block element being dragged
 
   /** The handle: click for the block menu, drag to move the block. */
@@ -731,6 +884,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (menu && !menu.slash && !(target && menu.el.contains(target))) closeMenu(); // R15.4: a click elsewhere
     if (active && target && active.el.contains(target)) return; // in the text box or its toolbar
     if (target?.matches("input.task-list-item-checkbox")) return; // R15.5: ticked (its change event)
+    if (target?.matches("input.cell-input")) return; // R15.6: typing in a cell
+    const cell = target?.closest(".kind-table td, .kind-table th");
+    if (cell && host.contains(cell)) { // R15.6: a click picks the cell
+      const table = cell.closest("[data-mdq-block]");
+      if (!table.classList.contains("selected")) select(table, { scroll: false });
+      pickCell(table, cell);
+      return;
+    }
     if (target?.closest("a[href]")) e.preventDefault(); // links are followed from the document (R15.7 edits them)
     const el = target?.closest("[data-mdq-block]");
     if (!el || !host.contains(el)) return;
@@ -749,6 +910,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   });
 
   host.addEventListener("dblclick", (e) => {
+    const cell = e.target instanceof Element ? e.target.closest(".kind-table td, .kind-table th") : null;
+    if (cell && host.contains(cell) && !e.target.matches("input")) { // R15.6: type in the cell
+      typeInCell(cell.closest("[data-mdq-block]"));
+      return;
+    }
     const el = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
     if (el && host.contains(el) && !(active && active.el.contains(el))) openText(el);
   });
@@ -777,7 +943,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       duplicate(el);
     } else if (!mod && !e.altKey && e.key === "Enter" && el) {
       e.preventDefault();
-      openText(el); // R15.3
+      if (el.classList.contains("kind-table") && cellAt && cellAt.line === Number(el.dataset.start)) typeInCell(el);
+      else openText(el); // R15.3
     } else if (e.key === "Escape" && el) {
       e.stopPropagation();
       select(null);
@@ -809,6 +976,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       el.append(label, body);
     } else {
       el.innerHTML = block.html; // sanitised by the server (nh3); the page's CSP forbids inline scripts besides
+      if (block.kind === "paragraph" && el.firstElementChild?.tagName === "TABLE" && el.children.length === 1) {
+        el.classList.add("kind-table"); // R15.6
+        el.prepend(tableBar());
+      }
     }
     if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
     else if (block.kind === "front_matter") el.append(addButton());
@@ -862,6 +1033,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     host.replaceChildren(fragment);
     host.scrollTop = scroll;
     reselect();
+    showCell(); // R15.6
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;
@@ -880,6 +1052,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       selectedLine = null;
       active = null;
       menu = null;
+      cellAt = null;
       host.replaceChildren();
       delete host.dataset.shown;
     },

@@ -2208,3 +2208,18 @@ update the roadmap and proceed", 2026-12-16).
 - Checklist boxes are live on the surface: a click ticks or unticks that `[ ]` in the file (no text box opens).
 - A press inside the block being typed in, beside its box, keeps the focus in the box (a double click no longer
   closes it).
+
+## R15.6 Tables
+- A table block (a block whose rendering is one `<table>`) has a table bar while selected, floating above it so
+  selecting it does not move it: add or delete a row, add or delete a column, align the column left, centre or right
+  (again: back to none), header row on or off, sort by the column A to Z or Z to A, and "Markdown" (type in the whole
+  table as text).
+- A click picks a cell (outlined); a double click, or Enter on a picked cell, types in it (an input with the cell's
+  Markdown). Enter or a click elsewhere keeps it, Esc does not, Tab / Shift+Tab keep it and go on to the next or
+  previous cell (row by row, the header first). A `|` typed in a cell is written `\|` so it stays in its cell.
+- `static/tables.js` holds the table model: rows are split on unescaped `|` as GFM does (only to know where each
+  cell's text is; markdown-it still renders the table). Every change writes the table back aligned (each column
+  padded to its widest cell, at least 3), as one undo step. A table with a row of more cells than the header (whose
+  extra cells GFM drops) is not changed cell by cell: the note says to type in it as Markdown.
+- Sorting uses `Intl.Collator` with numeric order (no float arithmetic): "9" before "10".
+- Header off leaves an empty header row (GFM tables always have one); header on makes the first row the header.

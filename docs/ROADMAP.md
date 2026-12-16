@@ -260,7 +260,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R17.0 Plan; mdq pinned to E8.1i (public `mdq.bibliography`) | done | | 0 |
 | R17.1 Side editor: code, maths and diagram blocks are edited in a panel with a live preview; Done writes one change, Esc none | done | | 0 |
-| R17.2 Maths: `/maths` and `$$` open the side editor (templates, KaTeX preview, the error kept as text); `$` in the toolbar for inline maths | todo | | 1 |
+| R17.2 Maths: `/maths` and `$$` open the side editor (templates, KaTeX preview, the error kept as text); `$` in the toolbar for inline maths | done | | 0 |
 | R17.3 Diagrams: `/diagram` from a template (flowchart, sequence, state); preview drawn as an image, errors shown | todo | | 1 |
 | R17.4 Footnotes: the toolbar inserts `[^n]` and its note in one change; a click on the number shows the note; a number deleted offers to delete its note | todo | | 1 |
 | R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | todo | | 1 |

@@ -517,9 +517,9 @@ function closeSource({ keepSplit = false } = {}) {
 }
 
 // --- R14.8 the view switch (Rendered | MD native | Source), the edit lock and the split view ----------------------
-// Unlocked = editing (the R13 editor). Split = the source (editable or not) on the left, the rendered page on the
-// right; the switch then picks how the right side is rendered. Until the block editor (R15) the rendered page cannot
-// be edited itself, so editing always happens in the source: alone (Source) or beside the rendered page (split).
+// Unlocked = editing (the R13 editor). R14.10: the switch names the main (left) pane; split adds the rendered page
+// on the right (always rendered, never edited). Until the block editor (R15) the rendered page cannot be edited
+// itself, so editing and the split are always on the source: unlocking a rendered view opens the source beside it.
 
 let split = sessionStorage.getItem("mdq-reader-split") === "1";
 const RENDERED_NOT_EDITABLE = "Rendered pages become editable with the block editor (R15)";
@@ -535,7 +535,6 @@ function splitShown() {
 }
 
 function currentViewType() {
-  if (splitShown()) return mode === "plain" ? "plain" : "rendered"; // the switch picks the rendered side
   if (editing || !ui.source.hidden) return "source";
   return mode === "plain" ? "plain" : "rendered";
 }
@@ -549,37 +548,30 @@ function showView() {
   ui.lock.setAttribute("aria-pressed", String(editing));
   ui.lock.title = editing ? `Editing the source. ${RENDERED_NOT_EDITABLE}. Click to lock (E)` : "Locked: click to edit (E)";
   ui.split.setAttribute("aria-pressed", String(two));
-  ui.split.title = two ? "Split: click for one pane (2)" : "Split: the source beside the rendered page (2)";
+  ui.split.title = two ? "Split: click to hide the rendered page (2)" : "Split: the source beside the rendered page (2)";
 }
 
 /** A click on the view switch. */
 async function pickView(view) {
   if (!currentPath) return;
   if (view === "source") {
-    setSplit(false);
-    if (editing) {
-      showView(); // the editor alone
-      editor.focus();
-      return;
-    }
-    if (ui.source.hidden) await openSource(currentPath);
-    else showView();
+    if (editing) editor.focus(); // the source is shown already (alone or split)
+    else if (ui.source.hidden) await openSource(currentPath);
+    showView();
     return;
   }
+  // a rendered view alone: it cannot be edited yet (R15), so the editor closes (unsaved text is kept as a draft)
   const wanted = view === "plain" ? "plain" : "rich";
-  if (editing && !split) {
-    setSplit(true); // the rendered side comes back beside the editor
-  } else if (!editing && !split && !ui.source.hidden) {
-    closeSource();
-  }
+  closeEdit();
+  closeSource();
   if (mode !== wanted) {
     setMode(wanted);
-    await load({ keepScroll: true, live: editing });
+    await load({ keepScroll: true });
   }
   showView();
 }
 
-/** Split on or off. Off, a read-only split leaves the rendered page; an editable one leaves the editor alone. */
+/** Split on or off: the rendered page beside the source. From a rendered view, the source opens beside it. */
 async function toggleSplit() {
   if (!currentPath) return;
   setSplit(!split);
@@ -588,8 +580,12 @@ async function toggleSplit() {
     if (split) await load({ keepScroll: true, live: true });
     return;
   }
-  if (split) await openSource(!ui.source.hidden && shownSource ? shownSource[0] : currentPath);
-  else closeSource();
+  if (split) {
+    await openSource(!ui.source.hidden && shownSource ? shownSource[0] : currentPath);
+    return;
+  }
+  if (!ui.source.hidden) ui.doc.hidden = true; // the source alone
+  showView();
 }
 
 function toggleSource() {

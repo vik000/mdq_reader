@@ -102,6 +102,7 @@ def test_unlocking_source_edits_it_alone(serve, open_page, project):
 
 @pytest.mark.browser
 def test_unlocking_a_rendered_view_opens_the_split(serve, open_page, project):
+    # R14.10: the switch names the left pane, so it shows Source; picking a rendered view closes the editor
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
@@ -109,19 +110,14 @@ def test_unlocking_a_rendered_view_opens_the_split(serve, open_page, project):
     expect(editor(p)).to_be_visible()
     expect(p.locator("#mdqr-document h1")).to_have_text("Notes")
     expect(p.locator("#mdqr-split")).to_have_attribute("aria-pressed", "true")
+    expect(p.locator("#mdqr-view")).to_have_attribute("data-view", "source")
     expect(p.locator("#mdqr-lock")).to_have_attribute("title", re.compile("block editor"))
 
-    p.get_by_role("button", name="MD native").click()  # the right side follows the switch, still beside the editor
+    p.get_by_role("button", name="MD native").click()  # a rendered view alone: not editable yet
     expect(p.locator("#mdqr-view")).to_have_attribute("data-view", "plain")
+    expect(p.locator("#mdqr-edit")).to_be_hidden()
+    expect(p.locator("#mdqr-lock")).to_have_attribute("aria-pressed", "false")
     expect(p.locator("#mdqr-document strong", has_text="Note")).to_be_visible()
-    expect(editor(p)).to_be_visible()
-
-    p.get_by_role("button", name="Source").click()  # the editor alone
-    expect(p.locator("#mdqr-document")).to_be_hidden()
-    expect(editor(p)).to_be_visible()
-    p.get_by_role("button", name="Rendered").click()  # and back beside the rendered page
-    expect(p.locator("#mdqr-document h1")).to_be_visible()
-    expect(p.locator("#mdqr-split")).to_have_attribute("aria-pressed", "true")
     assert w.errors == []
 
 
@@ -154,14 +150,18 @@ def test_a_locked_split_shows_the_source_read_only(serve, open_page, project):
 
 
 @pytest.mark.browser
-def test_split_off_when_locked_leaves_the_rendered_page(serve, open_page, project):
+def test_split_off_when_locked_keeps_the_source(serve, open_page, project):
+    # R14.10: split only adds or hides the rendered page; the switch's Source stays
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
     p.locator("#mdqr-split").click()
     expect(p.locator("#mdqr-source")).to_be_visible()
+    expect(p.locator("#mdqr-view")).to_have_attribute("data-view", "source")
     p.locator("#mdqr-split").click()
+    expect(p.locator("#mdqr-source")).to_be_visible()
+    expect(p.locator("#mdqr-document")).to_be_hidden()
+    p.get_by_role("button", name="Rendered").click()
     expect(p.locator("#mdqr-source")).to_be_hidden()
     expect(p.locator("#mdqr-document h1")).to_be_visible()
-    expect(p.locator("#mdqr-view")).to_have_attribute("data-view", "rendered")
     assert w.errors == []

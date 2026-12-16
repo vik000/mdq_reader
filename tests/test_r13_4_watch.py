@@ -97,6 +97,8 @@ def editor(page):
 
 def open_editor(p):
     from playwright.sync_api import expect
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     editor(p).click()

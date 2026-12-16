@@ -406,6 +406,27 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                           border-left: 0.25rem solid var(--warn); color: var(--warn); font-size: 0.9em; }
 .document.stale > * { opacity: 0.55; }
 
+/* R15.1 the block surface: an unlocked rendered view shows the file as blocks in the edit pane (the editor hidden) */
+.editor-host[hidden] { display: none; }
+.edit .blocks { flex: 1 1 auto; min-height: 0; overflow: auto; max-width: none; width: 100%; box-sizing: border-box;
+                margin: 0; padding: 1rem 1.5rem 4rem; }
+.edit .blocks[hidden] { display: none; }
+.content.editing:not(.split) > .edit .blocks { padding-left: max(1.5rem, calc((100% - 48rem) / 2));
+                                               padding-right: max(1.5rem, calc((100% - 48rem) / 2)); }
+.mdqr-block { position: relative; margin: 0 -0.5rem; padding: 0.05rem 0.5rem; border-radius: 6px;
+              border: 1px solid transparent; }
+.mdqr-block:hover { border-color: var(--line); }
+.mdqr-block > :first-child { margin-top: 0.4em; }
+.mdqr-block > :last-child { margin-bottom: 0.4em; }
+.mdqr-block.kind-front_matter pre { margin: 0.4em 0; color: var(--muted); }
+.mdqr-block.kind-container { margin: 0.6em 0; padding: 0.2rem 0.6rem 0.4rem; border: 1px dashed var(--line); }
+.mdqr-block .container-label { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8em;
+                               color: var(--muted); }
+.mdqr-block .container-body > .mdqr-block { margin: 0; }
+.blocks-empty { color: var(--muted); }
+.blocks-note { padding: 0.3rem 0.8rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.9em; }
+.blocks-note[hidden] { display: none; }
+
 /* R14.8: a read-only split: the source's bar stays on one line (Back to document = the split switch) */
 .content.split > .source .source-bar { gap: 0.6rem; }
 .content.split > .source .source-bar .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

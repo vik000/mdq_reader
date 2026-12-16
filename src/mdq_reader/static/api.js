@@ -70,6 +70,13 @@ export function source(path) {
   return call("POST", "/api/source", { path });
 }
 
+/** R15.1: the block surface of `text` (the editor's text of the file `path`), rendered in `mode` ("rich" or "plain").
+ *  Resolves to {path, blocks: [{id, kind, start_line, end_line, start, end, parent, name, attrs, source, html}],
+ *  problem: diagnostic | null}. Lines are 1-based and inclusive; offsets count code points. */
+export function blocks(path, text, mode = "rich") {
+  return call("POST", "/api/blocks", { path, text, mode });
+}
+
 async function send(path, body, method = "POST") {
   if (!token) {
     throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");

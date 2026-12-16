@@ -2130,3 +2130,24 @@ update the roadmap and proceed", 2026-12-16).
 - A file whose outline fails (a container syntax error) is edited in Source; the block surface says why.
 - Feature ids from the Roadmap 2 doc's R15 tab (written as R12.x) are renumbered R15.1-R15.8 in the same order.
 - mdq pinned to PR 6's head 48aa9f1 until it merges.
+
+## R15.1 Block surface
+- Unlocked, Rendered and MD native show the file in the editor as blocks (`#mdqr-blocks`, `static/blocks.js`), drawn
+  from `POST /api/blocks {path, text, mode}`: mdq's outline, each block's own lines rendered and sanitised by
+  `render()`. Front matter is shown as text; a container is a frame (`:::name`) holding its children. Nothing is
+  compiled, so `{{...}}` shows as written; the split's right pane shows the compiled result live.
+- The editor stays open (hidden) under the blocks: the switch moves between blocks and editor while editing, and the
+  text, undo history and unsaved marker stay. The blocks are redrawn 300 ms after each change.
+- Shown as source instead (with a note): a data file (only `.md`, `.mdq`, `.markdown` have blocks), a text mdq cannot
+  outline (an unclosed container), or more than 5,000 blocks. Fixing the text brings the blocks back.
+- Locking a rendered view shows the document (no source). Unlocking no longer turns the split on: the split stays the
+  user's setting (R14.11).
+- Not editable yet: typing into blocks comes with R15.2/R15.3. Until then a new document (R13.6) opens in Source,
+  beside its live preview, as before.
+- Sacrifice: list items, quotes and tables come from mdq's outline as paragraphs (one per item), so a list shows as
+  one block per item. Grouping waits for R15.5 (lists) and R15.6 (tables), with mdq's outline as the authority.
+- Tests edited on purpose: the R13/R14 browser tests that unlocked Rendered to type in the source now pick Source and
+  turn the split on first (the state unlocking Rendered used to give): test_r13_1 (5 tests), the editor helpers of
+  test_r13_2, r13_3, r13_4, r13_5, and test_r13_7, r14_4, r14_6, r14_7 sessions. test_r14_11 no longer unlocks again
+  after Rendered (the editor stays open). test_r14_8's `test_unlocking_a_rendered_view_opens_the_split` is skipped as
+  superseded by test_r15_1.

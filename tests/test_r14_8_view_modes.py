@@ -100,6 +100,8 @@ def test_unlocking_source_edits_it_alone(serve, open_page, project):
     assert w.errors == []
 
 
+@pytest.mark.skip(reason="R15.1 (edited on purpose): unlocking a rendered view now edits it as blocks; "
+                         "see tests/test_r15_1_block_surface.py")
 @pytest.mark.browser
 def test_unlocking_a_rendered_view_opens_the_split(serve, open_page, project):
     # R14.10: the switch names the left pane, so it shows Source; picking a rendered view closes the editor

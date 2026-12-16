@@ -2321,3 +2321,20 @@ update the roadmap and proceed", 2026-12-16).
   is fine. The spans are found in the text box's own text (as R15.3's list markers are), not by mdq: it only decides
   where the two `==` go.
 - Typing `==text==` was already MDQ's highlight; nothing to add for it.
+
+## R16.3 Toggles
+- A toggle (`:::details`) on the surface: ▾/▸ opens or closes it, its title is typed in place in the frame (an input
+  where `:::details` was followed by nothing), and its bar has Callout and Remove. Open or closed is the reader's view
+  state, kept in the page per document and line while it is open; it is never written to the file.
+- The title is written in the fence line only: `title="..."` replaced, or added (inside `{...}` if the line has
+  attributes, else as ` {title="..."}`); other attributes stay as written. Backslashes and quotes are escaped
+  (`\\`, `\"`, which mdq reads back) and line breaks become spaces. Enter or leaving the field keeps it (one undo
+  step); Esc puts the old title back. Keys typed in the field are the field's (Delete does not remove the toggle).
+- Callout: the body quoted; a title naming a type ("Tip") becomes that type, else NOTE with the title as a bold first
+  line (none for "Details" or no title). A toggle holding containers is not turned into a callout (containers cannot
+  be in a quote). Remove: the fences go, the blocks stay.
+- `/toggle` (and `/details`) inserts `:::details {title="Details"}` ("Toggle (details)" in the menu). Inserted in a
+  container, every fence of an inserted block (a toggle, columns) gets as many more colons as that container needs,
+  so the file stays valid; and no blank line is added next to a fence line.
+- Fix found on the way: the second click of a double click that opens a block's text box lands where the format
+  toolbar appears; it no longer presses that toolbar button (it turned a list item into a quote).

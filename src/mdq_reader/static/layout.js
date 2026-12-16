@@ -99,3 +99,51 @@ export function toggleHighlight(text, a, b) {
   if (inner.includes("\n")) return { error: "A highlight stays on one line: select text on one line" };
   return { text: `${text.slice(0, a)}==${inner}==${text.slice(b)}`, a: a + 2, b: b + 2 };
 }
+
+// --- R16.3 toggles (and every container) ------------------------------------------------------------------------
+
+const TITLE = /(\btitle=)"((?:[^"\\\n]|\\.)*)"/;
+
+/** A container's open line with its title set to `title` (other attributes kept as written). */
+export function setTitle(line, title) {
+  const value = `"${escapeTitle(title)}"`;
+  if (TITLE.test(line)) return line.replace(TITLE, (_, key) => `${key}${value}`);
+  const brace = line.indexOf("{");
+  if (brace >= 0) {
+    const rest = line.slice(brace + 1);
+    return `${line.slice(0, brace + 1)}title=${value}${rest.trim().startsWith("}") ? "" : " "}${rest}`;
+  }
+  return `${line.replace(/[ \t]+$/, "")} {title=${value}}`;
+}
+
+/** The text of the insert menu's blocks (written for the top level) with every fence `extra` colons longer, so it can
+ *  go inside a container. */
+export function deepen(text, colons) {
+  const extra = colons - 3;
+  if (extra <= 0) return text;
+  return text.split("\n").map((line) => (FENCE.test(line) ? ":".repeat(extra) + line : line)).join("\n");
+}
+
+/** A container's lines without its fences: its blocks stay as they are. */
+export function unwrap(lines) {
+  if (lines.length < 2 || !FENCE.test(lines[0]) || !FENCE.test(lines[lines.length - 1])) {
+    return { error: "This is not a container" };
+  }
+  const body = lines.slice(1, -1);
+  while (body.length && body[0].trim() === "") body.shift();
+  while (body.length && body[body.length - 1].trim() === "") body.pop();
+  return body;
+}
+
+/** A toggle as a callout: its body quoted. Its title becomes the type when it names one ("Tip"), else a bold first
+ *  line (a toggle titled "Details", or with no title, has none). `hasContainers`: the toggle holds containers, which
+ *  cannot be in a quote (refused). */
+export function toggleToCallout(lines, title, hasContainers = false) {
+  const body = unwrap(lines);
+  if (!Array.isArray(body)) return body;
+  if (hasContainers) return { error: "This toggle holds containers (columns, toggles), which a callout cannot hold" };
+  const named = CALLOUT_TYPES.find((t) => t === (title || "").trim().toUpperCase());
+  const lead = !named && title && title.trim() && title.trim() !== "Details" ? [`**${title.trim()}**`, ""] : [];
+  const quoted = [...lead, ...body].map((line) => (line.trim() === "" ? ">" : `> ${line}`));
+  return [`> [!${named || "NOTE"}]`, ...quoted];
+}

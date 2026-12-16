@@ -2457,3 +2457,25 @@ update the roadmap and proceed", 2026-12-16).
   live split follow unchanged.
 - Previews (the side editor) use the same bundled KaTeX and Mermaid as the document (R3): no new library, nothing
   from the network, the CSP unchanged.
+
+## R17.1 Side editor
+- Code fences (any language), Mermaid fences and `$$` display maths open in the side editor (`static/side.js`) instead
+  of a text box: double click, Enter on the selected block, or a second click. The panel sits at the right of the
+  window: the source (a plain text area; Tab types two spaces), a live preview 150 ms after typing, and the error
+  under them. The language (the fence's info string) is a field of its own; typing `mermaid` there makes it a diagram.
+- Done (or Cmd+Enter) writes the block back as one source-editor change, so it is one undo step. Esc or Cancel writes
+  nothing. Typing in the panel changes nothing in the file until Done (unlike text boxes, which type into the file):
+  a preview is cheap to throw away, and Esc must mean "as it was".
+- If the block's lines changed while the panel was open (an undo, a reload from disk), Done refuses and says so:
+  nothing is written over text the panel did not see.
+- A code fence is written with a fence longer than any backtick run starting a line of its body (so the body can
+  never close it early). A formula refuses a blank line or `$$` inside it (both would end it): the error shows and
+  Done writes nothing until it is fixed. A broken formula or diagram is still written: the error is the preview's.
+- A new Code, Maths, Diagram or Calculation block from the insert menu (the `+`, or `/` in a text box) opens the side
+  editor empty and is added to the file only on Done, after the block it was asked for (after its text, never after
+  trailing blank lines).
+- Previews use the page's own KaTeX and Mermaid (`previewMaths`, `previewDiagram` in rich.js) with the document's
+  options and limits; a diagram preview is an image from a blob: URL, released when the next one is drawn. A diagram
+  that does not parse keeps the last good picture, dimmed, with Mermaid's message.
+- Plain code has a plain-text preview (no syntax highlighting: no highlighter is bundled). Calculations show their
+  source; their results show in the document and the split, as before.

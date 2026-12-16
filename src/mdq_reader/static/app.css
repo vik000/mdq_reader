@@ -563,3 +563,32 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .mdqr-block.container-empty > .container-body > .container-end .inside-add,
 .container-end .inside-add:focus-visible { opacity: 1; }
 .container-end .inside-add:hover { border-color: var(--accent); color: var(--fg); }
+
+/* R17.1: the side editor, beside the page: source left, live preview right, errors under them */
+.side-editor { position: fixed; top: 3.2rem; right: 0.6rem; bottom: 0.6rem; width: min(46rem, 52vw); z-index: 30;
+               display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--line);
+               border-radius: 8px; background: var(--bg); color: var(--fg); box-shadow: 0 6px 24px var(--seg-shadow); }
+.side-editor[hidden] { display: none; }
+.side-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.side-lang { width: 9rem; font: inherit; font-size: 0.85em; padding: 0.15rem 0.35rem; border: 1px solid var(--line);
+             border-radius: 4px; background: var(--bg); color: var(--fg); }
+.side-lang[hidden] { display: none; }
+.side-tools { display: flex; gap: 0.2rem; flex-wrap: wrap; }
+.side-tools button, .side-foot button { font: inherit; font-size: 0.85em; padding: 0.15rem 0.5rem;
+                                        border: 1px solid var(--line); border-radius: 4px; background: var(--bg-soft);
+                                        color: var(--fg); cursor: pointer; }
+.side-tools button:hover, .side-foot button:hover { border-color: var(--accent); }
+.side-foot button.primary { border-color: var(--accent); }
+.side-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.side-source { resize: none; min-height: 8rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+               font-size: 0.85em; line-height: 1.45; padding: 0.4rem; border: 1px solid var(--line); border-radius: 4px;
+               background: var(--bg); color: var(--fg); tab-size: 2; }
+.side-preview { overflow: auto; padding: 0.4rem; border: 1px dashed var(--line); border-radius: 4px; }
+.side-preview.stale { opacity: 0.45; }
+.side-preview img.mdq-diagram { max-width: 100%; height: auto; }
+.side-preview pre { margin: 0; white-space: pre-wrap; }
+.side-error { color: var(--bad); font-size: 0.85em; white-space: pre-wrap; max-height: 6rem; overflow: auto; }
+.side-error[hidden] { display: none; }
+.side-foot { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; }
+.side-hint { margin-right: auto; color: var(--muted); font-size: 0.8em; }
+.mdqr-block.side-editing { outline: 2px solid var(--accent); outline-offset: 2px; }

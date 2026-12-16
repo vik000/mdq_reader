@@ -134,6 +134,11 @@ export function compareVersions(path, a, b) {
   return call("POST", "/api/versions/compare", { path, a, b });
 }
 
+/** R14.3: write a copy of the package `path` is in, without its history, beside it. Resolves to {path, renamed}. */
+export function sharePackage(path) {
+  return call("POST", "/api/packages/share", { path });
+}
+
 /** R12.5: write version `version` of the file `path` is saved in back as a NEW version. `base`: the file's sha256
  *  from versions() (409 with `current` if it changed since). Resolves to {path, file, sha256, version}. */
 export function restoreVersion(path, version, base) {

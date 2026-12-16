@@ -1162,7 +1162,7 @@ function restored(saved) {
   });
 }
 
-initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare, onRestored: restored });
+initVersions(ui.versions, { onView: viewVersion, onCompare: openCompare, onRestored: restored, onShared: () => loadTree() });
 ui.versionRestore.addEventListener("click", () => {
   if (version === null) return;
   showRightTab("versions");

@@ -2445,3 +2445,15 @@ update the roadmap and proceed", 2026-12-16).
   highlight types only the part that changed.
 - The WebKitGTK MiniBrowser in the container undoes nothing with Ctrl+Z, not even plain typing (no undo key binding
   there), so the check is Chromium's test plus Victor's Mac.
+
+## R17 plan (Maths, diagrams and references)
+- Victor (2026-12-16, "proceed with R17"). Scope from the Roadmap 2 doc's R17 tab (written there as R14.1-R14.7) and
+  the tracker (r171-r173): R17.1 side editor, R17.2 maths, R17.3 diagrams, R17.4 footnotes, R17.5 citations, R17.6
+  embeds and table of contents, R17.7 gate.
+- The tracker said "Bibliography entries (check first)": mdq compiled citations but did not return the entries, and
+  its parser is only in `mdq._internal`, which the reader may not use. mdq PR 7 (E8.1i) adds the public
+  `mdq.bibliography(entry, fs)`; the reader pins its head 348437f until it merges (then re-pin and re-sync vectors).
+- Everything stays a change to the source editor's text, as in R15/R16: drafts, Cmd+S, versions, packages and the
+  live split follow unchanged.
+- Previews (the side editor) use the same bundled KaTeX and Mermaid as the document (R3): no new library, nothing
+  from the network, the CSP unchanged.

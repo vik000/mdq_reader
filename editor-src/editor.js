@@ -5,7 +5,7 @@ import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
   ViewPlugin, Decoration, MatchDecorator,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, undo, redo } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, bracketMatching, indentOnInput } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
@@ -112,6 +112,40 @@ export function createEditor(parent, { root = undefined, text, lineSeparator = "
       view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
       view.focus();
     },
+    /** R15.2: the number of lines. */
+    lineCount: () => view.state.doc.lines,
+    /** R15.2: the text of line `n` (1-based). */
+    line: (n) => view.state.doc.line(n).text,
+    /**
+     * R15.2: a block edit. Replace lines `from`..`to` (1-based, inclusive) with `lines` (an array of line texts,
+     * joined with the file's separator). `to` = `from` - 1 inserts before line `from`; `from` = lines + 1 appends.
+     * An empty `lines` removes the lines with their line break. One undo step; false if read-only or out of range.
+     */
+    replaceLines(from, to, lines) {
+      const state = view.state;
+      const doc = state.doc;
+      if (state.readOnly || from < 1 || to < from - 1 || to > doc.lines || from > doc.lines + 1) return false;
+      const br = state.lineBreak;
+      let start; let end; let insert = lines.join(br);
+      if (to === from - 1) { // an insertion
+        if (from > doc.lines) { start = end = doc.length; insert = br + insert; }
+        else { start = end = doc.line(from).from; insert += br; }
+      } else if (lines.length) {
+        start = doc.line(from).from; end = doc.line(to).to;
+      } else if (to < doc.lines) { // removed with the line break after it
+        start = doc.line(from).from; end = doc.line(to + 1).from;
+      } else if (from > 1) { // the last lines: with the line break before them
+        start = doc.line(from - 1).to; end = doc.line(to).to;
+      } else {
+        start = 0; end = doc.length;
+      }
+      view.dispatch({ changes: { from: start, to: end, insert }, userEvent: "input.block",
+        annotations: isolateHistory.of("full") });
+      return true;
+    },
+    /** R15.2: undo and redo the editor's history (block edits and typing alike). */
+    undo: () => undo(view),
+    redo: () => redo(view),
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   };

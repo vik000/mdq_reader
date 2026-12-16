@@ -63,9 +63,11 @@ const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => w
 
 /** Put `mark` around the selection (or take it away if it is there already). */
 function wrap(t, mark) {
-  const a = t.selectionStart;
-  const b = t.selectionEnd;
   const v = t.value;
+  let a = t.selectionStart;
+  let b = t.selectionEnd;
+  while (a < b && /\s/.test(v[a])) a++; // R16.11: as for ==, the marks touch the text (not the spaces around it)
+  while (b > a && /\s/.test(v[b - 1])) b--;
   const n = mark.length;
   if (a >= n && v.slice(a - n, a) === mark && v.slice(b, b + n) === mark) {
     t.setRangeText(v.slice(a, b), a - n, b + n, "select");

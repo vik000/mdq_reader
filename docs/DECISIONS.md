@@ -2036,3 +2036,18 @@ update the roadmap and proceed", 2026-12-16).
 - Only for plain packages: a `.mdq.age` package's history is already inside its encryption (400).
 - No way back to a plain history yet (Share without history gives a copy without any history). Open question.
 - The page asks for the passphrase twice and says that losing it loses the history, not the document.
+
+## R14.6 Gate
+- Full suite on Linux (Chromium; desktop shell under Xvfb), two halves: 834 + 723 passed. One failure,
+  `test_r10_3_rich_dark.py::test_maths_takes_the_text_colour[chromium]`, fails the same way on `r13` in this
+  container (not caused by R14). WebKit is not available here: Victor's Mac run.
+- `tests/fixtures/r4/library-vectors.json` re-synced from the new mdq pin (b8feb70).
+- Checked (`test_r14_6_gate.py`): token and Host check on the new routes; CSP unchanged; only the adapter imports
+  mdq and no other age library is used; the set of writing modules is unchanged; no plaintext of an encrypted
+  package (member text, drafts, shared copy) and no passphrase is ever written to disk; mdq opens a package with a
+  history and with an encrypted history.
+- Open questions:
+  - Identity-encrypted packages are saved for the user's identity only (age does not record other recipients).
+    Add recipients (age1...) on save?
+  - An encrypted history cannot be turned back into a plain one (only Share without history).
+  - mdq PR 5 (E8.1g) must merge; then re-pin to its merge commit and re-run `scripts/sync_library_vectors.py`.

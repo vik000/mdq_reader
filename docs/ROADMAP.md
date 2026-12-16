@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R14 History inside packages built on branch `r14` (R14.0-R14.6: history inside the package, versions from it, share without history, save encrypted packages, encrypted history). Before that: R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -21,7 +21,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
 | R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
-| R14 History inside packages | in progress on branch `r14` (stacked on `r13`) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
+| R14 History inside packages | done on branch `r14` (stacked on `r13`), review pending (final PR to main) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | planned | a public block outline with source spans |
 
 ## R1 features
@@ -209,5 +209,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.3 Share without history: a clean copy beside the package | done | | 0 |
 | R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | done | | 0 |
 | R14.5 Encrypt the history of a plain package (its own passphrase) | done | | 0 |
-| R14.6 Gate: full suite, security review, docs | planned | | 0.5 |
-| **Total** | | | **0.5** |
+| R14.6 Gate: full suite, security review, docs | done | | 0 |
+| **Total** | | | **0** |

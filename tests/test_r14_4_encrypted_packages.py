@@ -157,6 +157,7 @@ def test_edit_an_encrypted_package_in_the_page(serve, open_page, project):
     p.keyboard.type("\nAdded in the page.\n")
     expect(p.locator("#mdqr-document")).to_contain_text("Added in the page.")
     p.keyboard.press("ControlOrMeta+s")
-    expect(p.locator("#mdqr-status")).to_have_text("Saved as Version 1")
+    # decrypt, check, encrypt again and check (scrypt, about half a second each): slower than a plain save
+    expect(p.locator("#mdqr-status")).to_have_text("Saved as Version 1", timeout=30_000)
     assert b"Added in the page." in archive(project).read("pay.md")
     assert w.errors == []

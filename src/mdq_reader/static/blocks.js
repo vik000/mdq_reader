@@ -543,6 +543,19 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")) { // R16.1: its own bar
       for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
     }
+    // R16.7: the layout tools in the menu too (the bars only show on hover)
+    if (levelOf(el)) {
+      items.push(
+        { label: "Section in 2 columns", act: () => layOut(sectionOf(el).slice(1), 2, colonsInside(el)) },
+        { label: "Section in one column", act: () => layOut(sectionOf(el).slice(1), 1, colonsInside(el), { onlyColumns: true }) },
+        { label: "Move section up", act: () => moveSection(el, -1) },
+        { label: "Move section down", act: () => moveSection(el, 1) },
+        { label: "Collapse section into a toggle", act: () => sectionToggle(el) },
+        { label: "Copy link to section", act: () => copyLink(el) },
+      );
+    } else if (!el.classList.contains("kind-front_matter") && el.dataset.name !== "column") {
+      items.push({ label: "Put in 2 columns", act: () => layOut([el], 2, colonsInside(el)) });
+    }
     if (!writable()) return;
     select(el, { scroll: false });
     showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
@@ -1348,7 +1361,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       linkMenu({ web: true });
       return;
     }
-    if (mod && !e.altKey && e.shiftKey && key === "h") { // R16.2
+    if (mod && !e.altKey && e.shiftKey && (key === "h" || e.code === "KeyH")) { // R16.2 (R16.7: by key position too)
       e.preventDefault();
       const refused = highlight(t);
       if (refused) onNote(refused);
@@ -1535,6 +1548,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace") && el && editor) {
       e.preventDefault();
       remove(el);
+    } else if (mod && !e.altKey && e.shiftKey && (e.key.toLowerCase() === "h" || e.code === "KeyH") && el) {
+      e.preventDefault(); // R16.7: highlight needs words: say how
+      onNote("To highlight, double-click the block, select words, then press Cmd+Shift+H (or the == button)");
     } else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && el && editor) {
       e.preventDefault(); // not the browser's bookmark shortcut
       duplicate(el);

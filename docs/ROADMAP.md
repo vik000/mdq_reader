@@ -246,3 +246,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16.4 Columns: `/columns` with 2 to 4; the columns bar adds, removes, swaps and unwraps; blocks drag between columns | done | | 0 |
 | R16.5 Section and page layout: a heading's section bar (columns, move, toggle, copy link); the page bar's 1, 2 or 3 columns | done | | 0 |
 | R16.6 Gate | done | | 0 |
+| R16.7 Finding the layout tools: the block menu has the section and column tools; Cmd+Shift+H explained on a block | done | | 0 |

@@ -447,3 +447,8 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                        border: 1px solid var(--line); border-radius: 6px; background: var(--bg-soft); color: var(--fg);
                        cursor: pointer; }
 .mdqr-uses .use-edit:hover { background: var(--hover); }
+
+/* R15.2: the selected block (click, Up/Down; Delete removes it, Cmd+D duplicates it, Cmd+Z undoes) */
+.edit .blocks:focus { outline: none; }
+.mdqr-block.selected { border-color: var(--accent); }
+.edit .blocks:focus .mdqr-block.selected { box-shadow: 0 0 0 1px var(--accent); }

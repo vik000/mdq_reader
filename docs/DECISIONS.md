@@ -2151,3 +2151,14 @@ update the roadmap and proceed", 2026-12-16).
   test_r13_2, r13_3, r13_4, r13_5, and test_r13_7, r14_4, r14_6, r14_7 sessions. test_r14_11 no longer unlocks again
   after Rendered (the editor stays open). test_r14_8's `test_unlocking_a_rendered_view_opens_the_split` is skipped as
   superseded by test_r15_1.
+
+## R15.2 Block edits and undo
+- A block is selected by a click (or Up/Down on the surface; Esc clears). Delete or Backspace removes it, with one
+  blank line beside it, so the blocks around it stay one blank line apart. Cmd+D duplicates it: after a blank line,
+  or right under it when the next line is not blank (a list item stays in its list).
+- Every block edit is one CodeMirror change (`replaceLines` in the bundle, `isolateHistory`), so it is one undo step
+  in the editor's own history: Cmd+Z / Cmd+Shift+Z (or Cmd+Y) on the blocks undo and redo it, and so does Cmd+Z in
+  Source. Unsaved marker, drafts, Cmd+S, versions and the live preview follow as for typing.
+- A read-only file (mixed line endings, a locked package) is not changed: the status bar says so.
+- Links inside blocks are not followed on a click (the click selects the block); R15.7 edits them.
+- The editor bundle was rebuilt from the same lockfile (only `editor-src/editor.js` changed).

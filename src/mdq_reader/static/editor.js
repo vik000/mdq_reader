@@ -90,6 +90,12 @@ export function initEditor({ path: pathEl, note: noteEl, host }, { onChange = ()
     rebase(sha256) {
       if (file) file = { ...file, sha256 };
     },
+    /** R15.2: lines of the text (1-based) and block edits, one undo step each (false: read-only or no file). */
+    lineCount: () => (handle ? handle.lineCount() : 0),
+    line: (n) => (handle ? handle.line(n) : ""),
+    replaceLines: (from, to, lines) => Boolean(handle && file?.editable && handle.replaceLines(from, to, lines)),
+    undo: () => Boolean(handle?.undo()),
+    redo: () => Boolean(handle?.redo()),
     focus: () => handle?.focus(),
     goTo: (line, column) => handle?.goTo(line, column),
     setProblems: (problems) => handle?.setProblems(problems),

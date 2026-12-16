@@ -605,11 +605,24 @@ function toggleSource() {
 let onBlocks = false; // editing in a rendered view (Rendered or MD native): the blocks, not the editor, are shown
 let blocksProblem = null; // why the file in the editor is shown as source instead (null: as blocks)
 let blocksTimer = null;
-const surface = initBlocks(ui.blocks);
+// R15.2: block edits go to the source editor (made further down: reached through these functions)
+const surface = initBlocks(ui.blocks, {
+  editor: {
+    lineCount: () => editor.lineCount(),
+    line: (n) => editor.line(n),
+    replaceLines: (from, to, lines) => editor.replaceLines(from, to, lines),
+  },
+  onChanged: () => refreshBlocks(),
+  onNote: (text) => { ui.status.textContent = text; },
+});
+
+function blocksShown() {
+  return editing && onBlocks && blocksProblem === null;
+}
 
 /** The edit pane shows the blocks or the editor (a data file, or a text mdq cannot outline: the editor). */
 function showSurface() {
-  const on = editing && onBlocks && blocksProblem === null;
+  const on = blocksShown();
   ui.blocks.hidden = !on;
   ui.editHost.hidden = on;
   ui.edit.dataset.surface = on ? "blocks" : "source";
@@ -1356,6 +1369,12 @@ document.addEventListener("keydown", (e) => {
     const handled = e.defaultPrevented; // the editor saved already (its own Mod-s)
     e.preventDefault(); // R13.3: Cmd+S saves wherever the focus is, never the browser's "Save page"
     if (!handled) saveEdit();
+    return;
+  }
+  const z = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !typing && blocksShown() && (z === "z" || (z === "y" && !e.shiftKey))) {
+    e.preventDefault(); // R15.2: undo and redo on the blocks are the editor's (block edits and typing alike)
+    if (z === "y" || e.shiftKey ? editor.redo() : editor.undo()) refreshBlocks();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;

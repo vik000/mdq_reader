@@ -87,6 +87,12 @@ export function bibliography(path, text = null) {
   return call("POST", "/api/bibliography", { path, text });
 }
 
+/** R17.6: the headings of document `path` and the exact text (and HTML) of the section under `heading` (null: the
+ *  whole document). Resolves to {path, heading, headings: [{level, title, anchor, line}], text, html, problem}. */
+export function embedded(path, heading = null) {
+  return call("POST", "/api/embed", { path, heading });
+}
+
 async function send(path, body, method = "POST") {
   if (!token) {
     throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");

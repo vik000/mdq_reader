@@ -623,3 +623,16 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
              border-top: 1px solid var(--line); font-size: 0.85em; color: var(--muted); }
 .cite-locator { flex: 1; font: inherit; padding: 0.1rem 0.3rem; border: 1px solid var(--line); border-radius: 4px;
                 background: var(--bg); color: var(--fg); }
+
+/* R17.6: an embed's card and the table of contents card */
+.embed-card, .toc-card { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px;
+                         padding: 0.4rem 0.6rem; background: var(--bg-soft); }
+.embed-card.missing { border-left-color: var(--bad); }
+.embed-head { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.85em; color: var(--muted); }
+.embed-title { margin-right: auto; font-weight: 600; }
+.embed-head button { font: inherit; padding: 0.05rem 0.45rem; border: 1px solid var(--line); border-radius: 4px;
+                     background: var(--bg); color: var(--fg); cursor: pointer; }
+.embed-head button:hover { border-color: var(--accent); }
+.embed-body { margin-top: 0.3rem; max-height: 24rem; overflow: auto; }
+.embed-body > :first-child { margin-top: 0; }
+.toc-list { margin: 0.3rem 0 0; padding-left: 1rem; list-style: none; }

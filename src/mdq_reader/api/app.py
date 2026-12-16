@@ -109,6 +109,7 @@ from mdq_reader.host.transport import HttpsTransport
 from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore, sha256
 from mdq_reader.host.watch import Fingerprints
 from mdq_reader.render.html import render
+from mdq_reader.render.sections import headings, section
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
 
@@ -149,6 +150,14 @@ class BibliographyRequest(BaseModel):
     # R17.5: the document whose bibliography is listed (root-relative), and its text as being edited (optional)
     path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
     text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+
+
+class EmbedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R17.6: the embedded document (root-relative) and the heading named by the embed (None: the whole document)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    heading: Annotated[str, StringConstraints(max_length=1000)] | None = None
 
 
 class FingerprintsRequest(BaseModel):
@@ -341,6 +350,10 @@ USER_AGENT = f"mdq-reader/{__version__}"
 
 
 # R16.1 callouts: a quote whose first line is `> [!TYPE]` alone (GitHub's alerts, spec 7)
+# R17.6: a block that is only an embed, `![[target]]`, or only a table of contents, `[[toc]]`
+_EMBED = re.compile(r"[ \t]{0,3}!\[\[([^\]\n]{1,1000})\]\][ \t]*")
+_TOC = re.compile(r"[ \t]{0,3}\[\[toc\]\][ \t]*")
+
 # R17.4: a footnote definition line, `[^id]: text` (CommonMark's link-label rules are wider; this is what the reader
 # offers and what mdq's own footnote ids look like: no spaces or brackets)
 _NOTE = re.compile(r" {0,3}\[\^([^\]\s]{1,100})\]:[ \t]?(.*)$")
@@ -724,6 +737,39 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return {"path": path, "entries": [asdict(e) for e in entries],
                 "problem": asdict(problem) if problem else None}
 
+    @app.post("/api/embed")
+    def embed(req: EmbedRequest) -> dict[str, object]:
+        """R17.6: what an embed shows and Unembed copies: the headings of document `path` (for the picker) and the exact
+        source of the section under `heading` (the whole document without front matter when None), rendered too.
+        Read-only. A heading the document does not have answers no text and the problem."""
+        answer: dict[str, object] = {"path": req.path, "heading": req.heading, "headings": [], "text": None,
+                                     "html": None, "problem": None}
+        try:
+            src = read_source(root, req.path, store)
+        except SourceError as e:
+            answer["problem"] = asdict(Diagnostic(e.code, str(e), path=req.path))
+            return answer
+        answer["path"] = src.path
+        if src.truncated or not src.exact:
+            answer["problem"] = asdict(Diagnostic("MDQ_READER_NOT_TEXT", "this file cannot be embedded here (too big or "
+                                                  "not UTF-8 text)", path=src.path))
+            return answer
+        text = src.text.replace("\r\n", "\n")
+        found, problem = outline(text)
+        if problem is not None:
+            answer["problem"] = asdict(problem)
+            return answer
+        answer["headings"] = [{"level": h.level, "title": h.title, "anchor": h.anchor, "line": h.line}
+                              for h in headings(text, found)]
+        taken = section(text, found, req.heading)
+        if taken is None:
+            answer["problem"] = asdict(Diagnostic("MDQ_READER_NO_HEADING", f"{src.path} has no heading "
+                                                  f"{req.heading!r}", path=src.path))
+            return answer
+        answer["text"] = taken
+        answer["html"] = render(taken, document=src.path, rich=True)
+        return answer
+
     @app.post("/api/blocks")
     def blocks(req: BlocksRequest) -> dict[str, object]:
         """R15.1: the block surface of one file's text: mdq's outline, each block with its own lines rendered (and
@@ -750,6 +796,10 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             notes = _notes(own, b.start_line, req.path, rich) if b.kind == "paragraph" and i not in callouts.end else None
             if notes is not None:  # R17.4: footnote definitions, shown as notes
                 kind, name, html = "footnote", str(notes[0]["id"]), None
+            elif b.kind == "paragraph" and (embed := _EMBED.fullmatch(own)):  # R17.6: a card
+                kind, name, html = "embed", embed.group(1), None
+            elif b.kind == "paragraph" and _TOC.fullmatch(own):
+                kind, name, html = "toc", None, None
             answer.append({"id": i, "kind": kind, "start_line": b.start_line, "end_line": end_line,
                            "start": b.start, "end": found[callouts.last.get(i, i)].end, "parent": b.parent,
                            "name": name,

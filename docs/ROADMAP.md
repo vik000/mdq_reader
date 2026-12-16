@@ -244,5 +244,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16.2 Highlight: `==` in the text box's toolbar and Cmd+Shift+H, on and off; refused across a link or code span | done | | 0 |
 | R16.3 Toggles: `/toggle`; the title is typed in place on the frame; open or closed is never written | done | | 0 |
 | R16.4 Columns: `/columns` with 2 to 4; the columns bar adds, removes, swaps and unwraps; blocks drag between columns | done | | 0 |
-| R16.5 Section and page layout: a heading's section bar (columns, move, toggle, copy link); the page bar's 1, 2 or 3 columns | planned | | 1 |
+| R16.5 Section and page layout: a heading's section bar (columns, move, toggle, copy link); the page bar's 1, 2 or 3 columns | done | | 0 |
 | R16.6 Gate | planned | | 1 |

@@ -541,3 +541,15 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .mdqr-block.drop-inside { box-shadow: inset 0 0 0 2px var(--accent); }
 /* a container's bar: while its label is hovered or it is selected (not over all of its blocks) */
 .mdqr-block.kind-container:not(.selected) > .container-label:not(:hover) > .layout-bar { display: none; }
+
+/* R16.5: a hovered heading's section, its bar, and the page bar */
+.mdqr-block.in-section { border-left: 1px dashed var(--accent); border-right: 1px dashed var(--accent); border-radius: 0; }
+.mdqr-block.in-section.section-first { border-top: 1px dashed var(--accent); border-radius: 6px 6px 0 0; }
+.mdqr-block.in-section.section-last { border-bottom: 1px dashed var(--accent); border-radius: 0 0 6px 6px; }
+.mdqr-block.in-section.section-first.section-last { border-radius: 6px; }
+.page-bar { display: flex; gap: 0.3rem; align-items: center; justify-content: flex-end; margin-bottom: 0.4rem;
+            font-family: system-ui, sans-serif; font-size: 0.8rem; color: var(--muted); }
+.page-bar button { padding: 0.1rem 0.45rem; font: inherit; border: 1px solid var(--line); border-radius: 4px;
+                   background: var(--bg-soft); color: var(--fg); cursor: pointer; }
+.page-bar button:hover { border-color: var(--accent); }
+.copy-area { position: fixed; left: -9999px; top: 0; }

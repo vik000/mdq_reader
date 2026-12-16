@@ -2357,3 +2357,27 @@ update the roadmap and proceed", 2026-12-16).
   behind.
 - Test note: the drag of a toggle by its handle uses `force=True` in Chromium (Playwright reported the handle as
   covered by itself after the earlier insert; elementFromPoint gives the handle).
+
+## R16.5 Section and page layout
+- A heading's section: the heading and the blocks after it among the blocks of its container (the outline's
+  parent), up to the next heading of its level or higher. Hovering a heading outlines its section (dashed); the
+  level comes from the rendered heading (`<h2>`), so setext headings count too.
+- The heading's bar (on hover, and while selected): 2 columns, One column, ↑, ↓, Toggle, Link.
+  - 2 columns: the heading stays; the blocks under it go into `:::columns` with two columns, cut between blocks so
+    each column has about the same number of lines (a block goes to the column where it starts). Blocks with no
+    blank line between them (a tight list) stay together. One blank line between blocks.
+  - One column: only when the section's blocks are one columns container: its columns' blocks one after the other.
+  - ↑ / ↓: past the section of the same level before or after it, never out of its parent heading's section (the
+    status bar says so).
+  - Toggle: the section becomes `:::details {title="<heading text>"}` holding its blocks; the heading itself goes (the
+    toggle's title says it), so the heading's anchor and its TOC entry go too (Cmd+Z brings them back). mdq has no
+    toggle heading; keeping both would show the title twice.
+  - Link: copies `[[<path from the project's folder>#<anchor>]]` (the anchor the renderer gave the heading); the
+    status bar shows it, and shows it to copy by hand if the clipboard refuses.
+- The page bar (top right of the surface): 1 column, 2 columns, 3 columns for the body: the top-level blocks after
+  the front matter and a first-level heading at the top (the title stays above). A body that is already one columns
+  container is laid out again from its columns' blocks. 1 column on a body that is not in columns changes nothing.
+- Containers that go into columns or a toggle get fences long enough for their new depth (from the outline), and
+  keep them when they come back out (longer than needed is valid), so a round trip can leave `:::::` where `:::` was.
+- Fix found by the R15 gate: the surface is not redrawn while a table cell or a toggle title is being typed in (a
+  redraw from an earlier edit dropped the cell's field mid-typing); it is redrawn when the field is kept.

@@ -10,6 +10,9 @@
 // R15.4: insert a block with the + beside each block (or at the end), or by typing / in an empty one: a menu of
 // Markdown and MDQ blocks. The new block is a text box with the block's Markdown ready to type in; nothing is
 // added to the file until it has text.
+// R15.5: a handle beside each block: drag it to move the block, click it for the block menu (move, duplicate,
+// delete, turn into). Alt+Shift+Up/Down move the selected block; Tab and Shift+Tab nest a list item (also while
+// typing in it); a checklist's boxes are ticked on the blocks.
 import { blocks } from "./api.js";
 import { enhance } from "./rich.js";
 
@@ -136,6 +139,71 @@ function matching(query) {
   const q = query.trim().toLowerCase();
   return INSERTS.filter((item) => !q || item.label.toLowerCase().includes(q) || item.keys.split(" ").some((k) => k.startsWith(q)));
 }
+
+/** R15.5: the column a list item's text starts at (where an item nested under it starts), or null. */
+function contentColumn(line) {
+  const m = CONTINUED.exec(line);
+  if (!m || m[5]) return null; // not a list item (a quote)
+  return m[1].length + (m[2] ? 1 : m[3].length + 1) + m[6].length;
+}
+
+function indentOf(line) {
+  return /^ */.exec(line)[0].length;
+}
+
+/** R15.5: the indent a list item `line` gets when nested (dir 1) or taken out (dir -1), from the lines above it
+ *  (nearest first). null: it cannot move that way. */
+function nestedIndent(line, above, dir) {
+  if (contentColumn(line) === null) return null;
+  const now = indentOf(line);
+  if (dir > 0) {
+    const under = above.find((l) => !blank(l));
+    const col = under === undefined ? null : contentColumn(under);
+    return col !== null && col > now ? col : null;
+  }
+  if (now === 0) return null;
+  for (const l of above) {
+    if (blank(l) || contentColumn(l) === null) break;
+    if (indentOf(l) < now) return indentOf(l);
+  }
+  return 0;
+}
+
+/** R15.5: `lines` with block `s`..`e` (1-based, inclusive) moved before line `at` (of the old numbering; lines + 1:
+ *  the end). A block in a run of lines (a list item) moves without blank lines around it into another run; other
+ *  blocks keep one blank line from their neighbours. Returns {lines, start} or null when nothing moves. */
+export function moveLines(lines, s, e, at) {
+  if (at >= s && at <= e + 1) return null;
+  const block = lines.slice(s - 1, e);
+  const tight = (s > 1 && !blank(lines[s - 2])) || (e < lines.length && !blank(lines[e]));
+  let rs = s;
+  let re = e;
+  if (!tight && re < lines.length && blank(lines[re])) re += 1;
+  else if (!tight && rs > 1 && blank(lines[rs - 2])) rs -= 1;
+  const rest = [...lines.slice(0, rs - 1), ...lines.slice(re)];
+  const pos = at > re ? at - (re - rs + 1) : Math.min(at, rs);
+  const before = rest.slice(0, pos - 1);
+  const after = rest.slice(pos - 1);
+  const prev = before.length ? before[before.length - 1] : null;
+  const next = after.length ? after[0] : null;
+  const joins = tight && ((prev !== null && !blank(prev)) || (next !== null && !blank(next)));
+  const lead = !joins && prev !== null && !blank(prev) ? [""] : [];
+  const tail = !joins && next !== null && !blank(next) ? [""] : [];
+  return { lines: [...before, ...lead, ...block, ...tail, ...after], start: before.length + lead.length + 1 };
+}
+
+// R15.5 "Turn into": the block's text as another kind (through a detached text box, as the toolbar does)
+const TURN_INTO = [
+  { label: "Text", run: (t) => t.setRangeText(t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
+    .replace(CONTINUED, "$1")).join("\n"), 0, t.value.length, "end") },
+  { label: "Heading 1", run: (t) => heading(t, 1) },
+  { label: "Heading 2", run: (t) => heading(t, 2) },
+  { label: "Heading 3", run: (t) => heading(t, 3) },
+  { label: "Bulleted list", run: (t) => prefix(t, "- ") },
+  { label: "Numbered list", run: (t) => prefix(t, "1. ") },
+  { label: "Checklist", run: (t) => prefix(t, "- [ ] ") },
+  { label: "Quote", run: (t) => prefix(t, "> ") },
+];
 
 /** R15.2: is `text` a blank line? */
 function blank(text) {
@@ -274,6 +342,159 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return 0;
   }
 
+  // --- R15.5 move, nest, turn into, tick ---------------------------------------------------------------------
+
+  function allLines() {
+    const lines = [];
+    for (let n = 1; n <= editor.lineCount(); n++) lines.push(editor.line(n));
+    return lines;
+  }
+
+  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). */
+  function moveTo(el, at) {
+    if (!writable()) return;
+    const moved = moveLines(allLines(), Number(el.dataset.start), Number(el.dataset.end), at);
+    if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
+  }
+
+  function sibling(el, dir) {
+    let other = dir < 0 ? el.previousElementSibling : el.nextElementSibling;
+    while (other && !other.matches("[data-mdq-block]")) other = dir < 0 ? other.previousElementSibling : other.nextElementSibling;
+    return other && !other.classList.contains("kind-front_matter") ? other : null;
+  }
+
+  /** Alt+Shift+Up/Down, the block menu: past the block before or after it (in the same container). */
+  function moveBy(el, dir) {
+    const other = sibling(el, dir);
+    if (other) moveTo(el, dir < 0 ? Number(other.dataset.start) : Number(other.dataset.end) + 1);
+  }
+
+  /** Tab / Shift+Tab on a list item block: nested under the item above it, or taken out one level. */
+  function nest(el, dir) {
+    if (!writable()) return;
+    const s0 = Number(el.dataset.start);
+    const e0 = Number(el.dataset.end);
+    const above = [];
+    for (let n = s0 - 1; n >= 1 && above.length < 200; n--) above.push(editor.line(n));
+    const first = editor.line(s0);
+    const indent = nestedIndent(first, above, dir);
+    if (indent === null) return;
+    const delta = indent - indentOf(first);
+    const lines = [];
+    for (let n = s0; n <= e0; n++) {
+      const line = editor.line(n);
+      lines.push(delta > 0 ? " ".repeat(delta) + line : line.slice(Math.min(-delta, indentOf(line))));
+    }
+    edit(s0, e0, lines, s0);
+  }
+
+  /** The block's lines turned into another kind of text block. */
+  function turnInto(el, item) {
+    if (!writable()) return;
+    const s0 = Number(el.dataset.start);
+    const e0 = Number(el.dataset.end);
+    const lines = [];
+    for (let n = s0; n <= e0; n++) lines.push(editor.line(n));
+    const t = document.createElement("textarea");
+    t.value = lines.join("\n");
+    t.setSelectionRange(0, t.value.length);
+    item.run(t);
+    if (t.value !== lines.join("\n")) edit(s0, e0, t.value.split("\n"), s0);
+  }
+
+  /** A checkbox of block `el` clicked: its `index`-th task line is ticked or unticked. */
+  function tick(el, index) {
+    if (!writable()) return;
+    let seen = 0;
+    for (let n = Number(el.dataset.start); n <= Number(el.dataset.end); n++) {
+      const line = editor.line(n);
+      const m = CONTINUED.exec(line);
+      if (!m || !m[7]) continue;
+      if (seen++ !== index) continue;
+      const at = m[0].length - m[7].length;
+      const box = /^\[([ xX])\]/.exec(line.slice(at));
+      const next = `${line.slice(0, at)}[${box[1] === " " ? "x" : " "}]${line.slice(at + 3)}`;
+      edit(n, n, [next], Number(el.dataset.start));
+      return;
+    }
+  }
+
+  function blockMenu(el, anchor) {
+    const items = [
+      { label: "Move up", act: () => moveBy(el, -1) },
+      { label: "Move down", act: () => moveBy(el, 1) },
+      { label: "Duplicate", act: () => duplicate(el) },
+      { label: "Delete", act: () => remove(el) },
+    ];
+    if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
+      && !el.classList.contains("kind-code_fence")) {
+      for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
+    }
+    if (!writable()) return;
+    select(el, { scroll: false });
+    showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
+  }
+
+  let dragged = null; // the block element being dragged
+
+  /** The handle: click for the block menu, drag to move the block. */
+  function handle() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "block-handle";
+    button.textContent = "⋮⋮";
+    button.title = "Drag to move; click for the block menu";
+    button.setAttribute("aria-label", "Block menu");
+    button.draggable = true;
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const el = button.closest("[data-mdq-block]");
+      if (el) blockMenu(el, el.classList.contains("kind-container") ? el.querySelector(".container-label") : el);
+    });
+    button.addEventListener("dragstart", (e) => {
+      dragged = button.closest("[data-mdq-block]");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragged.textContent.slice(0, 80));
+    });
+    button.addEventListener("dragend", () => {
+      dragged = null;
+      for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    });
+    return button;
+  }
+
+  /** Where a block dragged over `target` goes: before it (upper half) or after it. */
+  function dropSide(target, e) {
+    const box = target.getBoundingClientRect();
+    if (target.classList.contains("kind-front_matter")) return "after";
+    return e.clientY < box.top + box.height / 2 ? "before" : "after";
+  }
+
+  function dropTarget(e) {
+    const target = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
+    if (!dragged || !target || target === dragged || dragged.contains(target)) return null;
+    return target;
+  }
+
+  host.addEventListener("dragover", (e) => {
+    const target = dropTarget(e);
+    for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    if (!target) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    target.classList.add(dropSide(target, e) === "before" ? "drop-before" : "drop-after");
+  });
+
+  host.addEventListener("drop", (e) => {
+    const target = dropTarget(e);
+    if (!target) return;
+    e.preventDefault();
+    const el = dragged;
+    const at = dropSide(target, e) === "before" ? Number(target.dataset.start) : Number(target.dataset.end) + 1;
+    dragged = null;
+    moveTo(el, at);
+  });
+
   // --- R15.4 the insert menu: from a + (a new block) or from "/" typed in an empty block (it becomes the choice) --
 
   let menu = null; // {el, items, index, pick(item), slash}
@@ -283,13 +504,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     menu = null;
   }
 
-  function showMenu(anchor, items, pick, { slash = false } = {}) {
+  function showMenu(anchor, items, pick, { slash = false, label = "Insert a block" } = {}) {
     closeMenu();
     if (!items.length) return;
     const el = document.createElement("div");
     el.className = "insert-menu";
     el.setAttribute("role", "listbox");
-    el.setAttribute("aria-label", "Insert a block");
+    el.setAttribute("aria-label", label);
     menu = { el, items, index: 0, pick, slash };
     items.forEach((item, i) => {
       const option = document.createElement("button");
@@ -398,11 +619,32 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       done = true;
     } else if (!mod && !e.altKey && !e.shiftKey && e.key === "Enter") {
       done = continueLine(t);
+    } else if (!mod && !e.altKey && e.key === "Tab") {
+      done = nestInBox(t, e.shiftKey ? -1 : 1); // R15.5; elsewhere Tab moves the focus as usual
     }
     if (done) {
       e.preventDefault();
       typed();
     }
+  }
+
+  /** R15.5: Tab in the text box on a list line: that line nested (or taken out), from the lines above it. */
+  function nestInBox(t, dir) {
+    const v = t.value;
+    const from = v.lastIndexOf("\n", t.selectionStart - 1) + 1;
+    let to = v.indexOf("\n", from);
+    if (to < 0) to = v.length;
+    const line = v.slice(from, to);
+    const above = v.slice(0, Math.max(0, from - 1)).split("\n").reverse().filter(() => from > 0);
+    for (let n = (active?.start ?? 1) - 1; n >= 1 && above.length < 200; n--) above.push(editor.line(n));
+    const indent = nestedIndent(line, above, dir);
+    if (indent === null) return contentColumn(line) !== null; // a list line keeps Tab even when it cannot move
+    const caret = t.selectionStart - from;
+    const now = indentOf(line);
+    t.setRangeText(" ".repeat(indent) + line.slice(now), from, to, "end");
+    const at = from + Math.max(indent, caret + indent - now);
+    t.setSelectionRange(at, at);
+    return true;
   }
 
   /** Show the block typed in rendered again (the blocks are redrawn from the editor's text). An emptied block is
@@ -488,11 +730,22 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const target = e.target instanceof Element ? e.target : null;
     if (menu && !menu.slash && !(target && menu.el.contains(target))) closeMenu(); // R15.4: a click elsewhere
     if (active && target && active.el.contains(target)) return; // in the text box or its toolbar
+    if (target?.matches("input.task-list-item-checkbox")) return; // R15.5: ticked (its change event)
     if (target?.closest("a[href]")) e.preventDefault(); // links are followed from the document (R15.7 edits them)
     const el = target?.closest("[data-mdq-block]");
     if (!el || !host.contains(el)) return;
     if (el.classList.contains("selected") && !target.closest("a[href]")) openText(el); // R15.3: a second click
     else select(el, { scroll: false });
+  });
+
+  // A press in the block being typed in, beside its text box (its padding, the toolbar's gaps): the box keeps the
+  // focus, so the block does not close under the second click of a double click.
+  host.addEventListener("mousedown", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (active && target && active.el.contains(target) && target !== active.input && !target.closest("button")) {
+      e.preventDefault();
+      active.input.focus();
+    }
   });
 
   host.addEventListener("dblclick", (e) => {
@@ -510,6 +763,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       const i = blocks.indexOf(el);
       const next = e.key === "ArrowDown" ? blocks[Math.min(blocks.length - 1, i + 1)] : blocks[Math.max(0, i - 1)];
       select(next || null);
+    } else if (!mod && e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && el && editor) {
+      e.preventDefault(); // R15.5
+      moveBy(el, e.key === "ArrowUp" ? -1 : 1);
+    } else if (!mod && !e.altKey && e.key === "Tab" && el && editor && contentColumn(editor.line(Number(el.dataset.start))) !== null) {
+      e.preventDefault(); // R15.5: nest a list item (Tab elsewhere moves the focus)
+      nest(el, e.shiftKey ? -1 : 1);
     } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace") && el && editor) {
       e.preventDefault();
       remove(el);
@@ -531,6 +790,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     el.dataset.mdqBlock = String(block.id);
     el.dataset.start = String(block.start_line);
     el.dataset.end = String(block.end_line);
+    if (block.indent > 0 && block.kind !== "front_matter") { // R15.5: a nested list item, drawn under its parent
+      el.dataset.indent = String(block.indent);
+      el.style.marginLeft = `${Math.min(block.indent, 24) * 0.6}em`; // CSSOM, which the CSP allows
+    }
     if (block.kind === "front_matter") {
       const pre = document.createElement("pre");
       pre.className = "front-matter";
@@ -547,8 +810,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else {
       el.innerHTML = block.html; // sanitised by the server (nh3); the page's CSP forbids inline scripts besides
     }
-    if (block.kind === "container") el.querySelector(".container-label").append(addButton());
-    else el.append(addButton());
+    if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
+    else if (block.kind === "front_matter") el.append(addButton());
+    else el.append(handle(), addButton());
+    el.querySelectorAll("input.task-list-item-checkbox").forEach((box, i) => { // R15.5: ticked here
+      box.disabled = false;
+      box.setAttribute("aria-label", box.checked ? "Done: untick" : "To do: tick");
+      box.addEventListener("change", () => tick(el, i));
+    });
     return el;
   }
 

@@ -2192,3 +2192,19 @@ update the roadmap and proceed", 2026-12-16).
   Text only once it has text, so opening and closing an empty one changes nothing. Blocks stay one blank line apart.
   An empty file becomes the new block. A Divider at the very top is `***` (`---` there would start front matter).
 - The + is the only gutter control for now; the drag handle and block menu come with R15.5.
+
+## R15.5 Handle and lists
+- A handle (⋮⋮) left of each block's +: drag it onto another block to move the block before (upper half) or after
+  it; click it for the block menu: Move up, Move down, Duplicate, Delete, and Turn into text, heading 1-3, bulleted,
+  numbered or check list, quote (not for containers, code or front matter). Front matter has no handle and nothing
+  is moved above it.
+- Alt+Shift+Up/Down move the selected block past the block before or after it in the same container.
+- A move is one undo step (the file's lines are replaced as a whole). A block in a run of lines (a list item) moves
+  without blank lines into another run, so a list stays tight; other blocks keep one blank line from their
+  neighbours (`moveLines` in blocks.js, tested in the page).
+- Tab / Shift+Tab on a selected list item (and on a list line while typing in it) nest it under the item above it
+  (indented to that item's text) or take it out to its parent's indent. Elsewhere Tab moves the focus as usual.
+- A nested item is drawn indented on the surface (`indent` in /api/blocks; each item is its own block, rendered alone).
+- Checklist boxes are live on the surface: a click ticks or unticks that `[ ]` in the file (no text box opens).
+- A press inside the block being typed in, beside its box, keeps the focus in the box (a double click no longer
+  closes it).

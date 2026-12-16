@@ -2180,3 +2180,15 @@ update the roadmap and proceed", 2026-12-16).
   Markdown is exact. Arrow keys do not move from one block's box to the next (Esc, then Up/Down).
 - Containers (`:::name`) are frames: their blocks are typed in, not the fence. Front matter is typed in as YAML.
 - A new document (R13.6) still opens in Source beside its live preview: the cursor waits under the title there.
+
+## R15.4 Insert
+- A `+` beside each block (on hover; on a container, beside its `:::name` label) and "+ Add a block" at the end of
+  the surface open the insert menu. Typing `/` alone in a text box opens the same menu, filtered by the word after
+  it (`/tab` → Table); Up/Down, Enter or Tab pick, Esc closes the menu and keeps the text.
+- Menu: Text, Heading 1-3, Bulleted, Numbered and Check lists, Quote, Callout (`> [!NOTE]`), Code, Maths (`$$`),
+  Diagram (mermaid), Calculation (```calc), Table, Details (`:::details`), Columns (`:::columns` with two
+  `::::column`), Divider. Each is the block's Markdown, with the cursor where the text goes.
+- The new block is a text box after the block (or at the end). A chosen block is added to the file at once; plain
+  Text only once it has text, so opening and closing an empty one changes nothing. Blocks stay one blank line apart.
+  An empty file becomes the new block. A Divider at the very top is `***` (`---` there would start front matter).
+- The + is the only gutter control for now; the drag handle and block menu come with R15.5.

@@ -409,9 +409,9 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 /* R15.1 the block surface: an unlocked rendered view shows the file as blocks in the edit pane (the editor hidden) */
 .editor-host[hidden] { display: none; }
 .edit .blocks { flex: 1 1 auto; min-height: 0; overflow: auto; max-width: none; width: 100%; box-sizing: border-box;
-                margin: 0; padding: 1rem 1.5rem 4rem; }
+                margin: 0; padding: 1rem 1.5rem 4rem 2.6rem; } /* R15.4: room for the + on the left */
 .edit .blocks[hidden] { display: none; }
-.content.editing:not(.split) > .edit .blocks { padding-left: max(1.5rem, calc((100% - 48rem) / 2));
+.content.editing:not(.split) > .edit .blocks { padding-left: max(2.6rem, calc((100% - 48rem) / 2));
                                                padding-right: max(1.5rem, calc((100% - 48rem) / 2)); }
 .mdqr-block { position: relative; margin: 0 -0.5rem; padding: 0.05rem 0.5rem; border-radius: 6px;
               border: 1px solid transparent; }
@@ -463,3 +463,23 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                         border: 1px solid var(--line); border-radius: 4px; background: var(--bg-soft);
                         color: var(--fg); cursor: pointer; }
 .block-toolbar button:hover { border-color: var(--accent); }
+
+/* R15.4: + beside each block (shown on hover), + Add a block at the end, and the insert menu */
+.mdqr-block > .block-add, .container-label > .block-add {
+  position: absolute; left: -1.6rem; top: 0.2rem; width: 1.3rem; height: 1.3rem; padding: 0; line-height: 1;
+  font: inherit; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted);
+  cursor: pointer; opacity: 0; }
+.mdqr-block:hover > .block-add, .mdqr-block:hover > .container-label > .block-add,
+.block-add:focus-visible { opacity: 1; }
+.mdqr-block.typing > .block-add { display: none; }
+.blocks-end { margin-top: 1rem; }
+.blocks-end .block-add { position: static; width: auto; height: auto; opacity: 1; padding: 0.2rem 0.6rem;
+                         font: inherit; font-size: 0.9em; border: 1px dashed var(--line); border-radius: 6px;
+                         background: none; color: var(--muted); cursor: pointer; }
+.blocks-end .block-add:hover { border-color: var(--accent); color: var(--fg); }
+.insert-menu { display: flex; flex-direction: column; max-height: 16rem; overflow: auto; width: 14rem;
+               margin: 0.2rem 0 0.4rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 6px;
+               background: var(--bg); box-shadow: 0 4px 14px var(--seg-shadow); }
+.insert-menu button { text-align: left; font: inherit; font-size: 0.9em; padding: 0.25rem 0.5rem; border: 0;
+                      border-radius: 4px; background: none; color: var(--fg); cursor: pointer; }
+.insert-menu button[aria-selected="true"], .insert-menu button:hover { background: var(--bg-soft); }

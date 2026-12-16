@@ -615,6 +615,7 @@ const surface = initBlocks(ui.blocks, {
   },
   onChanged: () => refreshBlocks(),
   onNote: (text) => { ui.status.textContent = text; },
+  onFollow: (link) => followLink(link), // R15.7
 });
 
 function blocksShown() {
@@ -1259,7 +1260,15 @@ function onDocumentLink(e) {
   if (href.startsWith("#")) return;
   e.preventDefault();
   if (e.type === "auxclick" && e.button !== 1) return;
-  if (href.startsWith("/source/")) {
+  followLink(link);
+}
+
+/** Follow a link of a document (or, R15.7, of a block: Cmd+click). */
+function followLink(link) {
+  const href = link.getAttribute("href");
+  if (href.startsWith("#")) {
+    scrollToAnchor(href.slice(1));
+  } else if (href.startsWith("/source/")) {
     openSource(decodeURIComponent(href.slice(8).split("#")[0]));
   } else if (href.startsWith("/view/")) {
     const hash = href.indexOf("#");

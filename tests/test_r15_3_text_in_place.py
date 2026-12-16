@@ -84,6 +84,9 @@ def test_format_shortcuts(serve, open_page, project):
     p.keyboard.press("End")
     p.keyboard.type(" ")
     p.keyboard.press("ControlOrMeta+k")
+    # R15.7 (edited on purpose): Cmd+K opens the link menu; its first choice is the web address
+    expect(surface.get_by_role("option", name="Web address…")).to_be_visible()
+    p.keyboard.press("Enter")
     p.keyboard.type("https://example.com")
     expect(box).to_have_value("First paragraph. **strong** [link](https://example.com)")
     p.keyboard.press("Escape")

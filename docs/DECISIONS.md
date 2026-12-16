@@ -2223,3 +2223,18 @@ update the roadmap and proceed", 2026-12-16).
   extra cells GFM drops) is not changed cell by cell: the note says to type in it as Markdown.
 - Sorting uses `Intl.Collator` with numeric order (no float arithmetic): "9" before "10".
 - Header off leaves an empty header row (GFM tables always have one); header on makes the first row the header.
+
+## R15.7 Links and images
+- In a text box, `[[` opens the link menu: the project's documents and packages (from /api/tree), filtered by what
+  follows `[[` (up to 50). A pick writes `[[path]]`, relative to the document's folder (`../notes/a.md`), as MDQ
+  links are written. Cmd+K (and the toolbar's Link) opens the same menu with "Web address…" first, which writes
+  `[text](url)` with "url" selected as before; a document picked with text selected writes `[[path|text]]`.
+- Blocks are not compiled, so `[[...]]` shows as written on the surface; the split's right pane shows the link.
+- An image pasted into a text box, or dropped on it, is copied into the document's folder through `POST /api/files`
+  (R9.5: never over a file, a taken name becomes "name 2.png") and written `![name](path)` (a path with spaces in
+  `<...>`). Dropped on a block, the image becomes a block after it (one blank line around it); dropped elsewhere on
+  the surface, at the end. Only the image types /doc/ serves (PNG, JPEG, GIF, WebP, AVIF, SVG); others are refused
+  with a note. Not inside a package yet (the reader's package writer replaces existing members only, R13.7).
+- A click on a link in a block selects the block; Cmd+click (Ctrl+click) follows it as in the document (another
+  document stays in editing). `followLink` in main.js is shared by the two.
+- test_r15_3's Cmd+K test edited on purpose: Cmd+K now opens the link menu (Enter picks "Web address…").

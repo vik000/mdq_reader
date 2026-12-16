@@ -19,8 +19,13 @@
 // or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
 // R16 Layout blocks (static/layout.js has the text changes): R16.1 a callout is one block, with a bar that picks its
 // type or turns it into a quote or a toggle. R16.2 Highlight (==) in the text box's toolbar and Cmd+Shift+H.
+// R16.3: a toggle (`:::details`) has its title typed in place on its frame, a button that opens or closes it (view
+// state only, never written) and a bar (callout, remove). Blocks inserted in a container get longer fences.
 import { blocks, copyFile, tree } from "./api.js";
-import { CALLOUT_TYPES, calloutToQuote, calloutToToggle, setCalloutType, toggleHighlight, typeLabel } from "./layout.js";
+import {
+  CALLOUT_TYPES, calloutToQuote, calloutToToggle, deepen, setCalloutType, setTitle, toggleHighlight, toggleToCallout,
+  typeLabel, unwrap,
+} from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -148,7 +153,7 @@ const INSERTS = [
   { label: "Diagram", keys: "diagram mermaid chart", text: "```mermaid\nflowchart LR\n  A§ --> B\n```" },
   { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
   { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
-  { label: "Details", keys: "details fold toggle", text: ":::details {title=\"Details\"}\n§\n:::" },
+  { label: "Toggle (details)", keys: "toggle details fold", text: ":::details {title=\"Details\"}\n§\n:::" },
   { label: "Columns", keys: "columns layout", text: ":::columns\n::::column\n§\n::::\n::::column\n\n::::\n:::" },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
 ];
@@ -259,6 +264,11 @@ function int(text) {
   return parseInt(text, 10);
 }
 
+/** R16.3: is `text` a container's fence line (three or more colons at column zero)? */
+function fence(text) {
+  return /^:{3,}/.test(text);
+}
+
 /** R15.2: is `text` a blank line? */
 function blank(text) {
   return text.trim() === "";
@@ -312,7 +322,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (before) before.after(el);
     else if (end) end.before(el);
     else host.append(el);
-    openBox(el, { value: text, start: null, end: null, after });
+    openBox(el, { value: deepen(text, colonsInside(el)), start: null, end: null, after }); // R16.3
   }
 
   /** The text box in block `el`: `start`..`end` are its lines, or null for a new block (added after line `after`
@@ -334,7 +344,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       button.title = tool.name;
       button.setAttribute("aria-label", tool.name);
       button.addEventListener("mousedown", (e) => e.preventDefault()); // the text box keeps the focus
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (e) => {
+        // R16.2: the second click of a double click that opened this box lands where the toolbar now is: not a press
+        if (e.detail > 1) return;
         input.focus();
         if (!tool.run) {
           linkMenu({ web: true });
@@ -413,8 +425,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     let empty = true;
     for (let n = 1; n <= count && empty; n++) empty = blank(editor.line(n));
     if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing: true }) ? 1 : null;
-    const lead = after >= 1 && !blank(editor.line(after)) ? [""] : [];
-    const tail = after < count && !blank(editor.line(after + 1)) ? [""] : [];
+    // R16.3: no blank line is needed beside a container's fence
+    const lead = after >= 1 && !blank(editor.line(after)) && !fence(editor.line(after)) ? [""] : [];
+    const tail = after < count && !blank(editor.line(after + 1)) && !fence(editor.line(after + 1)) ? [""] : [];
     const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing: true });
     return ok ? after + 1 + lead.length : null;
   }
@@ -575,6 +588,72 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       { label: "Quote", name: "Turn into a quote", run: (el) => layoutEdit(el, calloutToQuote(linesOf(el))) },
       { label: "Toggle", name: "Turn into a toggle", run: (el) => layoutEdit(el, calloutToToggle(linesOf(el), colonsInside(el))) },
     ]);
+  }
+
+  /** R16.3: a toggle's open or closed state, per document and line: the reader's view only, never written. */
+  const closed = new Set();
+  const closedKey = (el) => `${host.dataset.shown || ""}:${el.dataset.start}`;
+
+  /** R16.3: a toggle's frame: open/close, its title typed in place, and its bar (callout, remove). */
+  function toggleFrame(el, block) {
+    const label = el.querySelector(":scope > .container-label");
+    const title = new Map(block.attrs || []).get("title") ?? "";
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.className = "toggle-open";
+    const shut = closed.has(closedKey(el));
+    el.classList.toggle("closed", shut);
+    opener.textContent = shut ? "▸" : "▾";
+    opener.setAttribute("aria-expanded", String(!shut));
+    opener.setAttribute("aria-label", shut ? "Open the toggle" : "Close the toggle");
+    opener.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const now = !el.classList.contains("closed");
+      el.classList.toggle("closed", now);
+      if (now) closed.add(closedKey(el));
+      else closed.delete(closedKey(el));
+      opener.textContent = now ? "▸" : "▾";
+      opener.setAttribute("aria-expanded", String(!now));
+      opener.setAttribute("aria-label", now ? "Open the toggle" : "Close the toggle");
+    });
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "toggle-title";
+    input.value = title;
+    input.placeholder = "Details";
+    input.setAttribute("aria-label", "Toggle title");
+    let kept = title;
+    const keep = () => {
+      if (input.value === kept) return;
+      if (!writable()) {
+        input.value = kept;
+        return;
+      }
+      kept = input.value;
+      const start = int(el.dataset.start);
+      edit(start, start, [setTitle(editor.line(start), input.value)], start);
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // not the surface's keys (Delete would remove the toggle)
+      if (e.key === "Enter") {
+        e.preventDefault();
+        keep();
+        host.focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        input.value = kept;
+        host.focus();
+      }
+    });
+    input.addEventListener("change", keep);
+    input.addEventListener("click", (e) => e.stopPropagation());
+    label.querySelector(".container-name").after(input);
+    label.prepend(opener);
+    label.append(layoutBar("toggle-bar", "Toggle", [
+      { label: "Callout", name: "Turn into a callout", run: (t) => layoutEdit(t, toggleToCallout(linesOf(t), kept,
+        Boolean(t.querySelector(":scope > .container-body .kind-container")))) },
+      { label: "Remove", name: "Remove the toggle, keep its blocks", run: (t) => layoutEdit(t, unwrap(linesOf(t))) },
+    ]));
   }
 
   // --- R15.6 tables ----------------------------------------------------------------------------------------
@@ -964,8 +1043,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const box = active;
     showMenu(box.input, matching(m[1]), (item) => {
       if (active !== box) return;
-      const caret = item.text.indexOf("§");
-      box.input.value = item.text.replace("§", "");
+      const text = deepen(item.text, colonsInside(box.el)); // R16.3: inside a container, longer fences
+      const caret = text.indexOf("§");
+      box.input.value = text.replace("§", "");
       const at = caret < 0 ? box.input.value.length : caret;
       box.input.setSelectionRange(at, at);
       typed();
@@ -1228,7 +1308,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (block.kind === "container") {
       const label = document.createElement("div");
       label.className = "container-label";
-      label.textContent = `:::${block.name || ""}`;
+      const name = document.createElement("span");
+      name.className = "container-name";
+      name.textContent = `:::${block.name || ""}`;
+      label.append(name);
       const body = document.createElement("div");
       body.className = "container-body";
       el.append(label, body);
@@ -1244,6 +1327,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       }
     }
     if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
+    if (block.kind === "container" && block.name === "details") toggleFrame(el, block); // R16.3
     else if (block.kind === "front_matter") el.append(addButton());
     else el.append(handle(), addButton());
     el.querySelectorAll("input.task-list-item-checkbox").forEach((box, i) => { // R15.5: ticked here

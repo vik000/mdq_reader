@@ -1,10 +1,10 @@
 // R12.3: the Versions tab of the right pane. Lists the versions of the file the shown document is saved in (the
 // document itself, or the whole package it is in): Current first, then older versions newest first, the Original
 // last. Clicking one shows it rendered, read-only (main.js renders it and shows the banner).
-import { compareVersions, restoreVersion, versions as fetchVersions } from "./api.js";
+import { compareVersions, restoreVersion, sharePackage, versions as fetchVersions } from "./api.js";
 
 let panel = null;
-let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {} };
+let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {}, onShared: () => {} };
 let listed = null; // the last answer of versions(): its current hash is what a restore saves against
 let shownPath = null; // the document whose versions are listed
 let request = 0;
@@ -87,6 +87,7 @@ export async function showVersions(path, viewing = null) {
   if (data.history === "package" && !data.encrypted && data.versions.length) {
     parts.push(note("Anyone who unzips the package can read this history, deleted text included.", "note privacy"));
   }
+  if (data.history === "package" && data.current) parts.push(shareButton(path, data.package_file));
   if (data.problem) parts.push(note(data.problem, "note bad"));
   const list = document.createElement("ul");
   list.className = "versions";
@@ -187,6 +188,31 @@ export async function showCompare({ body, title, note: noteEl }, path, a, b) {
   }
 }
 
+// --- R14.3 share without history: a clean copy beside the package ------------------------------------------
+
+function shareButton(path, packageFile) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "share";
+  button.textContent = "Share without history";
+  button.title = `Save a copy of ${packageFile} without its history, beside it (nothing is overwritten)`;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    panel.querySelector("p.shared")?.remove();
+    let message;
+    try {
+      const result = await sharePackage(path);
+      message = note(`Saved a copy without history: ${result.path}`, "note shared");
+      hooks.onShared(result.path);
+    } catch (err) {
+      message = note(`No copy made: ${err.message}`, "note bad shared");
+    }
+    button.disabled = false;
+    button.after(message);
+  });
+  return button;
+}
+
 // --- R12.5 restore: an older version written back as a new one, after a confirmation -------------------------
 
 function restoreButton(id, label) {
@@ -249,7 +275,7 @@ export function listedPath() {
   return shownPath;
 }
 
-export function initVersions(element, { onView, onCompare, onRestored }) {
+export function initVersions(element, { onView, onCompare, onRestored, onShared = () => {} }) {
   panel = element;
-  hooks = { onView, onCompare, onRestored };
+  hooks = { onView, onCompare, onRestored, onShared };
 }

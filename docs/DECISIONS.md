@@ -2016,3 +2016,10 @@ update the roadmap and proceed", 2026-12-16).
 - `/api/versions` for a member of a locked or broken package answers its problem (200), not a 409.
 - Tests edited on purpose: `test_r13_7_packages.py` (encrypted: read-only only while locked, 423),
   `test_r13_8_gate.py` (the project folder keeps the package's original only).
+
+## R14.3 Share without history
+- `POST /api/packages/share {path}`: a copy of the package without `.mdq-reader/` members, beside it, named
+  "<name> (shared).mdq" (or `.mdq.age`); a number is added if taken (the R9.5 copy rule: never overwrite).
+  An encrypted package is copied encrypted to the same key (R14.4); locked: 423. mdq must open the copy.
+- The Versions tab of a package member has a "Share without history" button; the copy's name is shown and the
+  Explorer is refreshed. Built after R14.4 (see R14.4).

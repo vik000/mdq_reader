@@ -26,6 +26,7 @@ Routes:
   the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
 - `POST /api/versions/restore`: write an older version back as a new one (R12.5); nothing is deleted.
 - `POST /api/versions/compare`: a line diff of two versions (R12.4); a package member by member.
+- `POST /api/packages/share`: a copy of a package without its history, beside it (R14.3).
 - `GET /doc/<path>` image files under the root, so documents can show their pictures (an <img> cannot send the
   token header; see DECISIONS.md R1.4).
 """
@@ -71,7 +72,14 @@ from mdq_reader.host.mdq_adapter import (
     rich_profile_supported,
     unit_catalogue_version,
 )
-from mdq_reader.host.package_writer import READER_DIR, PackageWriteError, is_encrypted, replace_member, rewrite
+from mdq_reader.host.package_writer import (
+    READER_DIR,
+    PackageWriteError,
+    is_encrypted,
+    replace_member,
+    rewrite,
+    strip_reader_data,
+)
 from mdq_reader.host.packages import (
     MAX_PASSPHRASE,
     BadKey,
@@ -218,6 +226,14 @@ class CompareRequest(BaseModel):
     path: str
     a: VersionId  # the older one, shown as removed lines
     b: VersionId  # the newer one, shown as added lines
+
+
+class ShareRequest(BaseModel):
+    """R14.3: a package (or any document in it) to copy without its history."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
 
 
 class RestoreRequest(BaseModel):
@@ -781,6 +797,41 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         store.forget(file)
         return JSONResponse({"path": req.path, "file": file, "sha256": version.sha256,
                              "version": _version_answer(version)})
+
+    @app.post("/api/packages/share")
+    async def share_package(req: ShareRequest) -> JSONResponse:
+        """R14.3: write a copy of the package without the reader's data (its history), beside it, as
+        "<name> (shared).mdq" (a number is added if that is taken: nothing is overwritten). An encrypted package
+        stays encrypted, to the same key. mdq must open the copy. Answers {path, renamed}."""
+        package = store.locate(req.path).package
+        if package is None:
+            return _version_error(VersionError("MDQ_READER_NOT_FOUND", f"not a package: {req.path}", status=404))
+        try:
+            data, archive, seal = _package_zip(package)
+            clean = seal(strip_reader_data(archive))
+        except VersionError as e:
+            return _version_error(e)
+        except PackageWriteError as e:
+            return _version_error(VersionError(e.code, str(e), status=400))
+        cred = store.credential(package) if is_encrypted(data) else None
+        checked = open_package(package, clean, passphrase=cred.passphrase if cred else None,
+                               identities=cred.identities if cred else ())
+        if isinstance(checked, Diagnostic):
+            return _version_error(VersionError("MDQ_READER_BAD_PACKAGE",
+                                               f"mdq would not open the copy: {checked.message}", status=400))
+        folder, _, name = package.rpartition("/")
+        lower = name.lower()
+        suffix = next(x for x in (".mdq.age", ".mdq") if lower.endswith(x))
+        shared = f"{name[: len(name) - len(suffix)]} (shared){suffix}"
+
+        async def body():
+            yield clean
+
+        try:
+            copied = await save_file(root, folder, shared, body(), max_bytes=MAX_SAVE_BYTES)
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse({"path": copied.path, "renamed": copied.renamed})
 
     @app.post("/api/versions/compare")
     def compare(req: CompareRequest) -> JSONResponse:

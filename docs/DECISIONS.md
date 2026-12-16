@@ -2417,3 +2417,15 @@ update the roadmap and proceed", 2026-12-16).
 - Every container but a `columns` one now ends with "+ Add here" (shown while the container is hovered, always when
   it is empty): the new block goes at the end of the container's body. A column's label + now adds at the column's
   top. Other containers' label + still adds below them.
+
+## R16.10 Double-clicked words and new toggles
+
+- Victor's Mac: double-clicking a word opened the block's text box with the cursor at the end, so == added "===="
+  there instead of around the word. Reproduced in a real WebKit (WebKitGTK MiniBrowser driven by WebKitWebDriver in
+  the container), and the same in Chromium. Now the words a double click selected are selected in the text box (the
+  same occurrence: counted in the block as shown, found in its Markdown). With no selection, == highlights the word at
+  the cursor, or adds "====" with the cursor in the middle when there is no word.
+- "/toggle" (and columns from the menu) worked but showed `:::details` text in the box, which read as "it does not
+  work". Now a toggle or columns is drawn at once and a new block is typed in inside it (the first column).
+- Open: `test_r14_6_gate.py::test_a_history_session` fails about 1 run in 8 in the container on r16 without this
+  change too (the "shared" line of the Versions pane not found in time).

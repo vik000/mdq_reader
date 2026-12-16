@@ -2503,3 +2503,20 @@ update the roadmap and proceed", 2026-12-16).
   no SVG, link or frame in the page, no request off the page's server.
 - A diagram that does not parse shows Mermaid's first lines of error; the last good picture stays, dimmed. Done still
   writes it as typed (the document then shows its source with the error, as before).
+
+## R17.4 Footnotes
+- "Add a footnote" (¹) in a text box's toolbar puts `[^n]` after the selection (or at the cursor) and `[^n]:` at the
+  end of the document, after one blank line, in ONE source-editor change: the text box's typing so far, the number
+  and the note go in together (the box's own input event is held while the number is put in), so one Cmd+Z on the
+  blocks takes both away. n is one more than the largest number used as an id; ids like `[^note]` are left alone.
+- `/api/blocks`: a paragraph that starts with `[^id]:` is a `footnote` block with its `notes` (id, lines, text rendered
+  without the label). Consecutive notes are one paragraph in mdq's outline, so one block holds them, one row each.
+- On the surface, `[^id]` in rendered text (not in code or maths) is a footnote number: a button. A click (or Enter)
+  opens the note in a popover: its Markdown to edit (Enter or Save writes one change; a blank line is refused, it
+  would end the note), Go to note, Close. A number with no note says so and offers Add note. The page builds the
+  numbers with DOM nodes from text; no HTML is made from the text.
+- A number deleted (in a text box, or with its block) while its note stays offers, in a bar above the blocks, to delete
+  the note ("Delete note" / "Keep"). Nothing is deleted without that click. The note goes with one blank line beside
+  it; the file keeps its final line ending.
+- mdq refuses a number without a note when it compiles (the document shows the problem): the popover's Add note fixes
+  it. A note without a number is allowed by mdq (G38) and stays.

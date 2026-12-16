@@ -2115,3 +2115,18 @@ update the roadmap and proceed", 2026-12-16).
 ## R14.12 mdq re-pinned
 - mdq PR 5 (E8.1g) merged by Victor 2026-12-16 as 88993f4; the reader pins it (was the PR head b8feb70) and
   `tests/fixtures/r4/library-vectors.json` was re-synced from it. Closes that open question.
+
+## R15 plan (Block editor)
+- Victor (2026-12-16): every view can be edited when unlocked; the view switch picks the left pane, and the split
+  only adds the live rendered result on the right.
+- The editable Rendered and MD native views are a **block surface**, like Obsidian's live preview: the file's own
+  blocks, from `mdq.outline(text)` (mdq PR 6, E8.1h), each rendered by the reader's renderer from its own source
+  lines and tagged `data-mdq-block`. It is not the compiled document: imports and embeds show as what is written,
+  variables as `{{...}}`, and the split's right pane shows the compiled result live. Mapping the compiled output back
+  to the source would need a source map through every compile stage in mdq; the outline needs none.
+- One copy of the text: the source editor (CodeMirror) stays the model while the block surface is shown. A block
+  change is a CodeMirror change, so undo and redo, drafts, Cmd+S, versions, packages and the live preview all keep
+  working unchanged. Offsets from mdq are code points; the page converts them to the editor's positions.
+- A file whose outline fails (a container syntax error) is edited in Source; the block surface says why.
+- Feature ids from the Roadmap 2 doc's R15 tab (written as R12.x) are renumbered R15.1-R15.8 in the same order.
+- mdq pinned to PR 6's head 48aa9f1 until it merges.

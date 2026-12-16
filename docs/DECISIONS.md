@@ -2062,3 +2062,20 @@ update the roadmap and proceed", 2026-12-16).
   to open and showed a dialog. `find_app` now fails at once with "rebuild it first" when the app is older than
   the shell's source. Test edited on purpose: `test_r7_3_shell.py` (find_app).
 - Desktop tests on Linux with a fresh build: 123 passed.
+
+## R14.8 View modes
+- Victor (2026-12-16, after testing R14): keep "Plain" but call it **MD native** (how an ordinary Markdown app shows
+  the file: mdq's plain-Markdown fallbacks, R3.1). The view button becomes a segmented switch in the middle of the
+  top bar (styled after his picture: a track with a white, shadowed thumb that slides to the view shown). Its
+  colours are theme tokens (`--seg-track`, `--seg-thumb`, `--seg-shadow`, light and dark).
+- Edit is no longer a view: an **edit lock** (padlock, E) beside the switch makes the shown source editable, and a
+  **split** button (2) shows the source on the left and the rendered page on the right. Only the left side is ever
+  editable; the right side is always rendered, as the switch says (Rendered or MD native).
+- Until the block editor (R15) a rendered page cannot be edited itself, so unlocking a rendered view opens the
+  split (the lock's tooltip says why), and Source + split off while editing shows the editor alone.
+- Locking keeps the layout (the source stays, read-only); before, Done went back to the rendered page. Leaving the
+  source (Back to document, Esc, Settings, a version, Compare) ends a read-only split; switching documents keeps it.
+- The editor's live preview may now be MD native too (it was forced to Rendered).
+- Placed inside R14 (like R12.7-R12.12) so later epics keep their numbers.
+- Tests edited on purpose: `test_r11_2_top_bar.py` (the bar's buttons; the loop test became a pick test),
+  `test_r13_1_edit_mode.py` (markup icon, the loop through Edit became the lock, Done -> Lock keeps the source).

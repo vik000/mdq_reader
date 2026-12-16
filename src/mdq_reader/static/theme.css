@@ -20,6 +20,9 @@
   --good: #1a7f37;
   --purple: #8250df;
   --mark: #fff8c5;
+  --seg-track: #e4e8ec; /* R14.8: the view switch's track, its selected thumb and the thumb's shadow */
+  --seg-thumb: #fff;
+  --seg-shadow: rgba(31, 35, 40, 0.18);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -40,4 +43,7 @@
   --good: #3fb950;
   --purple: #ab7df8;
   --mark: #4d3c0f;
+  --seg-track: #010409;
+  --seg-thumb: #2a313c;
+  --seg-shadow: rgba(1, 4, 9, 0.8);
 }

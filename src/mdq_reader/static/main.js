@@ -25,8 +25,10 @@ const ui = {
   path: document.getElementById("mdqr-path"),
   status: document.getElementById("mdqr-status"),
   reload: document.getElementById("mdqr-reload"),
-  view: document.getElementById("mdqr-view"), // R11.2: Rendered -> Plain -> Source
-  viewLabel: document.getElementById("mdqr-view-label"),
+  view: document.getElementById("mdqr-view"), // R14.8: Rendered | MD native | Source
+  viewButtons: [...document.querySelectorAll("#mdqr-view button")],
+  lock: document.getElementById("mdqr-lock"), // R14.8: the edit lock
+  split: document.getElementById("mdqr-split"), // R14.8: source beside the rendered page
   root: document.getElementById("mdqr-root"),
   tree: document.getElementById("mdqr-tree"),
   treeNote: document.getElementById("mdqr-tree-note"),
@@ -468,12 +470,13 @@ function sourceLine(text, number, line, column) {
 async function openSource(path, line = null, column = null) {
   closeEdit();
   closeSettings();
+  closeCompare();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
   ui.sourcePath.textContent = path;
   ui.sourceNote.textContent = "Loading…";
   ui.sourceText.replaceChildren();
-  ui.doc.hidden = true;
+  ui.doc.hidden = !split; // R14.8: split, the rendered page stays beside the source
   ui.source.hidden = false;
   showView();
   try {
@@ -496,58 +499,101 @@ async function openSource(path, line = null, column = null) {
       .filter(Boolean).join(" · ");
     const hit = ui.sourceText.querySelector(".hit");
     if (hit) hit.scrollIntoView({ block: "center" });
-    else window.scrollTo(0, 0);
+    else if (!split) window.scrollTo(0, 0);
   } catch (err) {
     if (mine === sourceRequest) ui.sourceNote.textContent = `Cannot show it: ${err.message}`;
   }
 }
 
-function closeSource() {
+/** Leave Source. It also ends a read-only split, unless `keepSplit` (the editor takes the source's place, or
+ *  another document is shown in the same layout). */
+function closeSource({ keepSplit = false } = {}) {
+  if (!keepSplit && !editing) setSplit(false);
   sourceRequest++;
   ui.source.hidden = true;
   ui.doc.hidden = false;
   showView();
 }
 
-function toggleSource() {
-  if (!ui.source.hidden) closeSource();
-  else if (currentPath) openSource(currentPath);
+// --- R14.8 the view switch (Rendered | MD native | Source), the edit lock and the split view ----------------------
+// Unlocked = editing (the R13 editor). Split = the source (editable or not) on the left, the rendered page on the
+// right; the switch then picks how the right side is rendered. Until the block editor (R15) the rendered page cannot
+// be edited itself, so editing always happens in the source: alone (Source) or beside the rendered page (split).
+
+let split = sessionStorage.getItem("mdq-reader-split") === "1";
+const RENDERED_NOT_EDITABLE = "Rendered pages become editable with the block editor (R15)";
+
+function setSplit(on) {
+  split = on;
+  sessionStorage.setItem("mdq-reader-split", on ? "1" : "0");
 }
 
-// --- R11.2 the view switcher: one button that loops Rendered -> Plain -> Source (P and S still jump) ------------
-
-const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source", edit: "Edit" };
-const NEXT_VIEW = { rendered: "plain", plain: "source", source: "edit", edit: "rendered" };
+/** True while two panes are shown (the source and the rendered page). */
+function splitShown() {
+  return split && (editing || !ui.source.hidden);
+}
 
 function currentViewType() {
-  if (editing) return "edit";
-  if (!ui.source.hidden) return "source";
+  if (splitShown()) return mode === "plain" ? "plain" : "rendered"; // the switch picks the rendered side
+  if (editing || !ui.source.hidden) return "source";
   return mode === "plain" ? "plain" : "rendered";
 }
 
 function showView() {
   const view = currentViewType();
+  const two = splitShown();
+  ui.content.classList.toggle("split", two);
   ui.view.dataset.view = view;
-  ui.viewLabel.textContent = VIEW_NAMES[view];
-  ui.view.title = `View: ${VIEW_NAMES[view]}. Click for ${VIEW_NAMES[NEXT_VIEW[view]]} `
-    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S; "
-    + "Edit: change the source beside a preview, E)";
+  for (const button of ui.viewButtons) button.setAttribute("aria-pressed", String(button.dataset.pick === view));
+  ui.lock.setAttribute("aria-pressed", String(editing));
+  ui.lock.title = editing ? `Editing the source. ${RENDERED_NOT_EDITABLE}. Click to lock (E)` : "Locked: click to edit (E)";
+  ui.split.setAttribute("aria-pressed", String(two));
+  ui.split.title = two ? "Split: click for one pane (2)" : "Split: the source beside the rendered page (2)";
 }
 
-function cycleView() {
-  const view = currentViewType();
-  if (view === "rendered") return toggleMode(); // -> plain
-  if (view === "plain") {
-    if (currentPath) return openSource(currentPath); // -> source
-    return toggleMode();
-  }
+/** A click on the view switch. */
+async function pickView(view) {
+  if (!currentPath) return;
   if (view === "source") {
-    closeSource();
-    return openEdit(); // -> edit (R13.1)
+    setSplit(false);
+    if (editing) {
+      showView(); // the editor alone
+      editor.focus();
+      return;
+    }
+    if (ui.source.hidden) await openSource(currentPath);
+    else showView();
+    return;
   }
-  closeEdit(); // edit -> rendered
-  if (mode === "plain") return toggleMode();
-  return undefined;
+  const wanted = view === "plain" ? "plain" : "rich";
+  if (editing && !split) {
+    setSplit(true); // the rendered side comes back beside the editor
+  } else if (!editing && !split && !ui.source.hidden) {
+    closeSource();
+  }
+  if (mode !== wanted) {
+    setMode(wanted);
+    await load({ keepScroll: true, live: editing });
+  }
+  showView();
+}
+
+/** Split on or off. Off, a read-only split leaves the rendered page; an editable one leaves the editor alone. */
+async function toggleSplit() {
+  if (!currentPath) return;
+  setSplit(!split);
+  if (editing) {
+    showView();
+    if (split) await load({ keepScroll: true, live: true });
+    return;
+  }
+  if (split) await openSource(!ui.source.hidden && shownSource ? shownSource[0] : currentPath);
+  else closeSource();
+}
+
+function toggleSource() {
+  if (currentViewType() === "source") pickView(mode === "plain" ? "plain" : "rendered");
+  else pickView("source");
 }
 
 // --- R13.1 edit mode: the source in an editor beside the preview ----------------------------------------------
@@ -862,17 +908,19 @@ async function openEdit(path = null, line = null) {
   if (!currentPath) return;
   if (path === null && !ui.source.hidden && shownSource) [path, line] = shownSource; // R13.5: the file in Source
   path ??= currentPath;
-  closeSource();
+  // R14.8: from Source the editor takes its place; from a rendered view it opens beside it (split)
+  const fromRendered = ui.source.hidden && !split;
+  if (fromRendered) setSplit(true);
+  closeSource({ keepSplit: true });
   closeSettings();
   closeCompare();
   editing = true;
   ui.edit.hidden = false;
   ui.content.classList.add("editing");
   document.body.classList.add("mdqr-editing");
-  // the preview is the rendered document as it is now (not mdq's plain fallbacks, not an older version)
-  const reRender = version !== null || mode === "plain";
+  // the preview is the document as it is now (not an older version); R14.8: MD native is kept if chosen
+  const reRender = version !== null;
   version = null;
-  if (mode === "plain") setMode("rich");
   showView();
   if (reRender) load({ keepScroll: true });
   await editFile(path);
@@ -883,8 +931,11 @@ async function openEdit(path = null, line = null) {
   }
 }
 
-function closeEdit() {
+/** Stop editing. `lock` (the lock, E, the editor's Lock button) keeps the layout: the source shown read-only, alone
+ *  or beside the rendered page. Otherwise the editor just closes (another view is about to be shown). */
+function closeEdit({ lock = false } = {}) {
   if (!editing) return;
+  const edited = editor.file()?.path || currentPath;
   const hadDraft = editor.dirty() || otherEdits.size > 0;
   otherEdits.clear(); // they were kept as drafts when the editor left them
   clearTimeout(previewTimer);
@@ -899,17 +950,19 @@ function closeEdit() {
   document.body.classList.remove("mdqr-editing");
   showDirty();
   showView();
-  if (hadDraft) ui.status.textContent = "Unsaved edits kept: Edit (E) offers them back";
+  if (lock && edited) openSource(edited);
+  if (hadDraft) ui.status.textContent = "Unsaved edits kept: unlock (E) to get them back";
 }
 
 function toggleEdit() {
-  if (editing) closeEdit();
+  if (editing) closeEdit({ lock: true });
   else openEdit();
 }
 
-ui.editClose.addEventListener("click", closeEdit);
-
-ui.view.addEventListener("click", cycleView);
+ui.editClose.addEventListener("click", () => closeEdit({ lock: true }));
+for (const button of ui.viewButtons) button.addEventListener("click", () => pickView(button.dataset.pick));
+ui.lock.addEventListener("click", toggleEdit);
+ui.split.addEventListener("click", toggleSplit);
 
 // --- settings view (R5.1) -----------------------------------------------------------------------------------
 
@@ -1061,7 +1114,8 @@ function remember(push, anchor) {
 /** Show another document of the project (root-relative path; a folder path ending in "/" opens its index
  *  document), optionally at `anchor`. */
 export async function openDocument(path, anchor = null) {
-  closeSource();
+  const sourceSplit = split && !editing && !ui.source.hidden; // R14.8: a read-only split shows the new document too
+  closeSource({ keepSplit: true });
   closeSettings();
   closeCompare();
   version = null; // R12.3: another document is shown as it is now
@@ -1070,6 +1124,7 @@ export async function openDocument(path, anchor = null) {
   await load({ anchor });
   remember(false, anchor); // a folder may have opened its index document: record the real path
   if (editing && currentPath) await editFile(currentPath); // R13.1: keep editing, now this document
+  else if (sourceSplit && currentPath) await openSource(currentPath);
 }
 
 window.addEventListener("popstate", (e) => {
@@ -1192,8 +1247,7 @@ function setMode(next) {
 }
 
 function toggleMode() {
-  setMode(mode === "plain" ? "rich" : "plain");
-  return load({ keepScroll: true });
+  return pickView(mode === "plain" ? "rendered" : "plain"); // R14.8: the switch's MD native (P)
 }
 
 setMode(mode);
@@ -1238,6 +1292,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "e") {
     e.preventDefault();
     toggleEdit(); // R13.1
+  } else if (e.key === "2") {
+    e.preventDefault();
+    toggleSplit(); // R14.8
   } else if (e.key === "b") {
     e.preventDefault();
     toggleSidePane(); // R9.1

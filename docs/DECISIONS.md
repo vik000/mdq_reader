@@ -2429,3 +2429,9 @@ update the roadmap and proceed", 2026-12-16).
   work". Now a toggle or columns is drawn at once and a new block is typed in inside it (the first column).
 - Open: `test_r14_6_gate.py::test_a_history_session` fails about 1 run in 8 in the container on r16 without this
   change too (the "shared" line of the Versions pane not found in time).
+
+## R16.11 Spaces stay outside the marks
+
+- Victor's Mac: a double click selects a word with the space after it, so == wrote `==an encrypted ==package`, which is
+  not a highlight (a closing mark must touch its text) and nothing was highlighted. Highlight rendering itself was
+  never lost. The spaces at the ends of a selection now stay outside == and outside the **, * and ` shortcuts.

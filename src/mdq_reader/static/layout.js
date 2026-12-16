@@ -83,6 +83,10 @@ function spans(text) {
  *  just outside it, or as its first and last characters). Answers {text, a, b} (the new selection) or {error} when
  *  the selection starts or ends inside a link or a code span. */
 export function toggleHighlight(text, a, b) {
+  // R16.11: spaces at the ends of the selection stay outside the marks ("==an encrypted ==" is not a highlight: a
+  // mark must touch its text). A Mac double click selects a word with the space after it.
+  while (a < b && /\s/.test(text[a])) a++;
+  while (b > a && /\s/.test(text[b - 1])) b--;
   if (text.slice(a - 2, a) === "==" && text.slice(b, b + 2) === "==" && a >= 2) {
     return { text: text.slice(0, a - 2) + text.slice(a, b) + text.slice(b + 2), a: a - 2, b: b - 2 };
   }

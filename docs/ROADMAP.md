@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R14 History inside packages built on branch `r14` (R14.0-R14.9: history inside the package, versions from it, share without history, save encrypted packages, encrypted history; then, from Victor's testing, view modes and the files a document reads). Before that: R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R14 History inside packages built on branch `r14` (R14.0-R14.10: history inside the package, versions from it, share without history, save encrypted packages, encrypted history; then, from Victor's testing, view modes and the files a document reads). Before that: R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -213,4 +213,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.7 Fixes from the Mac run: a slow (encrypted) save is not "changed on disk"; stale app builds fail clearly | done | | 0 |
 | R14.8 View modes: a centred segmented switch (Rendered, MD native, Source), an edit lock and a split view | done | | 0 |
 | R14.9 Inserted files: the Data tab lists the files a document reads, to show or edit each | done | | 0 |
+| R14.10 Split from Source: the switch names the main (left) pane; split adds the rendered page beside it | done | | 0 |
 | **Total** | | | **0** |

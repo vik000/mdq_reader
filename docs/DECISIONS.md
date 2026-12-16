@@ -2092,3 +2092,15 @@ update the roadmap and proceed", 2026-12-16).
   Documents first, settings last. Names are shown from the document's folder; the whole path is the tooltip.
 - A click shows the file's source (the editor while editing); Edit opens it in the editor (when it can be edited
   here: R13.5's rule).
+
+## R14.10 Split from Source
+- Victor (2026-12-16, Mac): "Source doesn't allow split pane". In R14.8 the switch named the right (rendered) side
+  while split, so picking Source ended the split. Now the switch names the main (left) pane and split only adds or
+  hides the rendered page beside it: Source + split = source | rendered, editable when unlocked.
+- Until R15 the left pane while split is always the source, so the switch shows Source there. Picking Rendered or
+  MD native shows that view alone; while editing it closes the editor (unsaved text kept as a draft, as Lock does).
+  The rendered side keeps the last rendered kind (Rendered or MD native).
+- Split off now keeps the source (before: the rendered page).
+- Victor decided the same day: keep the epic order (R15 Block editor next); variable editing stays in R19 and
+  sources with Test in R18.
+- Tests edited on purpose: `test_r14_8_view_modes.py` (unlocking a rendered view; split off keeps the source).

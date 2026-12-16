@@ -17,7 +17,10 @@
 // click (or Enter on a picked cell) types in it, Tab goes on to the next cell.
 // R15.7: "[[" in a text box, or Cmd+K, opens the link menu (the project's documents; a web address); an image dropped
 // or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
+// R16 Layout blocks (static/layout.js has the text changes): R16.1 a callout is one block, with a bar that picks its
+// type or turns it into a quote or a toggle.
 import { blocks, copyFile, tree } from "./api.js";
+import { CALLOUT_TYPES, calloutToQuote, calloutToToggle, setCalloutType, typeLabel } from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -493,12 +496,71 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       { label: "Delete", act: () => remove(el) },
     ];
     if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
-      && !el.classList.contains("kind-code_fence")) {
+      && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")) { // R16.1: its own bar
       for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
     }
     if (!writable()) return;
     select(el, { scroll: false });
     showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
+  }
+
+  // --- R16 layout tools ---------------------------------------------------------------------------------------
+
+  function linesOf(el) {
+    const lines = [];
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) lines.push(editor.line(n));
+    return lines;
+  }
+
+  /** The colons a container needs inside `el`'s container (more than its parent's fence; 3 at the top). */
+  function colonsInside(el) {
+    const parent = el.parentElement?.closest(".kind-container");
+    if (!parent || !host.contains(parent)) return 3;
+    return /^:*/.exec(editor.line(int(parent.dataset.start)))[0].length + 1;
+  }
+
+  /** Replace block `el`'s lines with `result` (a layout.js answer): one undo step, or the reason in the status bar. */
+  function layoutEdit(el, result, { from = int(el.dataset.start), to = int(el.dataset.end), line = from } = {}) {
+    if (!writable()) return;
+    if (!Array.isArray(result)) {
+      onNote(result?.error || "Nothing to change");
+      return;
+    }
+    edit(from, to, result, line);
+  }
+
+  /** A bar of buttons floating above a block (shown on hover and while selected). */
+  function layoutBar(className, label, tools) {
+    const bar = document.createElement("div");
+    bar.className = `layout-bar ${className}`;
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", label);
+    for (const tool of tools) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tool.label;
+      button.title = tool.name;
+      button.setAttribute("aria-label", tool.name);
+      if (tool.pressed !== undefined) button.setAttribute("aria-pressed", String(tool.pressed));
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const el = bar.closest("[data-mdq-block]");
+        select(el, { scroll: false });
+        tool.run(el);
+      });
+      bar.append(button);
+    }
+    return bar;
+  }
+
+  /** R16.1: the callout bar: its type, or a quote or a toggle instead. */
+  function calloutBar(type) {
+    return layoutBar("callout-bar", "Callout", [
+      ...CALLOUT_TYPES.map((t) => ({ label: typeLabel(t), name: `${typeLabel(t)} callout`, pressed: t === type,
+        run: (el) => { if (t !== type) layoutEdit(el, setCalloutType(linesOf(el), t)); } })),
+      { label: "Quote", name: "Turn into a quote", run: (el) => layoutEdit(el, calloutToQuote(linesOf(el))) },
+      { label: "Toggle", name: "Turn into a toggle", run: (el) => layoutEdit(el, calloutToToggle(linesOf(el), colonsInside(el))) },
+    ]);
   }
 
   // --- R15.6 tables ----------------------------------------------------------------------------------------
@@ -1154,6 +1216,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       if (block.kind === "paragraph" && el.firstElementChild?.tagName === "TABLE" && el.children.length === 1) {
         el.classList.add("kind-table"); // R15.6
         el.prepend(tableBar());
+      }
+      if (block.kind === "callout") { // R16.1
+        el.dataset.type = block.name || "NOTE";
+        el.prepend(calloutBar(el.dataset.type));
       }
     }
     if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());

@@ -2296,3 +2296,18 @@ update the roadmap and proceed", 2026-12-16).
 - A section is a heading and the blocks after it up to the next heading of the same or a higher level, among the
   blocks of the same container (the outline's parent). It is worked out from the outline, never by parsing.
 - Splitting blocks into columns cuts at block boundaries, each column getting about the same number of lines.
+
+## R16.1 Callouts
+- A callout is one block on the surface (kind `callout`, name = its type), joined by /api/blocks from the outline's
+  blocks that start on its `>` lines (paragraphs, list items, code; a lazy line that the outline puts in a paragraph
+  counts too). Its HTML is the whole callout rendered at once, so a list in a callout looks as in the document.
+  The marker must be alone on its line (`> [!NOTE]`, any case), as markdown-it and GitHub want it; a marker inside
+  code is code (the outline gives a code block there).
+- The callout bar (on hover, and while the callout is selected): Note, Tip, Important, Warning, Caution (the current
+  one pressed), Quote, Toggle. Only the marker changes for a type; Quote removes the marker line and keeps the body
+  byte for byte; Toggle writes `:::details {title="Note"}` (the type as the title) with the body taken out of the
+  quote (`> ` or `>` removed from each line; leading and trailing blank lines dropped), with a fence one colon longer
+  than the container it is in. A callout whose body has lines starting with `:::` is not made a toggle (those lines
+  would become containers): the status bar says why.
+- A callout is typed in as a whole (its Markdown, `>` marks included); "Turn into" is not offered for it (its bar
+  has the conversions). `/callout` was already in the insert menu (R15.4).

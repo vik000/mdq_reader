@@ -1976,3 +1976,14 @@ update the roadmap and proceed", 2026-12-16).
   a history member that would compress more than 50 times is stored uncompressed, and a save mdq would not open is
   refused with the reason.
 
+## R14.1 History inside the package
+- `host/package_history.py` (pure, in memory): record / read / parse / dump of `.mdq-reader/history/<member>.json`.
+  Entry checks shared with R12 (`versions.check_entries`, `versions.next_id`).
+- `package_writer.rewrite(data, changes)`: replaces members, and adds or removes members only under `.mdq-reader/`.
+  `replace_member` is now a call to it. A new reader member that would compress more than 50 times is stored.
+- `VersionStore.write`: writes a package without a new project version; the first change still keeps the
+  package's original in `.mdq-reader/versions/<package>/` (R12 guarantee).
+- A member save answers the package's new hash (`sha256`) and the MEMBER's new version (`version`).
+- The Package section no longer lists `.mdq-reader/` members; a whole-package compare ignores them.
+- Test edited on purpose: `test_r13_7_packages.py` (project versions of a package: the original only; the saves
+  are inside the package).

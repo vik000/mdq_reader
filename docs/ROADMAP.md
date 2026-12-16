@@ -204,10 +204,10 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R14.0 Plan, history format; mdq pinned to E8.1g (public encrypt) | done | | 0 |
-| R14.1 History inside the package: every member save is recorded in `.mdq-reader/history/<member>.json` in the ZIP | planned | | 1 |
+| R14.1 History inside the package: every member save is recorded in `.mdq-reader/history/<member>.json` in the ZIP | done | | 0 |
 | R14.2 Versions tab, compare and restore from the package's own history | planned | | 1 |
 | R14.3 Share without history: a clean copy beside the package | planned | | 0.5 |
 | R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | planned | | 1 |
 | R14.5 Encrypt the history of a plain package (its own passphrase) | planned | | 1 |
 | R14.6 Gate: full suite, security review, docs | planned | | 0.5 |
-| **Total** | | | **5** |
+| **Total** | | | **4** |

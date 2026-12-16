@@ -49,6 +49,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
 from mdq_reader.check import Checker
+from mdq_reader.host import package_history
 from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
@@ -66,7 +67,7 @@ from mdq_reader.host.mdq_adapter import (
     rich_profile_supported,
     unit_catalogue_version,
 )
-from mdq_reader.host.package_writer import PackageWriteError, replace_member
+from mdq_reader.host.package_writer import READER_DIR, PackageWriteError, replace_member, rewrite
 from mdq_reader.host.packages import (
     MAX_PASSPHRASE,
     BadKey,
@@ -357,21 +358,32 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return Diagnostic(getattr(e, "code", "MDQ_READER_BAD_DRAFT"), f"no live preview: {e}", path=package)
         return data
 
-    def _save_member(path: str, content: bytes, base: str, note: str) -> Version:
+    def _save_member(path: str, content: bytes, base: str, note: str) -> tuple[str, Version]:
         """R13.7: save `content` as the member `path` of its package: the whole package, written again with that
-        member replaced, checked by mdq (it must open, and the member must read back as written), then saved as
-        a new version of the package like any save (409 if the package changed since `base`)."""
+        member replaced, checked by mdq (it must open, and the member must read back as written). R14: the save is
+        recorded in the package's own history (`.mdq-reader/history/<member>.json` inside it), and the package file
+        is written without a new version in the project folder (which keeps only its original). Returns the
+        package's new hash and the member's new version. 409 if the package changed since `base`."""
         where = store.locate(path)
         package, member = where.package, where.member
-        if package is None or not member:
+        if package is None or not member or member.startswith(READER_DIR):
             raise VersionError("MDQ_READER_NOT_SAVED", f"not a member of a package: {path}", status=403)
         data = versions.current(package)
         if sha256(data) != base:
             raise VersionError("MDQ_READER_CHANGED_ON_DISK",
                                f"{package} has changed on disk since it was opened: nothing was written",
                                status=409, current=sha256(data))
+        opened = open_package(package, data)
+        if isinstance(opened, Diagnostic):
+            raise VersionError("MDQ_READER_NOT_SAVED", f"the package cannot be saved: {opened.message}", status=403)
+        current = opened.read(member)
+        if current is None:
+            raise VersionError("MDQ_READER_NOT_FOUND", f"no member {member} in the package", status=404)
+        entries, version = package_history.record(package_history.load(opened.read, member), member, current,
+                                                  content, note, utc_now)
         try:
-            new = replace_member(data, member, content)
+            new = rewrite(data, {member: content,
+                                 package_history.history_member(member): package_history.dump(member, entries)})
         except PackageWriteError as e:
             raise VersionError(e.code, str(e), status=403 if e.code == "MDQ_READER_NOT_SAVED" else 400) from None
         checked = open_package(package, new)
@@ -380,7 +392,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                                status=400)
         if checked.read(member) != content:
             raise VersionError("MDQ_READER_BAD_PACKAGE", "the member did not read back as written", status=400)
-        return versions.save(package, new, base=base, note=note)
+        return versions.write(package, new, base=base), version
 
     def _render_document(req: RenderRequest) -> dict[str, object]:
         rich = req.mode == "rich"
@@ -530,13 +542,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         where = store.locate(path)
         try:
             if where.package is not None and where.member:
-                version = _save_member(path, bytes(body), base, note)  # R13.7: a member, in its package
+                # R13.7: a member, in its package; R14: its hash is the package's
+                sha, version = _save_member(path, bytes(body), base, note)
             else:
                 version = versions.save(path, bytes(body), base=base, note=note)
+                sha = version.sha256
         except VersionError as e:
             return _version_error(e)
         store.forget(where.package or path)  # a package read before the save is not served from memory
-        return JSONResponse({"path": path, "sha256": version.sha256, "version": _version_answer(version)})
+        return JSONResponse({"path": path, "sha256": sha, "version": _version_answer(version)})
 
     @app.post("/api/fingerprints")
     def file_fingerprints(req: FingerprintsRequest) -> dict[str, object]:
@@ -644,7 +658,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             for o in opened:
                 if isinstance(o, Diagnostic):
                     return JSONResponse({"error": {"code": o.code, "message": o.message}}, status_code=409)
-            files_a, files_b = ({m: o.read(m) or b"" for m in o.files} for o in opened)  # type: ignore[union-attr]
+            files_a, files_b = ({m: o.read(m) or b"" for m in o.files  # type: ignore[union-attr]
+                                 if not m.startswith(READER_DIR)} for o in opened)
         diffs, truncated = diff_files(files_a, files_b, lambda name: name.lower().endswith(TEXT_SUFFIXES))
         return JSONResponse({
             "path": req.path, "file": file,

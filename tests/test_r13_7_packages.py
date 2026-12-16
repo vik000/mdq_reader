@@ -88,9 +88,12 @@ def test_a_member_is_saved_in_its_package_as_a_new_version(project):
     assert r.json()["sha256"] == sha(saved) and r.json()["version"]["label"] == "Version 1"
     assert zipfile.ZipFile(io.BytesIO(saved)).read("document.md").decode() == text
     assert "Written by Ana Lima" in c.post("/api/render", json={"path": "report.mdq"}).json()["html"]
+    # R14: the project folder keeps only the package's original; the versions are inside the package
     index = json.loads((project / ".mdq-reader/versions/report.mdq/index.json").read_text())
-    assert [e["note"] for e in index["entries"]] == ["before the first change", "a typo"]
+    assert [e["note"] for e in index["entries"]] == ["before the first change"]
     assert (project / ".mdq-reader/versions/report.mdq/original").read_bytes() == REPORT.read_bytes()
+    inside = json.loads(zipfile.ZipFile(io.BytesIO(saved)).read(".mdq-reader/history/document.md.json"))
+    assert [e["note"] for e in inside["entries"]] == ["before the first change", "a typo"]
 
 
 def test_a_data_member_is_saved_too(project):

@@ -83,7 +83,7 @@ def test_the_bundle_loads_nothing_and_the_csp_is_unchanged():
 
 def test_page_markup():
     html = (STATIC / "index.html").read_text()
-    assert 'id="mdqr-edit"' in html and 'id="mdqr-editor"' in html and 'class="i-edit"' in html
+    assert 'id="mdqr-edit"' in html and 'id="mdqr-editor"' in html and 'class="i-unlocked"' in html  # R14.8: the lock's open padlock (was the Edit icon)
     page = (STATIC / "editor.js").read_text()
     assert "attachShadow" in page and "fetch(" not in page
     assert (STATIC / "editor.css").is_file()
@@ -109,7 +109,7 @@ def test_e_opens_the_editor_with_the_file(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_have_text("Notes")
     p.keyboard.press("e")
     expect(p.locator("#mdqr-edit")).to_be_visible()
-    expect(p.locator("#mdqr-view-label")).to_have_text("Edit")
+    expect(p.locator("#mdqr-lock")).to_have_attribute("aria-pressed", "true")  # R14.8: unlocked, split
     expect(editor(p)).to_be_visible()
     assert p.evaluate(EDITOR_TEXT) == DOC  # the last, empty line is a line of its own
     expect(p.locator("#mdqr-document h1")).to_have_text("Notes")  # the preview stays beside it
@@ -133,16 +133,15 @@ def test_typing_e_in_the_editor_types_it(serve, open_page, project):
 
 
 @pytest.mark.browser
-def test_the_switcher_loops_through_edit(serve, open_page, project):
+def test_the_lock_opens_and_closes_the_editor(serve, open_page, project):
+    # R14.8: Edit left the view switcher; the lock beside it opens the editor (split from a rendered view)
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
-    labels = []
-    for _ in range(4):
-        p.locator("#mdqr-view").click()
-        expect(p.locator("#mdqr-view-label")).not_to_have_text(labels[-1] if labels else "Rendered")
-        labels.append(p.locator("#mdqr-view-label").text_content())
-    assert labels == ["Plain", "Source", "Edit", "Rendered"]
+    p.locator("#mdqr-lock").click()
+    expect(editor(p)).to_be_visible()
+    expect(p.locator("#mdqr-document h1")).to_be_visible()
+    p.locator("#mdqr-lock").click()
     expect(p.locator("#mdqr-edit")).to_be_hidden()
 
 
@@ -155,7 +154,7 @@ def test_done_leaves_edit_mode(serve, open_page, project):
     expect(editor(p)).to_be_visible()
     p.locator("#mdqr-edit-close").click()
     expect(p.locator("#mdqr-edit")).to_be_hidden()
-    expect(p.locator("#mdqr-view-label")).to_have_text("Rendered")
+    expect(p.locator("#mdqr-source")).to_be_visible()  # R14.8: Lock keeps the layout, read-only
 
 
 @pytest.mark.browser

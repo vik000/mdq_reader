@@ -13,13 +13,25 @@
 </head>
 <body>
 <header class="bar">
-  <span class="app">mdq-reader</span>
-  <span id="mdqr-path" class="path"></span>
-  <span id="mdqr-status" class="status" role="status"></span>
-  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/><path class="i-edit" d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span id="mdqr-view-label">Rendered</span></button>
-  <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
-  <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
-  <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
+  <div class="bar-start">
+    <span class="app">mdq-reader</span>
+    <span id="mdqr-path" class="path"></span>
+  </div>
+  <div class="bar-centre">
+    <div id="mdqr-view" class="segmented" role="group" aria-label="View" data-view="rendered">
+      <button type="button" data-pick="rendered" aria-pressed="true" title="Rendered: the document with everything MDQ adds">Rendered</button>
+      <button type="button" data-pick="plain" aria-pressed="false" title="MD native: the document as an ordinary Markdown app shows it (P)">MD native</button>
+      <button type="button" data-pick="source" aria-pressed="false" title="Source: the text as written (S)">Source</button>
+    </div>
+    <button id="mdqr-lock" class="icon lock" type="button" aria-pressed="false" aria-label="Editing" title="Locked: click to edit (E)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-locked" d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/><path class="i-unlocked" d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.7-1.5"/></svg></button>
+    <button id="mdqr-split" class="icon" type="button" aria-pressed="false" aria-label="Split view" title="Split: the source beside the rendered page (2)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM12 5v14"/></svg></button>
+  </div>
+  <div class="bar-end">
+    <span id="mdqr-status" class="status" role="status"></span>
+    <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
+    <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+    <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
+  </div>
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
@@ -86,7 +98,7 @@
         <input id="mdqr-edit-message" class="message" type="text" maxlength="500" placeholder="Version note"
                aria-label="Version note (optional)" autocomplete="off">
         <button id="mdqr-edit-save" type="button" title="Save as a new version (Cmd+S)" disabled>Save</button>
-        <button id="mdqr-edit-close" type="button" title="Stop editing (E)">Done</button>
+        <button id="mdqr-edit-close" type="button" title="Lock: stop editing, keep this view (E)">Lock</button>
       </div>
       <div id="mdqr-edit-banner" class="edit-banner" role="alert" hidden></div>
       <div id="mdqr-editor" class="editor-host"></div>

@@ -1941,3 +1941,12 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   - `/api/fingerprints` answers hidden files under the root too (mdq reads sidecars like `.mdq.yaml`, which must
     be watched); never `.mdq-reader/`, never outside the root. It only gives hashes.
   - The last second of typing before a crash may be missing from the draft (drafts are kept 1 s after typing).
+
+## Roadmap change (2026-12-16): R14 History inside packages
+- Victor: a `.mdq` package keeps its own history inside it, as reader data (`.mdq-reader/history/` in the ZIP),
+  with a "share without history" export. Plain `.md` files keep their history only in the reader's folder.
+  Encrypted packages will keep it encrypted, once the reader can encrypt.
+- Checked: mdq opens a package with such extra members unchanged, so no spec or library change is needed. The
+  folder is not secret: anyone who unzips the package sees it (only encryption hides it).
+- Placed right after R13 as R14. The Block editor moves from R14 to R15, the slot New documents left when it moved
+  into R13, so R16 onwards keep their numbers.

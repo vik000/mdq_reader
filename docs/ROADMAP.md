@@ -20,7 +20,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
-| R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side for now (R13.7) |
+| R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
+| R14 History inside packages | next (planned 2026-12-16) | none: mdq already opens packages with extra members |
+| R15 Block editor | planned | a public block outline with source spans |
 
 ## R1 features
 

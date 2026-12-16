@@ -2311,3 +2311,13 @@ update the roadmap and proceed", 2026-12-16).
   would become containers): the status bar says why.
 - A callout is typed in as a whole (its Markdown, `>` marks included); "Turn into" is not offered for it (its bar
   has the conversions). `/callout` was already in the insert menu (R15.4).
+
+## R16.2 Highlight
+- The text box's toolbar has == (Highlight) after code, and Cmd+Shift+H does the same: the selection is wrapped in
+  `==...==`, or its highlight is taken away when its marks are just outside it or are its first and last characters
+  (so on then off gives the same text back). With nothing selected, `====` is written with the cursor inside.
+- Refused, with the reason in the status bar and nothing changed: a selection that starts or ends inside a code span,
+  a link (`[text](url)`, an image, `[[...]]`, `<scheme:...>`), or that spans lines. A selection holding a whole link
+  is fine. The spans are found in the text box's own text (as R15.3's list markers are), not by mdq: it only decides
+  where the two `==` go.
+- Typing `==text==` was already MDQ's highlight; nothing to add for it.

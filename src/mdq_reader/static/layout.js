@@ -64,3 +64,38 @@ export function calloutToToggle(lines, colons = 3) {
 export function escapeTitle(text) {
   return text.replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
+
+// --- R16.2 highlight --------------------------------------------------------------------------------------------
+
+// Spans a highlight must not start or end inside: code spans, links ([text](url), ![alt](src), [[...]]), autolinks
+const SPANS = [/(`+)[^`]*?\1/g, /!?\[[^\]\n]*\]\([^)\n]*\)/g, /\[\[[^\]\n]*\]\]/g, /<[a-z][a-z0-9+.-]*:[^>\s]*>/gi];
+
+function spans(text) {
+  const found = [];
+  for (const re of SPANS) {
+    re.lastIndex = 0;
+    for (const m of text.matchAll(re)) found.push([m.index, m.index + m[0].length]);
+  }
+  return found;
+}
+
+/** `text` with `a`..`b` highlighted (`==...==`), or the highlight taken away if the selection has one (its marks
+ *  just outside it, or as its first and last characters). Answers {text, a, b} (the new selection) or {error} when
+ *  the selection starts or ends inside a link or a code span. */
+export function toggleHighlight(text, a, b) {
+  if (text.slice(a - 2, a) === "==" && text.slice(b, b + 2) === "==" && a >= 2) {
+    return { text: text.slice(0, a - 2) + text.slice(a, b) + text.slice(b + 2), a: a - 2, b: b - 2 };
+  }
+  const inner = text.slice(a, b);
+  if (inner.length >= 4 && inner.startsWith("==") && inner.endsWith("==")) {
+    return { text: text.slice(0, a) + inner.slice(2, -2) + text.slice(b), a, b: b - 4 };
+  }
+  for (const [s, e] of spans(text)) {
+    const crosses = (a > s && a < e) || (b > s && b < e);
+    if (crosses && !(a <= s && b >= e)) {
+      return { error: "A highlight cannot start or end inside a link or a code span: select all of it, or none" };
+    }
+  }
+  if (inner.includes("\n")) return { error: "A highlight stays on one line: select text on one line" };
+  return { text: `${text.slice(0, a)}==${inner}==${text.slice(b)}`, a: a + 2, b: b + 2 };
+}

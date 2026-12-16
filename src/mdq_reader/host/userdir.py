@@ -74,7 +74,7 @@ def migrate(legacy: Path, target: Path) -> list[str]:
         os.chmod(destination, 0o600)
         copied.append(item.name)
     (legacy / MOVED_NOTE).write_text(
-        "MDQ Reader no longer uses this folder.\n\n"
+        "MDQ Studio no longer uses this folder.\n\n"
         f"Its files were copied to:\n  {target}\n\n"
         "Settings are read from there from now on. You can delete this folder.\n",
         encoding="utf-8",

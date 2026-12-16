@@ -179,17 +179,17 @@ done
 def test_windows_come_back_on_their_documents(app, home, tmp_path):
     write(app, home, [win(WIKI, document="guides/setup.md"), win(SAMPLES / "13-loose-documents"),
                       win(tmp_path / "gone")])
-    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="guides/setup.md · mdq-reader")
-                      + WAIT_TITLE.format(title="README.md · mdq-reader")
+    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="guides/setup.md · MDQ Studio")
+                      + WAIT_TITLE.format(title="README.md · MDQ Studio")
                       + 'echo "SIDECARS $(pgrep -P $APP -f mdq_reader.sidecar | wc -l)"\n')
-    assert "FOUND guides/setup.md · mdq-reader" in out, out
-    assert "FOUND README.md · mdq-reader" in out, out
+    assert "FOUND guides/setup.md · MDQ Studio" in out, out
+    assert "FOUND README.md · MDQ Studio" in out, out
     assert "SIDECARS 2" in out, out  # the missing path was skipped (with a notice), not opened
 
 
 @needs_display
 def test_an_opened_window_is_recorded(app, home, tmp_path):
-    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="index.mdq · mdq-reader") + "sleep 1\n", str(WIKI))
+    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="index.mdq · MDQ Studio") + "sleep 1\n", str(WIKI))
     assert "FOUND" in out, out
     windows = json.loads((home / "session.json").read_text())["windows"]
     assert [w["path"] for w in windows] == [str(WIKI.resolve())]
@@ -200,14 +200,14 @@ def test_an_opened_window_is_recorded(app, home, tmp_path):
 def test_with_the_setting_off_the_start_window_opens_instead(app, home, tmp_path):
     write(app, home, [win(WIKI)])
     check(app, home, "reopen", "off")
-    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="^MDQ Reader$")
+    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="^MDQ Studio$")
                       + 'echo "SIDECARS $(pgrep -P $APP -f mdq_reader.sidecar | wc -l)"\n')
-    assert "FOUND ^MDQ Reader$" in out and "SIDECARS 0" in out, out
+    assert "FOUND ^MDQ Studio$" in out and "SIDECARS 0" in out, out
 
 
 @needs_display
 def test_a_path_on_the_command_line_opens_only_that(app, home, tmp_path):
     write(app, home, [win(SAMPLES / "13-loose-documents")])
-    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="index.mdq · mdq-reader")
+    out = run_session(app, home, tmp_path, WAIT_TITLE.format(title="index.mdq · MDQ Studio")
                       + 'sleep 2; echo "SIDECARS $(pgrep -P $APP -f mdq_reader.sidecar | wc -l)"\n', str(WIKI))
     assert "SIDECARS 1" in out, out

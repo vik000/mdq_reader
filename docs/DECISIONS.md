@@ -2115,3 +2115,22 @@ update the roadmap and proceed", 2026-12-16).
 ## R14.12 mdq re-pinned
 - mdq PR 5 (E8.1g) merged by Victor 2026-12-16 as 88993f4; the reader pins it (was the PR head b8feb70) and
   `tests/fixtures/r4/library-vectors.json` was re-synced from it. Closes that open question.
+
+## R14.13 Rename the app to MDQ Studio (2026-12-16)
+- Victor: the app now edits as well as reads, and "mdq" alone is unknown, so the desktop app (and the future web
+  app) is called **MDQ Studio**. The `.mdq` format and the mdq library keep their names.
+- Scope (Victor's choice: visible names only): Tauri `productName` (so `MDQ Studio.app` and the DMG name), window
+  titles (`index.md · MDQ Studio`), the page's `<title>` and header label, the start window, the Mac app menu and
+  About item, error dialog titles, `shortDescription`, the `MOVED.txt` note and the READMEs.
+- Kept on purpose, because renaming them would move or orphan what users already have:
+  - bundle identifier `dev.mdq.reader`: it names the settings folder (settings, approvals, Recent files, session,
+    audit log) and macOS keys the app's permissions on it;
+  - `.mdq-reader/` in projects and packages (versions, snapshots, drafts, R14 history);
+  - Python package `mdq_reader`, the dev-only `mdq-reader` CLI, the binary `mdq-reader-app`, the `MDQ_READER_*`
+    variables, the sidecar protocol lines and browser storage keys. None of these is shown in the app.
+- The repository name (`vik000/mdq_reader`) is Victor's call on GitHub; GitHub redirects the old URLs.
+- A new build installs as `MDQ Studio.app` beside an old `MDQ Reader.app`; delete the old one. Both use the same
+  settings folder.
+- Existing tests edited on purpose (they asserted the old window title): `test_r1_5_launcher.py`,
+  `test_r7_4_desktop.py`, `test_r8_5_reopen.py`, `test_r8_6_gate.py`, `test_r13_3_save.py`,
+  `test_r13_5_other_files.py`. New: `test_r14_13_studio_name.py`.

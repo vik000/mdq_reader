@@ -96,7 +96,7 @@ def test_the_window_title_follows_the_page(app, tmp_path):
     script.write_text(f"""#!/bin/sh
 "{app}" "{WIKI}" &
 for i in $(seq 1 150); do
-  t=$(xdotool search --name "index.mdq · mdq-reader" 2>/dev/null | head -1)
+  t=$(xdotool search --name "index.mdq · MDQ Studio" 2>/dev/null | head -1)
   if [ -n "$t" ]; then echo FOUND; break; fi
   sleep 0.2
 done
@@ -112,4 +112,4 @@ wait
 def test_title_is_the_page_title_and_not_desktop_specific():
     """The page sets its own title; the shell only copies it (no page change for the desktop)."""
     main = (REPO / "src" / "mdq_reader" / "static" / "main.js").read_text()
-    assert 'document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";' in main
+    assert 'document.title = result.path ? `${result.path} · MDQ Studio` : "MDQ Studio";' in main

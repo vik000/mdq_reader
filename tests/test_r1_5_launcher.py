@@ -60,7 +60,7 @@ def test_serve_open_end_to_end(opened, monkeypatch, capsys):
         assert url.startswith("http://127.0.0.1:") and "/#t=" in url
         base, token = url.split("/#t=")
         page = httpx.get(base + "/")
-        assert page.status_code == 200 and "mdq-reader" in page.text
+        assert page.status_code == 200 and "MDQ Studio" in page.text
         data = httpx.post(base + "/api/render", json={}, headers={"X-MDQ-Token": token}).json()
         assert "3960 EUR" in data["html"]
         assert f"open: {url}" in capsys.readouterr().err

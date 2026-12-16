@@ -107,6 +107,8 @@ def test_e_opens_the_editor_with_the_file(serve, open_page, project):
     w = open_page(serve(project, "index.md"))
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_have_text("Notes")
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(p.locator("#mdqr-edit")).to_be_visible()
     expect(p.locator("#mdqr-lock")).to_have_attribute("aria-pressed", "true")  # R14.8: unlocked, split
@@ -122,6 +124,8 @@ def test_typing_e_in_the_editor_types_it(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     editor(p).click()
@@ -138,6 +142,8 @@ def test_the_lock_opens_and_closes_the_editor(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.locator("#mdqr-lock").click()
     expect(editor(p)).to_be_visible()
     expect(p.locator("#mdqr-document h1")).to_be_visible()
@@ -150,6 +156,8 @@ def test_done_leaves_edit_mode(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     p.locator("#mdqr-edit-close").click()
@@ -162,6 +170,8 @@ def test_crlf_is_editable_but_mixed_endings_are_read_only(serve, open_page, proj
     from playwright.sync_api import expect
     w = open_page(serve(project, "crlf.md"))
     p = w.page
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     expect(p.locator("#mdqr-edit-note")).to_have_text("")

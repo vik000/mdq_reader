@@ -133,6 +133,8 @@ def test_a_history_session(serve, open_page, project):
     w = open_page(serve(project, "report.mdq"))
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_contain_text("Harbour cafe")
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     for word in ("First", "Second"):

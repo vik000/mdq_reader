@@ -148,6 +148,8 @@ def test_edit_an_encrypted_package_in_the_page(serve, open_page, project):
     form.locator(".passphrase").fill(PASS)
     form.get_by_role("button", name="Unlock").click()
     expect(p.locator("#mdqr-document h1")).to_have_text("Harbour cafe pay review")
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     editor = p.locator("#mdqr-editor .cm-content")
     expect(editor).to_be_visible()

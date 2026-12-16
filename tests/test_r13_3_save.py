@@ -111,6 +111,8 @@ def open_editor(w):
     from playwright.sync_api import expect
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_have_text("On disk")
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     expect(editor(p)).to_be_visible()
     editor(p).click()

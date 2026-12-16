@@ -17,7 +17,21 @@
 // click (or Enter on a picked cell) types in it, Tab goes on to the next cell.
 // R15.7: "[[" in a text box, or Cmd+K, opens the link menu (the project's documents; a web address); an image dropped
 // or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
+// R16 Layout blocks (static/layout.js has the text changes): R16.1 a callout is one block, with a bar that picks its
+// type or turns it into a quote or a toggle. R16.2 Highlight (==) in the text box's toolbar and Cmd+Shift+H.
+// R16.3: a toggle (`:::details`) has its title typed in place on its frame, a button that opens or closes it (view
+// state only, never written) and a bar (callout, remove). Blocks inserted in a container get longer fences.
+// R16.4: /columns inserts 2 to 4 columns; the columns bar adds a column or goes back to one column, each column's bar
+// adds a column beside it, moves it left or right or removes it. Blocks drag between columns (into an empty one too).
+// R16.5: hovering a heading shows its section (it and the blocks up to the next heading of its level or higher); the
+// heading's bar splits the section into columns or back, moves it up or down, collapses it into a toggle or copies a
+// link to it. The page bar (top of the surface) lays the whole body out in 1, 2 or 3 columns.
 import { blocks, copyFile, tree } from "./api.js";
+import {
+  CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
+  removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
+  unitsOf, unwrap, unwrapColumns,
+} from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -33,6 +47,7 @@ const TOOLS = [
   { label: "B", name: "Bold (Cmd+B)", run: (t) => wrap(t, "**") },
   { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
   { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
+  { label: "==", name: "Highlight (Cmd+Shift+H)", run: (t) => highlight(t) }, // R16.2
   { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
   { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
   { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
@@ -43,21 +58,111 @@ const TOOLS = [
   { label: "❝", name: "Quote", run: (t) => prefix(t, "> ") },
 ];
 
+/** R16.12: `t.setRangeText(text, from, to, mode)` as a typed change, so the text box's own Cmd+Z undoes it (a
+ *  setRangeText is not in a text box's undo history: Cmd+Z after == or Cmd+B did nothing). Falls back to setRangeText
+ *  where the browser cannot type it (the text box is not focused). */
+function rangeText(t, text, from = t.selectionStart, to = t.selectionEnd, mode = "preserve") {
+  const before = t.value;
+  const [a, b] = [t.selectionStart, t.selectionEnd];
+  let typed = false;
+  if (t.getRootNode().activeElement === t) {
+    t.setSelectionRange(from, to);
+    typed = document.execCommand(text === "" ? "delete" : "insertText", false, text)
+      && t.value === before.slice(0, from) + text + before.slice(to);
+    if (!typed && t.value !== before) { // a half-typed change is never left behind
+      t.value = before;
+    }
+  }
+  if (!typed) {
+    t.setSelectionRange(a, b);
+    t.setRangeText(text, from, to, mode);
+    return;
+  }
+  if (mode === "select") t.setSelectionRange(from, from + text.length);
+  else if (mode === "start") t.setSelectionRange(from, from);
+  else if (mode === "end") t.setSelectionRange(from + text.length, from + text.length);
+  else { // preserve: as setRangeText moves a selection around the changed text
+    const shift = (x) => (x <= from ? x : x >= to ? x + text.length - (to - from) : from);
+    t.setSelectionRange(shift(a), shift(b));
+  }
+}
+
 // Cmd (Ctrl) + key in the text box
 const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
 
 /** Put `mark` around the selection (or take it away if it is there already). */
 function wrap(t, mark) {
-  const a = t.selectionStart;
-  const b = t.selectionEnd;
   const v = t.value;
+  let a = t.selectionStart;
+  let b = t.selectionEnd;
+  while (a < b && /\s/.test(v[a])) a++; // R16.11: as for ==, the marks touch the text (not the spaces around it)
+  while (b > a && /\s/.test(v[b - 1])) b--;
   const n = mark.length;
   if (a >= n && v.slice(a - n, a) === mark && v.slice(b, b + n) === mark) {
-    t.setRangeText(v.slice(a, b), a - n, b + n, "select");
+    rangeText(t, v.slice(a, b), a - n, b + n, "select");
     return;
   }
-  t.setRangeText(`${mark}${v.slice(a, b)}${mark}`, a, b, "end");
+  rangeText(t, `${mark}${v.slice(a, b)}${mark}`, a, b, "end");
   t.setSelectionRange(a + n, b + n);
+}
+
+const WORD = /[\p{L}\p{N}_]/u;
+
+/** R16.10: the word around offset `at` of `text`, as [start, end] (equal when there is none). */
+function wordAt(text, at) {
+  let a = at;
+  let b = at;
+  while (a > 0 && WORD.test(text[a - 1])) a--;
+  while (b < text.length && WORD.test(text[b])) b++;
+  return [a, b];
+}
+
+/** R16.10: the words selected in block `el` as shown (a double click selects a word), as the words and how many times
+ *  they come before the selection in the block's text, or null. */
+function shownSelection(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+  const words = sel.toString().trim();
+  if (!words || words.includes("\n")) return null;
+  const before = document.createRange();
+  before.setStart(el, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  return { words, n: before.toString().split(words).length - 1 };
+}
+
+/** The `n`th (from 0) place of `words` in `text`, or -1. */
+function placeOf(text, words, n) {
+  let at = -1;
+  for (let i = 0; i <= n; i++) {
+    at = text.indexOf(words, at + 1);
+    if (at < 0) return -1;
+  }
+  return at;
+}
+
+/** R16.2: highlight the selection, or take its highlight away. Answers the reason when it cannot be done. */
+function highlight(t) {
+  if (t.selectionStart === t.selectionEnd) { // R16.10: no selection: the word at the caret (or "==|==" between words)
+    const [a, b] = wordAt(t.value, t.selectionStart);
+    if (a === b) {
+      rangeText(t, "====", a, a, "end");
+      t.setSelectionRange(a + 2, a + 2);
+      return null;
+    }
+    t.setSelectionRange(a, b);
+  }
+  const done = toggleHighlight(t.value, t.selectionStart, t.selectionEnd);
+  if (done.error) return done.error;
+  const v = t.value; // only the part that changed is typed (one small undo step)
+  let p = 0;
+  while (p < v.length && p < done.text.length && v[p] === done.text[p]) p++;
+  let q = 0;
+  while (q < v.length - p && q < done.text.length - p && v[v.length - 1 - q] === done.text[done.text.length - 1 - q]) q++;
+  rangeText(t, done.text.slice(p, done.text.length - q), p, v.length - q, "end");
+  t.setSelectionRange(done.a, done.b);
+  return null;
 }
 
 /** `[selection](url)`, with "url" selected to be typed over. */
@@ -65,7 +170,7 @@ function link(t) {
   const a = t.selectionStart;
   const b = t.selectionEnd;
   const text = t.value.slice(a, b) || "link";
-  t.setRangeText(`[${text}](url)`, a, b, "end");
+  rangeText(t, `[${text}](url)`, a, b, "end");
   const at = a + text.length + 3;
   t.setSelectionRange(at, at + 3);
 }
@@ -86,14 +191,14 @@ function heading(t, level) {
     const bare = line.replace(/^#{1,6}\s+/, "");
     return line.startsWith(mark) ? bare : mark + bare;
   });
-  t.setRangeText(lines.join("\n"), from, to, "end");
+  rangeText(t, lines.join("\n"), from, to, "end");
 }
 
 function prefix(t, mark) {
   const [from, to] = selectedLines(t);
   const lines = t.value.slice(from, to).split("\n");
   const all = lines.every((line) => line.startsWith(mark));
-  t.setRangeText(lines.map((line, i) => {
+  rangeText(t, lines.map((line, i) => {
     if (all) return line.slice(mark.length);
     const bare = line.replace(CONTINUED, "$1");
     return mark === "1. " ? `${i + 1}. ${bare}` : mark + bare;
@@ -111,11 +216,11 @@ function continueLine(t) {
   const m = CONTINUED.exec(line);
   if (!m) return false;
   if (line.length === m[0].length && v.slice(at, (v.indexOf("\n", at) + 1 || v.length + 1) - 1).trim() === "") {
-    t.setRangeText(m[1], from, at, "end"); // an empty item: the list ends here
+    rangeText(t, m[1], from, at, "end"); // an empty item: the list ends here
     return true;
   }
   const marker = m[2] ?? (m[3] ? `${int(m[3]) + 1}${m[4]}` : m[5]);
-  t.setRangeText(`\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
+  rangeText(t, `\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
   return true;
 }
 
@@ -135,8 +240,10 @@ const INSERTS = [
   { label: "Diagram", keys: "diagram mermaid chart", text: "```mermaid\nflowchart LR\n  A§ --> B\n```" },
   { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
   { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
-  { label: "Details", keys: "details fold toggle", text: ":::details {title=\"Details\"}\n§\n:::" },
-  { label: "Columns", keys: "columns layout", text: ":::columns\n::::column\n§\n::::\n::::column\n\n::::\n:::" },
+  { label: "Toggle (details)", keys: "toggle details fold", text: ":::details {title=\"Details\"}\n§\n:::" },
+  { label: "Columns (2)", keys: "columns layout two 2", text: columnsText(2) }, // R16.4
+  { label: "Columns (3)", keys: "columns layout three 3", text: columnsText(3) },
+  { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
 ];
 
@@ -180,7 +287,9 @@ function nestedIndent(line, above, dir) {
 export function moveLines(lines, s, e, at) {
   if (at >= s && at <= e + 1) return null;
   const block = lines.slice(s - 1, e);
-  const tight = (s > 1 && !blank(lines[s - 2])) || (e < lines.length && !blank(lines[e]));
+  // R16.4: a fence beside the block is not a neighbour (a block first or last in a column is not in a run)
+  const solid = (line) => !blank(line) && !fence(line);
+  const tight = (s > 1 && solid(lines[s - 2])) || (e < lines.length && solid(lines[e]));
   let rs = s;
   let re = e;
   if (!tight && re < lines.length && blank(lines[re])) re += 1;
@@ -191,15 +300,16 @@ export function moveLines(lines, s, e, at) {
   const after = rest.slice(pos - 1);
   const prev = before.length ? before[before.length - 1] : null;
   const next = after.length ? after[0] : null;
-  const joins = tight && ((prev !== null && !blank(prev)) || (next !== null && !blank(next)));
-  const lead = !joins && prev !== null && !blank(prev) ? [""] : [];
-  const tail = !joins && next !== null && !blank(next) ? [""] : [];
+  const joins = tight && ((prev !== null && solid(prev)) || (next !== null && solid(next)));
+  // R16.4: no blank line is needed beside a container's fence
+  const lead = !joins && prev !== null && !blank(prev) && !fence(prev) ? [""] : [];
+  const tail = !joins && next !== null && !blank(next) && !fence(next) ? [""] : [];
   return { lines: [...before, ...lead, ...block, ...tail, ...after], start: before.length + lead.length + 1 };
 }
 
 // R15.5 "Turn into": the block's text as another kind (through a detached text box, as the toolbar does)
 const TURN_INTO = [
-  { label: "Text", run: (t) => t.setRangeText(t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
+  { label: "Text", run: (t) => rangeText(t, t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
     .replace(CONTINUED, "$1")).join("\n"), 0, t.value.length, "end") },
   { label: "Heading 1", run: (t) => heading(t, 1) },
   { label: "Heading 2", run: (t) => heading(t, 2) },
@@ -246,6 +356,11 @@ function int(text) {
   return parseInt(text, 10);
 }
 
+/** R16.3: is `text` a container's fence line (three or more colons at column zero)? */
+function fence(text) {
+  return /^:{3,}/.test(text);
+}
+
 /** R15.2: is `text` a blank line? */
 function blank(text) {
   return text.trim() === "";
@@ -261,6 +376,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
+  let typeInside = null; // R16.10: the first line of a toggle or columns just inserted: typed in once it is drawn
   host.tabIndex = 0;
 
   function fit(input) {
@@ -272,6 +388,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function openText(el) {
     if (el.classList.contains("kind-container")) return;
     if (!writable()) return;
+    const shown = shownSelection(el); // R16.10: the words a double click selected stay selected in the text box
     closeText({ redraw: false });
     select(el, { scroll: false });
     const start = int(el.dataset.start);
@@ -279,6 +396,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const lines = [];
     for (let n = start; n <= end; n++) lines.push(editor.line(n));
     openBox(el, { value: lines.join("\n"), start, end });
+    const at = shown ? placeOf(active.input.value, shown.words, shown.n) : -1;
+    if (at >= 0) active.input.setSelectionRange(at, at + shown.words.length);
   }
 
   function writable() {
@@ -289,17 +408,48 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** R15.4: a new block after line `after` (0: at the top), typed in from `text` (an INSERTS text). `before`: the
    *  element it is shown after (null: at the end of the surface). */
-  function openNew(after, before, text) {
+  function openNew(after, before, text, { into = null } = {}) {
     if (!writable()) return;
     closeText({ redraw: false });
     select(null);
     const el = document.createElement("div");
     el.className = "mdqr-block new selected";
     const end = host.querySelector(":scope > .blocks-end");
-    if (before) before.after(el);
+    if (into) into.before(el); // R16.9: inside a container, before its "+ Add here" (or before its first block)
+    else if (before) before.after(el);
     else if (end) end.before(el);
     else host.append(el);
-    openBox(el, { value: text, start: null, end: null, after });
+    openBox(el, { value: deepen(text, colonsInside(el)), start: null, end: null, after }); // R16.3
+    framed(text);
+  }
+
+  /** R16.10: a toggle or columns just inserted is shown as one at once: its text box closes and a new block is typed
+   *  in inside it (in the first column) once it is drawn. The empty line the cursor was on is not kept. */
+  function framed(text) {
+    if (!active || !/^:{3,}/.test(text) || active.start === null) return;
+    const { input } = active;
+    const lines = input.value.split("\n");
+    const at = input.value.slice(0, input.selectionStart).split("\n").length - 1;
+    if (at > 0 && at < lines.length - 1 && blank(lines[at])) {
+      lines.splice(at, 1);
+      input.value = lines.join("\n");
+      typed();
+    }
+    typeInside = active.start;
+    closeText();
+  }
+
+  /** R16.10: after a redraw, type in the toggle or columns just inserted (see framed). */
+  function typeInFramed() {
+    const line = typeInside;
+    typeInside = null;
+    if (line === null) return;
+    const box = host.querySelector(`.kind-container[data-start="${line}"]`);
+    if (!box) return;
+    const target = box.dataset.name === "columns"
+      ? box.querySelector(":scope > .container-body > .kind-container") : box;
+    const end = target?.querySelector(":scope > .container-body > .container-end");
+    if (end) openNew(int(target.dataset.start), null, "", { into: end });
   }
 
   /** The text box in block `el`: `start`..`end` are its lines, or null for a new block (added after line `after`
@@ -321,13 +471,19 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       button.title = tool.name;
       button.setAttribute("aria-label", tool.name);
       button.addEventListener("mousedown", (e) => e.preventDefault()); // the text box keeps the focus
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (e) => {
+        // R16.2: the second click of a double click that opened this box lands where the toolbar now is: not a press
+        if (e.detail > 1) return;
         input.focus();
         if (!tool.run) {
           linkMenu({ web: true });
           return;
         }
-        tool.run(input);
+        const refused = tool.run(input);
+        if (typeof refused === "string") {
+          onNote(refused); // R16.2: nothing changed
+          return;
+        }
         typed();
       });
       bar.append(button);
@@ -348,7 +504,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.preventDefault();
       addImages(images).then((text) => {
         if (!text || active?.input !== input) return;
-        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        rangeText(input, text, input.selectionStart, input.selectionEnd, "end");
         typed();
       });
     });
@@ -359,7 +515,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.stopPropagation();
       addImages(images).then((text) => {
         if (!text || active?.input !== input) return;
-        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        rangeText(input, text, input.selectionStart, input.selectionEnd, "end");
         typed();
       });
     });
@@ -396,8 +552,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     let empty = true;
     for (let n = 1; n <= count && empty; n++) empty = blank(editor.line(n));
     if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing: true }) ? 1 : null;
-    const lead = after >= 1 && !blank(editor.line(after)) ? [""] : [];
-    const tail = after < count && !blank(editor.line(after + 1)) ? [""] : [];
+    // R16.3: no blank line is needed beside a container's fence
+    const lead = after >= 1 && !blank(editor.line(after)) && !fence(editor.line(after)) ? [""] : [];
+    const tail = after < count && !blank(editor.line(after + 1)) && !fence(editor.line(after + 1)) ? [""] : [];
     const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing: true });
     return ok ? after + 1 + lead.length : null;
   }
@@ -416,10 +573,16 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return lines;
   }
 
-  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). */
-  function moveTo(el, at) {
+  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). R16.4: `colons`,
+   *  the colons a container needs where it goes: a container moved deeper gets longer fences. */
+  function moveTo(el, at, colons = null) {
     if (!writable()) return;
-    const moved = moveLines(allLines(), int(el.dataset.start), int(el.dataset.end), at);
+    let lines = allLines();
+    const start = int(el.dataset.start);
+    const fences = [el, ...el.querySelectorAll(".kind-container")].filter((c) => c.classList.contains("kind-container"))
+      .flatMap((c) => [int(c.dataset.start) - 1, int(c.dataset.end) - 1]);
+    if (colons !== null && fences.length) lines = lengthen(lines, fences, colons - colonsOf(editor.line(start)));
+    const moved = moveLines(lines, start, int(el.dataset.end), at);
     if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
   }
 
@@ -493,12 +656,379 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       { label: "Delete", act: () => remove(el) },
     ];
     if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
-      && !el.classList.contains("kind-code_fence")) {
+      && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")) { // R16.1: its own bar
       for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
+    }
+    // R16.7: the layout tools in the menu too (the bars only show on hover)
+    if (levelOf(el)) {
+      items.push(
+        { label: "Section in 2 columns", act: () => layOut(sectionOf(el).slice(1), 2, colonsInside(el)) },
+        { label: "Section in one column", act: () => layOut(sectionOf(el).slice(1), 1, colonsInside(el), { onlyColumns: true }) },
+        { label: "Move section up", act: () => moveSection(el, -1) },
+        { label: "Move section down", act: () => moveSection(el, 1) },
+        { label: "Collapse section into a toggle", act: () => sectionToggle(el) },
+        { label: "Copy link to section", act: () => copyLink(el) },
+      );
+    } else if (!el.classList.contains("kind-front_matter") && el.dataset.name !== "column") {
+      items.push({ label: "Put in 2 columns", act: () => layOut([el], 2, colonsInside(el)) });
     }
     if (!writable()) return;
     select(el, { scroll: false });
     showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
+  }
+
+  // --- R16 layout tools ---------------------------------------------------------------------------------------
+
+  function linesOf(el) {
+    const lines = [];
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) lines.push(editor.line(n));
+    return lines;
+  }
+
+  /** The colons a container needs inside `el`'s container (more than its parent's fence; 3 at the top). */
+  function colonsInside(el) {
+    const parent = el.parentElement?.closest(".kind-container");
+    if (!parent || !host.contains(parent)) return 3;
+    return /^:*/.exec(editor.line(int(parent.dataset.start)))[0].length + 1;
+  }
+
+  /** Replace block `el`'s lines with `result` (a layout.js answer): one undo step, or the reason in the status bar. */
+  function layoutEdit(el, result, { from = int(el.dataset.start), to = int(el.dataset.end), line = from } = {}) {
+    if (!writable()) return;
+    if (!Array.isArray(result)) {
+      onNote(result?.error || "Nothing to change");
+      return;
+    }
+    edit(from, to, result, line);
+  }
+
+  /** A bar of buttons floating above a block (shown on hover and while selected). */
+  function layoutBar(className, label, tools) {
+    const bar = document.createElement("div");
+    bar.className = `layout-bar ${className}`;
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", label);
+    for (const tool of tools) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tool.label;
+      button.title = tool.name;
+      button.setAttribute("aria-label", tool.name);
+      if (tool.pressed !== undefined) button.setAttribute("aria-pressed", String(tool.pressed));
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const el = bar.closest("[data-mdq-block]");
+        select(el, { scroll: false });
+        tool.run(el);
+      });
+      bar.append(button);
+    }
+    return bar;
+  }
+
+  /** R16.1: the callout bar: its type, or a quote or a toggle instead. */
+  function calloutBar(type) {
+    return layoutBar("callout-bar", "Callout", [
+      ...CALLOUT_TYPES.map((t) => ({ label: typeLabel(t), name: `${typeLabel(t)} callout`, pressed: t === type,
+        run: (el) => { if (t !== type) layoutEdit(el, setCalloutType(linesOf(el), t)); } })),
+      { label: "Quote", name: "Turn into a quote", run: (el) => layoutEdit(el, calloutToQuote(linesOf(el))) },
+      { label: "Toggle", name: "Turn into a toggle", run: (el) => layoutEdit(el, calloutToToggle(linesOf(el), colonsInside(el))) },
+    ]);
+  }
+
+  /** R16.3: a toggle's open or closed state, per document and line: the reader's view only, never written. */
+  const closed = new Set();
+  const closedKey = (el) => `${host.dataset.shown || ""}:${el.dataset.start}`;
+
+  /** R16.3: a toggle's frame: open/close, its title typed in place, and its bar (callout, remove). */
+  function toggleFrame(el, block) {
+    const label = el.querySelector(":scope > .container-label");
+    const title = new Map(block.attrs || []).get("title") ?? "";
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.className = "toggle-open";
+    const shut = closed.has(closedKey(el));
+    el.classList.toggle("closed", shut);
+    opener.textContent = shut ? "▸" : "▾";
+    opener.setAttribute("aria-expanded", String(!shut));
+    opener.setAttribute("aria-label", shut ? "Open the toggle" : "Close the toggle");
+    opener.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const now = !el.classList.contains("closed");
+      el.classList.toggle("closed", now);
+      if (now) closed.add(closedKey(el));
+      else closed.delete(closedKey(el));
+      opener.textContent = now ? "▸" : "▾";
+      opener.setAttribute("aria-expanded", String(!now));
+      opener.setAttribute("aria-label", now ? "Open the toggle" : "Close the toggle");
+    });
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "toggle-title";
+    input.value = title;
+    input.placeholder = "Details";
+    input.setAttribute("aria-label", "Toggle title");
+    let kept = title;
+    const keep = () => {
+      if (input.value === kept) return;
+      if (!writable()) {
+        input.value = kept;
+        return;
+      }
+      kept = input.value;
+      const start = int(el.dataset.start);
+      edit(start, start, [setTitle(editor.line(start), input.value)], start);
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // not the surface's keys (Delete would remove the toggle)
+      if (e.key === "Enter") {
+        e.preventDefault();
+        host.focus(); // first, so the surface is redrawn with the new title
+        keep();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        input.value = kept;
+        host.focus();
+      }
+    });
+    input.addEventListener("change", keep);
+    input.addEventListener("click", (e) => e.stopPropagation());
+    label.querySelector(".container-name").after(input);
+    label.prepend(opener);
+    label.append(layoutBar("toggle-bar", "Toggle", [
+      { label: "Callout", name: "Turn into a callout", run: (t) => layoutEdit(t, toggleToCallout(linesOf(t), kept,
+        Boolean(t.querySelector(":scope > .container-body .kind-container")))) },
+      { label: "Remove", name: "Remove the toggle, keep its blocks", run: (t) => layoutEdit(t, unwrap(linesOf(t))) },
+    ]));
+  }
+
+  /** R16.4: a columns container's columns: [first, last] line indexes in its own lines. */
+  function columnsOf(columns) {
+    const base = int(columns.dataset.start);
+    return [...columns.querySelectorAll(":scope > .container-body > .kind-container")]
+      .map((c) => [int(c.dataset.start) - base, int(c.dataset.end) - base]);
+  }
+
+  /** R16.4: change the columns container around column `el` (its parent) with `op(lines, cols, index)`. */
+  function columnsEdit(el, op) {
+    const columns = el.dataset.name === "columns" ? el : el.parentElement?.closest(".kind-container");
+    if (!columns || !host.contains(columns)) return;
+    const index = [...columns.querySelectorAll(":scope > .container-body > .kind-container")].indexOf(el);
+    layoutEdit(columns, op(linesOf(columns), columnsOf(columns), index));
+  }
+
+  function columnsBar() {
+    return layoutBar("columns-bar", "Columns", [
+      { label: "+ Column", name: "Add a column at the end", run: (el) => columnsEdit(el, (l, c) => addColumn(l, c, c.length - 1, 1)) },
+      { label: "One column", name: "Back to one column", run: (el) => columnsEdit(el, unwrapColumns) },
+    ]);
+  }
+
+  function columnBar() {
+    return layoutBar("column-bar", "Column", [
+      { label: "+ Left", name: "Add a column to the left", run: (el) => columnsEdit(el, (l, c, i) => addColumn(l, c, i, -1)) },
+      { label: "+ Right", name: "Add a column to the right", run: (el) => columnsEdit(el, (l, c, i) => addColumn(l, c, i, 1)) },
+      { label: "←", name: "Move the column left", run: (el) => columnsEdit(el, (l, c, i) => swapColumn(l, c, i, -1)) },
+      { label: "→", name: "Move the column right", run: (el) => columnsEdit(el, (l, c, i) => swapColumn(l, c, i, 1)) },
+      { label: "Remove", name: "Remove the column", run: (el) => columnsEdit(el, removeColumn) },
+    ]);
+  }
+
+  // --- R16.5 sections and the page -----------------------------------------------------------------------------
+
+  /** The blocks beside `el` (in the same container, or at the top), in order. */
+  function siblings(el) {
+    const parent = el.parentElement;
+    return parent ? [...parent.querySelectorAll(":scope > [data-mdq-block]")] : [];
+  }
+
+  /** A heading block's level (1-6), or 0 for any other block. */
+  function levelOf(el) {
+    if (!el?.classList.contains("kind-heading")) return 0;
+    const h = el.querySelector("h1, h2, h3, h4, h5, h6");
+    return h ? int(h.tagName.slice(1)) : 0;
+  }
+
+  /** A heading's section: the heading and the blocks after it, up to the next heading of its level or higher, among
+   *  the blocks of its container. */
+  function sectionOf(heading) {
+    const all = siblings(heading);
+    const level = levelOf(heading);
+    const i = all.indexOf(heading);
+    let j = i + 1;
+    while (j < all.length && !(levelOf(all[j]) && levelOf(all[j]) <= level)) j++;
+    return all.slice(i, j);
+  }
+
+  function showSection(heading, on) {
+    for (const old of host.querySelectorAll(".in-section")) old.classList.remove("in-section", "section-first", "section-last");
+    if (!on) return;
+    const blocks = sectionOf(heading);
+    blocks.forEach((b) => b.classList.add("in-section"));
+    blocks[0].classList.add("section-first");
+    blocks[blocks.length - 1].classList.add("section-last");
+  }
+
+  /** The file's lines with every container among `blocks` (and in them) made deep enough to sit at `need` colons:
+   *  the same number of lines, so the blocks' line numbers stay. */
+  function deepened(blocks, need) {
+    let lines = allLines();
+    for (const b of blocks) {
+      if (!b.classList.contains("kind-container")) continue;
+      const fences = [b, ...b.querySelectorAll(".kind-container")].flatMap((c) => [int(c.dataset.start) - 1, int(c.dataset.end) - 1]);
+      lines = lengthen(lines, fences, need - colonsOf(lines[int(b.dataset.start) - 1]));
+    }
+    return lines;
+  }
+
+  /** The units (blocks that go together) of `blocks`, from `lines`. */
+  function unitsFrom(lines, blocks) {
+    return unitsOf(lines, blocks.map((b) => [int(b.dataset.start) - 1, int(b.dataset.end) - 1]));
+  }
+
+  /** The blocks a layout spreads: `blocks`, or, when they are one columns container, the blocks in its columns. */
+  function spread(blocks) {
+    if (blocks.length === 1 && blocks[0].dataset.name === "columns") {
+      return [...blocks[0].querySelectorAll(":scope > .container-body > .kind-container")]
+        .flatMap((c) => [...c.querySelectorAll(":scope > .container-body > [data-mdq-block]")]);
+    }
+    return blocks;
+  }
+
+  /** Lay `blocks` (beside one another, in container `inside`'s colons) out in `count` columns, replacing their lines. */
+  function layOut(blocks, count, colons, { onlyColumns = false } = {}) {
+    if (!writable()) return;
+    if (!blocks.length) {
+      onNote("There are no blocks to lay out here");
+      return;
+    }
+    if (onlyColumns && !(blocks.length === 1 && blocks[0].dataset.name === "columns")) {
+      onNote("This is one column already");
+      return;
+    }
+    const units = spread(blocks);
+    const lines = deepened(units, count > 1 ? colons + 2 : colons);
+    const from = int(blocks[0].dataset.start);
+    const to = int(blocks[blocks.length - 1].dataset.end);
+    edit(from, to, arrange(unitsFrom(lines, units), count, colons), from);
+  }
+
+  /** Move the section of `heading` past the section before (dir -1) or after (dir 1) it, of the same level. */
+  function moveSection(heading, dir) {
+    if (!writable()) return;
+    const level = levelOf(heading);
+    const section = sectionOf(heading);
+    const all = siblings(heading);
+    const s = int(heading.dataset.start);
+    const e = int(section[section.length - 1].dataset.end);
+    let at = null;
+    if (dir < 0) {
+      for (let i = all.indexOf(heading) - 1; i >= 0 && at === null; i--) {
+        const l = levelOf(all[i]);
+        if (l && l < level) break;
+        if (l === level) at = int(all[i].dataset.start);
+      }
+    } else {
+      const next = all[all.indexOf(section[section.length - 1]) + 1];
+      if (next && levelOf(next) === level) {
+        const after = sectionOf(next);
+        at = int(after[after.length - 1].dataset.end) + 1;
+      }
+    }
+    if (at === null) {
+      onNote(dir < 0 ? "There is no section of this level above it" : "There is no section of this level below it");
+      return;
+    }
+    const moved = moveLines(allLines(), s, e, at);
+    if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
+  }
+
+  /** The section of `heading` as a toggle titled with the heading's text. */
+  function sectionToggle(heading) {
+    if (!writable()) return;
+    const section = sectionOf(heading);
+    const body = section.slice(1);
+    const colons = colonsInside(heading);
+    const title = heading.querySelector("h1, h2, h3, h4, h5, h6")?.textContent.trim() || "Details";
+    const lines = deepened(body, colons + 1);
+    const from = int(heading.dataset.start);
+    edit(from, int(section[section.length - 1].dataset.end), sectionToToggle(title, unitsFrom(lines, body), colons), from);
+  }
+
+  /** Copy a link to the heading (`[[path#id]]`, the path from the project's folder) to the clipboard. */
+  async function copyLink(heading) {
+    const id = heading.querySelector("[id]")?.id;
+    if (!id) {
+      onNote("This heading has no anchor to link to");
+      return;
+    }
+    const text = `[[${host.dataset.shown || ""}#${id}]]`;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("aria-hidden", "true");
+      area.className = "copy-area";
+      document.body.append(area);
+      area.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+      area.remove();
+      host.focus();
+    }
+    onNote(copied ? `Link copied: ${text}` : `Copy this link: ${text}`);
+  }
+
+  function sectionBar() {
+    return layoutBar("section-bar", "Section", [
+      { label: "2 columns", name: "Split the section into two columns",
+        run: (el) => layOut(sectionOf(el).slice(1), 2, colonsInside(el)) },
+      { label: "One column", name: "Section back to one column",
+        run: (el) => layOut(sectionOf(el).slice(1), 1, colonsInside(el), { onlyColumns: true }) },
+      { label: "↑", name: "Move the section up", run: (el) => moveSection(el, -1) },
+      { label: "↓", name: "Move the section down", run: (el) => moveSection(el, 1) },
+      { label: "Toggle", name: "Collapse the section into a toggle", run: (el) => sectionToggle(el) },
+      { label: "Link", name: "Copy a link to the section", run: (el) => copyLink(el) },
+    ]);
+  }
+
+  /** The page's body: its top-level blocks after the front matter and a first-level heading at the top. */
+  function bodyBlocks() {
+    const top = [...host.querySelectorAll(":scope > [data-mdq-block]")];
+    let i = 0;
+    if (top[i]?.classList.contains("kind-front_matter")) i++;
+    if (levelOf(top[i]) === 1) i++;
+    return top.slice(i);
+  }
+
+  /** The page bar: the whole body in 1, 2 or 3 columns. */
+  function pageBar() {
+    const bar = document.createElement("div");
+    bar.className = "page-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Page layout");
+    const label = document.createElement("span");
+    label.textContent = "Page:";
+    bar.append(label);
+    for (const count of [1, 2, 3]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = count === 1 ? "1 column" : `${count} columns`;
+      button.setAttribute("aria-label", `The page in ${button.textContent}`);
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const body = bodyBlocks();
+        layOut(body, count, 3, { onlyColumns: count === 1 });
+      });
+      bar.append(button);
+    }
+    return bar;
   }
 
   // --- R15.6 tables ----------------------------------------------------------------------------------------
@@ -601,6 +1131,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const finish = (keep, move = 0) => {
       if (done) return;
       done = true;
+      input.classList.remove("cell-input"); // R16.5: no longer typed in: the surface may be redrawn
       const at = { ...cellAt };
       if (move) { // the next cell, row by row (the header first)
         const cols = table.header.length;
@@ -699,15 +1230,20 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
     button.addEventListener("dragend", () => {
       dragged = null;
-      for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+      for (const el of host.querySelectorAll(".drop-before, .drop-after, .drop-inside")) {
+        el.classList.remove("drop-before", "drop-after", "drop-inside");
+      }
     });
     return button;
   }
 
-  /** Where a block dragged over `target` goes: before it (upper half) or after it. */
+  /** Where a block dragged over `target` goes: before it (upper half) or after it; R16.4: into a container when it
+   *  is over the container's own body (an empty column, or below its last block). */
   function dropSide(target, e) {
     const box = target.getBoundingClientRect();
     if (target.classList.contains("kind-front_matter")) return "after";
+    if (target.classList.contains("kind-container") && e.target instanceof Element
+      && e.target.closest(".container-body") && e.target.closest("[data-mdq-block]") === target) return "inside";
     return e.clientY < box.top + box.height / 2 ? "before" : "after";
   }
 
@@ -724,11 +1260,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       return;
     }
     const target = dropTarget(e);
-    for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    for (const el of host.querySelectorAll(".drop-before, .drop-after, .drop-inside")) {
+      el.classList.remove("drop-before", "drop-after", "drop-inside");
+    }
     if (!target) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    target.classList.add(dropSide(target, e) === "before" ? "drop-before" : "drop-after");
+    target.classList.add(`drop-${dropSide(target, e)}`);
   });
 
   host.addEventListener("drop", (e) => {
@@ -755,9 +1293,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (!target) return;
     e.preventDefault();
     const el = dragged;
-    const at = dropSide(target, e) === "before" ? int(target.dataset.start) : int(target.dataset.end) + 1;
+    const side = dropSide(target, e);
+    // R16.4: into a container, before its close fence; its blocks need one colon more than its fence
+    const at = side === "before" ? int(target.dataset.start) : side === "inside" ? int(target.dataset.end)
+      : int(target.dataset.end) + 1;
+    const colons = side === "inside" ? colonsOf(editor.line(int(target.dataset.start))) + 1 : colonsInside(target);
     dragged = null;
-    moveTo(el, at);
+    for (const old of host.querySelectorAll(".drop-inside")) old.classList.remove("drop-inside");
+    moveTo(el, at, colons);
   });
 
   // --- R15.4 the insert menu: from a + (a new block) or from "/" typed in an empty block (it becomes the choice) --
@@ -872,7 +1415,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         link(t);
       } else {
         const rel = relativePath(doc, item.path);
-        t.setRangeText(`[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
+        rangeText(t, `[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
       }
       typed();
     }, { slash: true, label: "Link to" });
@@ -888,12 +1431,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const box = active;
     showMenu(box.input, matching(m[1]), (item) => {
       if (active !== box) return;
-      const caret = item.text.indexOf("§");
-      box.input.value = item.text.replace("§", "");
+      const text = deepen(item.text, colonsInside(box.el)); // R16.3: inside a container, longer fences
+      const caret = text.indexOf("§");
+      box.input.value = text.replace("§", "");
       const at = caret < 0 ? box.input.value.length : caret;
       box.input.setSelectionRange(at, at);
       typed();
       box.input.focus();
+      framed(item.text); // R16.10
     }, { slash: true });
   }
 
@@ -916,6 +1461,28 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return button;
   }
 
+  /** R16.9: a button that adds a block INSIDE container `el`: at its end (`top` false: shown as "+ Add here" at the
+   *  bottom of its body), or at its top (the + beside a column's label). Empty columns are typed in this way. */
+  function insideButton(el, top) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = top ? "block-add" : "block-add inside-add";
+    button.textContent = top ? "+" : "+ Add here";
+    const where = el.dataset.name === "column" ? "this column" : "this box";
+    button.title = top ? `Add a block at the top of ${where}` : `Add a block in ${where}`;
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!writable()) return;
+      const body = el.querySelector(":scope > .container-body");
+      const first = body?.querySelector(":scope > [data-mdq-block]");
+      const after = top ? int(el.dataset.start) : int(el.dataset.end) - 1;
+      const into = top ? first || body?.querySelector(":scope > .container-end") : button.parentElement;
+      showMenu(button, INSERTS, (item) => openNew(after, null, item.text, { into }));
+    });
+    return button;
+  }
+
   function textKey(e) {
     const t = e.currentTarget;
     const mod = e.metaKey || e.ctrlKey;
@@ -931,6 +1498,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (mod && !e.altKey && !e.shiftKey && key === "k") {
       e.preventDefault(); // R15.7: the link menu (a document of the project, or a web address)
       linkMenu({ web: true });
+      return;
+    }
+    if (mod && !e.altKey && e.shiftKey && (key === "h" || e.code === "KeyH")) { // R16.2 (R16.7: by key position too)
+      e.preventDefault();
+      const refused = highlight(t);
+      if (refused) onNote(refused);
+      else typed();
       return;
     }
     const shortcut = mod && !e.altKey && !e.shiftKey ? SHORTCUTS[key] : undefined;
@@ -962,7 +1536,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (indent === null) return contentColumn(line) !== null; // a list line keeps Tab even when it cannot move
     const caret = t.selectionStart - from;
     const now = indentOf(line);
-    t.setRangeText(" ".repeat(indent) + line.slice(now), from, to, "end");
+    rangeText(t, " ".repeat(indent) + line.slice(now), from, to, "end");
     const at = from + Math.max(indent, caret + indent - now);
     t.setSelectionRange(at, at);
     return true;
@@ -1113,6 +1687,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace") && el && editor) {
       e.preventDefault();
       remove(el);
+    } else if (mod && !e.altKey && e.shiftKey && (e.key.toLowerCase() === "h" || e.code === "KeyH") && el) {
+      e.preventDefault(); // R16.7: highlight needs words: say how
+      onNote("To highlight, double-click the block, select words, then press Cmd+Shift+H (or the == button)");
     } else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && el && editor) {
       e.preventDefault(); // not the browser's bookmark shortcut
       duplicate(el);
@@ -1145,7 +1722,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (block.kind === "container") {
       const label = document.createElement("div");
       label.className = "container-label";
-      label.textContent = `:::${block.name || ""}`;
+      const name = document.createElement("span");
+      name.className = "container-name";
+      name.textContent = `:::${block.name || ""}`;
+      label.append(name);
       const body = document.createElement("div");
       body.className = "container-body";
       el.append(label, body);
@@ -1155,8 +1735,24 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         el.classList.add("kind-table"); // R15.6
         el.prepend(tableBar());
       }
+      if (block.kind === "heading") { // R16.5: the section bar, and its section shown while hovered
+        el.prepend(sectionBar());
+        el.addEventListener("mouseenter", () => showSection(el, true));
+        el.addEventListener("mouseleave", () => showSection(el, false));
+      }
+      if (block.kind === "callout") { // R16.1
+        el.dataset.type = block.name || "NOTE";
+        el.prepend(calloutBar(el.dataset.type));
+      }
     }
-    if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
+    if (block.kind === "container") { // R16.9: a column's + adds at its top; other containers' + adds below them
+      el.dataset.name = block.name || "";
+      el.querySelector(".container-label").append(handle(), block.name === "column" ? insideButton(el, true) : addButton());
+    }
+    if (block.kind === "container" && block.name === "details") toggleFrame(el, block); // R16.3
+    if (block.kind === "container") el.dataset.name = block.name || "";
+    if (block.kind === "container" && block.name === "columns") el.querySelector(".container-label").append(columnsBar());
+    if (block.kind === "container" && block.name === "column") el.querySelector(".container-label").append(columnBar());
     else if (block.kind === "front_matter") el.append(addButton());
     else el.append(handle(), addButton());
     el.querySelectorAll("input.task-list-item-checkbox").forEach((box, i) => { // R15.5: ticked here
@@ -1171,6 +1767,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const mine = ++request;
     if (!hasBlocks(path)) return "only documents are shown as blocks: this file is edited as source";
     if (active) return null; // R15.3: typing in a block; it is redrawn when the text box closes
+    // R16.5: typing in a table cell or a toggle's title: redrawn when it is kept (a redraw would drop the field)
+    if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null;
     let answer;
     try {
       answer = await blocks(path, text, mode === "plain" ? "plain" : "rich");
@@ -1180,6 +1778,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     }
     if (mine !== request) return undefined; // a newer text is on its way
     if (active) return null; // typing started while it was on its way
+    if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null; // R16.5: as above
     if (answer.problem) return `cannot show it as blocks (${answer.problem.message}): it is edited as source`;
     const made = new Map();
     const fragment = document.createDocumentFragment();
@@ -1189,12 +1788,23 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       const parent = block.parent === null ? null : made.get(block.parent);
       (parent ? parent.querySelector(":scope > .container-body") || parent : fragment).append(el);
     }
+    for (const el of made.values()) { // R16.9: every container but a columns one can be added to from inside
+      if (!el.classList.contains("kind-container") || el.dataset.name === "columns") continue;
+      const body = el.querySelector(":scope > .container-body");
+      if (!body) continue;
+      const end = document.createElement("div");
+      end.className = "container-end";
+      end.append(insideButton(el, false));
+      body.append(end);
+      if (!body.querySelector(":scope > [data-mdq-block]")) el.classList.add("container-empty");
+    }
     if (!answer.blocks.length) {
       const empty = document.createElement("p");
       empty.className = "blocks-empty";
       empty.textContent = "Empty document";
       fragment.append(empty);
     }
+    if (answer.blocks.length) fragment.prepend(pageBar()); // R16.5
     const end = document.createElement("div"); // R15.4: a block at the end of the document
     end.className = "blocks-end";
     const add = addButton(null);
@@ -1209,6 +1819,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     host.scrollTop = scroll;
     reselect();
     showCell(); // R15.6
+    typeInFramed(); // R16.10
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;

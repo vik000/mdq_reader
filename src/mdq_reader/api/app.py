@@ -35,6 +35,7 @@ Routes:
 from __future__ import annotations
 
 import posixpath
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import asdict
@@ -64,6 +65,7 @@ from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
     Outcome,
+    OutlineBlock,
     Package,
     age_decrypt,
     age_encrypt,
@@ -327,6 +329,52 @@ def _inside(root: Path, rel: str) -> bool:
 
 USER_AGENT = f"mdq-reader/{__version__}"
 
+
+
+# R16.1 callouts: a quote whose first line is `> [!TYPE]` alone (GitHub's alerts, spec 7)
+_CALLOUT = re.compile(r" {0,3}> ?\[!(note|tip|important|warning|caution)\][ \t]*\r?$", re.IGNORECASE)
+_QUOTED = re.compile(r" {0,3}>")
+
+
+class _Callouts:
+    """Which outline blocks make a callout: `end[i]` its last line and `kind[i]` its type (upper case) for the block
+    `i` it starts with, `last[i]` the last block in it, and `joined` the blocks inside it after the first."""
+
+    def __init__(self) -> None:
+        self.end: dict[int, int] = {}
+        self.kind: dict[int, str] = {}
+        self.last: dict[int, int] = {}
+        self.joined: set[int] = set()
+
+
+def _callouts(found: tuple[OutlineBlock, ...], lines: list[str]) -> _Callouts:
+    """R16.1: mdq's outline has no callout kind: it gives each paragraph or list item of a callout as its own block.
+    A callout starts with a block whose first line is the marker (so never inside code: the outline says where
+    blocks start) and runs over the `>` lines right after it, and over any block that starts on them, with the same
+    parent. Those blocks become one."""
+    out = _Callouts()
+    i = 0
+    while i < len(found):
+        b = found[i]
+        m = _CALLOUT.match(lines[b.start_line - 1]) if b.kind == "paragraph" else None
+        if m is None:
+            i += 1
+            continue
+        end = b.end_line
+        j = i + 1
+        while True:
+            while end < len(lines) and _QUOTED.match(lines[end]):
+                end += 1  # lines[end] is line end + 1
+            if j < len(found) and found[j].parent == b.parent and found[j].start_line <= end \
+                    and found[j].kind not in ("container", "front_matter"):
+                end = max(end, found[j].end_line)
+                out.joined.add(j)
+                j += 1
+                continue
+            break
+        out.end[i], out.kind[i], out.last[i] = end, m.group(1).upper(), j - 1
+        i = j
+    return out
 
 def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy | None = None,
                clock: Callable[[], str] = utc_now, transport: Callable[[dict], dict] | None = None,
@@ -643,12 +691,18 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         lines = req.text.split("\n")
         rich = req.mode == "rich"
         answer = []
+        callouts = _callouts(found, lines)  # R16.1
         for i, b in enumerate(found):
-            own = "\n".join(line.removesuffix("\r") for line in lines[b.start_line - 1:b.end_line])
+            if i in callouts.joined:
+                continue  # inside a callout, shown as part of it
+            end_line = callouts.end.get(i, b.end_line)
+            own = "\n".join(line.removesuffix("\r") for line in lines[b.start_line - 1:end_line])
             # front matter is shown as its source; a container frames its children (rendered one by one)
             html = None if b.kind in ("front_matter", "container") else render(own, document=req.path, rich=rich)
-            answer.append({"id": i, "kind": b.kind, "start_line": b.start_line, "end_line": b.end_line,
-                           "start": b.start, "end": b.end, "parent": b.parent, "name": b.name,
+            kind, name = ("callout", callouts.kind[i]) if i in callouts.end else (b.kind, b.name)
+            answer.append({"id": i, "kind": kind, "start_line": b.start_line, "end_line": end_line,
+                           "start": b.start, "end": found[callouts.last.get(i, i)].end, "parent": b.parent,
+                           "name": name,
                            # R15.5: spaces before the first line (a nested list item is drawn indented)
                            "indent": len(own) - len(own.lstrip(" ")),
                            "attrs": [list(a) for a in b.attrs],

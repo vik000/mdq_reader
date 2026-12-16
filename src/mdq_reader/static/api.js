@@ -42,6 +42,10 @@ async function call(method, path, body) {
     const err = (data && data.error) || {};
     throw new ApiError(response.status, err.code || "HTTP_" + response.status, err.message || response.statusText);
   }
+  if (data === null && response.status !== 204) {
+    // R16.8: the answer was cut off (WebKit stops reading it when the page reloads): an error, never a null answer
+    throw new ApiError(response.status, "MDQ_READER_NO_ANSWER", "The answer was cut off: reload to try again.");
+  }
   return data;
 }
 

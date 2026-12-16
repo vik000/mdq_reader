@@ -2277,3 +2277,171 @@ update the roadmap and proceed", 2026-12-16).
 
 ### R15 Mac WebKit fix
 - test_r15_3 `test_format_shortcuts` edited on purpose: it pressed End to leave the closing `**`, but in WebKit on macOS End does not move a textarea caret (Mac uses Cmd+Right). The test now sets the caret with setSelectionRange. Not an app bug.
+
+## R16 plan (Layout blocks)
+- Victor (2026-12-16, "Cool, R16?"): start R16 Layout blocks. The Roadmap 2 doc's R16 tab still names the features
+  R13.1-R13.6; they are R16.1-R16.6 here, in the same order.
+- No mdq change: `mdq.outline` (E8.1h) already lists container blocks (`:::details`, `:::columns`, `::::column`) with
+  their name, attributes, lines and parent. Every layout tool is a change to the source editor's text (one undo
+  step), as in R15, so drafts, Cmd+S, versions, packages and the live split follow unchanged.
+- Fences: mdq needs a nested container to use more colons than its parent ("a nested container needs more than 4
+  colons"). A tool that wraps blocks in a container (columns, a toggle) lengthens the fences of the containers inside
+  it, which it knows from the outline (open and close lines), so the file stays valid. Every tool's tests compile or
+  outline the result.
+- Callouts: the outline has no callout kind; a callout is a quote whose first line is `> [!TYPE]` (TYPE one of NOTE,
+  TIP, IMPORTANT, WARNING, CAUTION), and the outline gives each paragraph or list item in it as its own block.
+  /api/blocks joins the blocks a callout's `>` lines cover into one block of kind `callout` (name: the type), so a
+  callout is selected, moved and typed in as one. Where it starts comes from the outline (a block that starts on the
+  marker line, so never inside code); where it ends is the last of the `>` lines right after it.
+- A section is a heading and the blocks after it up to the next heading of the same or a higher level, among the
+  blocks of the same container (the outline's parent). It is worked out from the outline, never by parsing.
+- Splitting blocks into columns cuts at block boundaries, each column getting about the same number of lines.
+
+## R16.1 Callouts
+- A callout is one block on the surface (kind `callout`, name = its type), joined by /api/blocks from the outline's
+  blocks that start on its `>` lines (paragraphs, list items, code; a lazy line that the outline puts in a paragraph
+  counts too). Its HTML is the whole callout rendered at once, so a list in a callout looks as in the document.
+  The marker must be alone on its line (`> [!NOTE]`, any case), as markdown-it and GitHub want it; a marker inside
+  code is code (the outline gives a code block there).
+- The callout bar (on hover, and while the callout is selected): Note, Tip, Important, Warning, Caution (the current
+  one pressed), Quote, Toggle. Only the marker changes for a type; Quote removes the marker line and keeps the body
+  byte for byte; Toggle writes `:::details {title="Note"}` (the type as the title) with the body taken out of the
+  quote (`> ` or `>` removed from each line; leading and trailing blank lines dropped), with a fence one colon longer
+  than the container it is in. A callout whose body has lines starting with `:::` is not made a toggle (those lines
+  would become containers): the status bar says why.
+- A callout is typed in as a whole (its Markdown, `>` marks included); "Turn into" is not offered for it (its bar
+  has the conversions). `/callout` was already in the insert menu (R15.4).
+
+## R16.2 Highlight
+- The text box's toolbar has == (Highlight) after code, and Cmd+Shift+H does the same: the selection is wrapped in
+  `==...==`, or its highlight is taken away when its marks are just outside it or are its first and last characters
+  (so on then off gives the same text back). With nothing selected, `====` is written with the cursor inside.
+- Refused, with the reason in the status bar and nothing changed: a selection that starts or ends inside a code span,
+  a link (`[text](url)`, an image, `[[...]]`, `<scheme:...>`), or that spans lines. A selection holding a whole link
+  is fine. The spans are found in the text box's own text (as R15.3's list markers are), not by mdq: it only decides
+  where the two `==` go.
+- Typing `==text==` was already MDQ's highlight; nothing to add for it.
+
+## R16.3 Toggles
+- A toggle (`:::details`) on the surface: ▾/▸ opens or closes it, its title is typed in place in the frame (an input
+  where `:::details` was followed by nothing), and its bar has Callout and Remove. Open or closed is the reader's view
+  state, kept in the page per document and line while it is open; it is never written to the file.
+- The title is written in the fence line only: `title="..."` replaced, or added (inside `{...}` if the line has
+  attributes, else as ` {title="..."}`); other attributes stay as written. Backslashes and quotes are escaped
+  (`\\`, `\"`, which mdq reads back) and line breaks become spaces. Enter or leaving the field keeps it (one undo
+  step); Esc puts the old title back. Keys typed in the field are the field's (Delete does not remove the toggle).
+- Callout: the body quoted; a title naming a type ("Tip") becomes that type, else NOTE with the title as a bold first
+  line (none for "Details" or no title). A toggle holding containers is not turned into a callout (containers cannot
+  be in a quote). Remove: the fences go, the blocks stay.
+- `/toggle` (and `/details`) inserts `:::details {title="Details"}` ("Toggle (details)" in the menu). Inserted in a
+  container, every fence of an inserted block (a toggle, columns) gets as many more colons as that container needs,
+  so the file stays valid; and no blank line is added next to a fence line.
+- Fix found on the way: the second click of a double click that opens a block's text box lands where the format
+  toolbar appears; it no longer presses that toolbar button (it turned a list item into a quote).
+
+## R16.4 Columns
+- The insert menu has Columns (2), (3) and (4) (`/columns` lists the three): `:::columns` with that many
+  `::::column`, the cursor in the first; the others are empty (`::::column` then `::::`, which mdq accepts).
+- On the surface, columns sit side by side (a gap that leaves room for each column's handle and +). The columns bar
+  (on its `:::columns` label): + Column (at the end), One column (unwrap). Each column's bar: + Left, + Right, ← and
+  → (swap with the neighbour), Remove. A container's bar shows while its label is hovered or it is selected, so a
+  column's bar and its columns' bar do not show together while the pointer is over the blocks.
+- A fifth column is refused ("At most 4 columns"); the last column is not removed ("unwrap the columns instead").
+- One column: each column's blocks one after the other, one blank line between columns, no fences; anything between
+  the columns but outside them stays where it was. Inner fences keep their length (longer than needed is valid).
+- Drag: a block dropped over a container's own body (an empty column, or below its last block) goes into it, before
+  its close fence. A container moved deeper (a toggle into a column) gets fences long enough for where it lands; its
+  fences come from the outline (the moved container and every container in it), never from matching `:::` text.
+- Blank lines beside fences: none is added between a block and a fence when blocks are inserted or moved, and a fence
+  next to a block does not make it part of a "run" (a list), so a block moved out of a column leaves no blank line
+  behind.
+- Test note: the drag of a toggle by its handle uses `force=True` in Chromium (Playwright reported the handle as
+  covered by itself after the earlier insert; elementFromPoint gives the handle).
+
+## R16.5 Section and page layout
+- A heading's section: the heading and the blocks after it among the blocks of its container (the outline's
+  parent), up to the next heading of its level or higher. Hovering a heading outlines its section (dashed); the
+  level comes from the rendered heading (`<h2>`), so setext headings count too.
+- The heading's bar (on hover, and while selected): 2 columns, One column, ↑, ↓, Toggle, Link.
+  - 2 columns: the heading stays; the blocks under it go into `:::columns` with two columns, cut between blocks so
+    each column has about the same number of lines (a block goes to the column where it starts). Blocks with no
+    blank line between them (a tight list) stay together. One blank line between blocks.
+  - One column: only when the section's blocks are one columns container: its columns' blocks one after the other.
+  - ↑ / ↓: past the section of the same level before or after it, never out of its parent heading's section (the
+    status bar says so).
+  - Toggle: the section becomes `:::details {title="<heading text>"}` holding its blocks; the heading itself goes (the
+    toggle's title says it), so the heading's anchor and its TOC entry go too (Cmd+Z brings them back). mdq has no
+    toggle heading; keeping both would show the title twice.
+  - Link: copies `[[<path from the project's folder>#<anchor>]]` (the anchor the renderer gave the heading); the
+    status bar shows it, and shows it to copy by hand if the clipboard refuses.
+- The page bar (top right of the surface): 1 column, 2 columns, 3 columns for the body: the top-level blocks after
+  the front matter and a first-level heading at the top (the title stays above). A body that is already one columns
+  container is laid out again from its columns' blocks. 1 column on a body that is not in columns changes nothing.
+- Containers that go into columns or a toggle get fences long enough for their new depth (from the outline), and
+  keep them when they come back out (longer than needed is valid), so a round trip can leave `:::::` where `:::` was.
+- Fix found by the R15 gate: the surface is not redrawn while a table cell or a toggle title is being typed in (a
+  redraw from an earlier edit dropped the cell's field mid-typing); it is redrawn when the field is kept.
+
+## R16.6 Gate
+- tests/test_r16_6_gate.py: no new route and no new writer (every tool is an editor change, saved by the version
+  store); the CSP is unchanged; layout.js only rewrites lines (no fetch, no HTML, no document or window access);
+  blocks.js still puts only the server's sanitised block HTML into the page; a hostile callout (script, img onerror,
+  javascript: link, iframe) is one block and sanitised; and one browser session lays out the rich sample (callout
+  type, highlight, toggle title, swapped columns, a section in columns and moved, the page in two columns and back
+  with undo and redo, a callout made a toggle), each save outlined and compiled by mdq.
+- Security review: the layout tools add no route, no file access and no HTML path. Titles typed in a toggle are
+  written escaped into the fence line (mdq reads them back exactly); the surface shows them as an input's value,
+  never as HTML. The copied link is text. Clipboard: navigator.clipboard, else a hidden textarea's copy; nothing is
+  read from the clipboard by these tools.
+- Container run in Chromium only (WebKit runs on Victor's Mac).
+
+## R16.7 Finding the layout tools (Victor's Mac run, 2026-12-16)
+- Victor: "the shortcut doesn't seem to work, and I don't see a way to break into columns". The bars only show on
+  hover, so the block menu (⋮⋮) now has them too: on a heading, Section in 2 columns / in one column, Move section
+  up / down, Collapse section into a toggle, Copy link to section; on any other block (not a column), Put in 2
+  columns (the block in the first column, the second empty).
+- Cmd+Shift+H also matches by key position (`KeyH`), and on a selected block (not typing) it says how to highlight:
+  it works on words selected in a block's text box.
+
+## R16.8 A cut-off answer is an error
+
+- On Victor's Mac, WebKit cut off the Versions answer when the R8.4 reload test reloaded the page: the 200 answer's
+  body could not be read, `api.js` turned that into `null`, and `versions.js` read `data.history` on it.
+- `api.js` now throws `ApiError` `MDQ_READER_NO_ANSWER` ("The answer was cut off: reload to try again.") when a
+  successful answer (not 204) has no readable body. Every caller already handles `ApiError`, so no caller sees null.
+
+## R16.9 Every column takes text
+
+- Victor's Mac: after adding columns only the first one could be typed in (it starts with a block); an empty column
+  had no way in, and the + beside a column's label added a block after the column, outside the columns.
+- Every container but a `columns` one now ends with "+ Add here" (shown while the container is hovered, always when
+  it is empty): the new block goes at the end of the container's body. A column's label + now adds at the column's
+  top. Other containers' label + still adds below them.
+
+## R16.10 Double-clicked words and new toggles
+
+- Victor's Mac: double-clicking a word opened the block's text box with the cursor at the end, so == added "===="
+  there instead of around the word. Reproduced in a real WebKit (WebKitGTK MiniBrowser driven by WebKitWebDriver in
+  the container), and the same in Chromium. Now the words a double click selected are selected in the text box (the
+  same occurrence: counted in the block as shown, found in its Markdown). With no selection, == highlights the word at
+  the cursor, or adds "====" with the cursor in the middle when there is no word.
+- "/toggle" (and columns from the menu) worked but showed `:::details` text in the box, which read as "it does not
+  work". Now a toggle or columns is drawn at once and a new block is typed in inside it (the first column).
+- Open: `test_r14_6_gate.py::test_a_history_session` fails about 1 run in 8 in the container on r16 without this
+  change too (the "shared" line of the Versions pane not found in time).
+
+## R16.11 Spaces stay outside the marks
+
+- Victor's Mac: a double click selects a word with the space after it, so == wrote `==an encrypted ==package`, which is
+  not a highlight (a closing mark must touch its text) and nothing was highlighted. Highlight rendering itself was
+  never lost. The spaces at the ends of a selection now stay outside == and outside the **, * and ` shortcuts.
+
+## R16.12 Cmd+Z in a block's text box
+
+- Victor's Mac: Cmd+Z right after == did nothing until the block was left. The text box's tools (==, Cmd+B/I/E/K,
+  link, headings, lists, Enter continuing a list, pasted images) changed the text with `setRangeText`, which is not in
+  a text box's undo history. They now go through `rangeText()`, which types the change (`execCommand("insertText")`),
+  so the text box's own Cmd+Z and Cmd+Shift+Z undo and redo it at once; `setRangeText` stays as the fallback. A
+  highlight types only the part that changed.
+- The WebKitGTK MiniBrowser in the container undoes nothing with Ctrl+Z, not even plain typing (no undo key binding
+  there), so the check is Chromium's test plus Victor's Mac.

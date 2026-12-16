@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R15 Block editor built on branch `r15` (R15.0-R15.8), review pending: the Rendered and MD native views are edited block by block when unlocked, from mdq's outline of the file. Uses mdq PR 6 (public `mdq.outline`, merged as 34bda61). R13 Source editing and R14 History inside packages are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R16 Layout blocks built on branch `r16` (R16.0-R16.6), review pending: callouts, highlights, toggles and columns have their own tools on the block surface, and a heading's section and the whole page can be laid out in columns. No mdq change. R13-R15 are on main. The Roadmap 2 doc and the build tracker use this numbering.
 
 ## Milestones
 
@@ -22,7 +22,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12 Versions | done | none |
 | R13 Source editing | done (PR 120) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
-| R15 Block editor | built on branch `r15`, review pending | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
+| R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
+| R16 Layout blocks | built on branch `r16`, review pending | none: the outline already lists containers with their nesting |
 
 ## R1 features
 
@@ -216,7 +217,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.10 Split from Source: the switch names the main (left) pane; split adds the rendered page beside it | done | | 0 |
 | R14.11 The split stays on across views; only its button turns it off | done | | 0 |
 | R14.12 mdq re-pinned to master 88993f4 (PR 5 merged) | done | | 0 |
-| R14.13 Rename the app to MDQ Studio (visible names only; ids and data folders kept) | done, review pending | | 0 |
+| R14.13 Rename the app to MDQ Studio (visible names only; ids and data folders kept) | done (PR 137) | | 0 |
 | **Total** | | | **0** |
 
 ## R15 features (Roadmap 2: Block editor)
@@ -234,3 +235,20 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R15.8 Gate | done | | 0 |
 | **Total** | | | **0** |
 
+## R16 features (Roadmap 2: Layout blocks)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R16.0 Plan | done | | 0 |
+| R16.1 Callouts: a whole callout is one block; its bar picks the type, or turns it into a quote or a toggle | done | | 0 |
+| R16.2 Highlight: `==` in the text box's toolbar and Cmd+Shift+H, on and off; refused across a link or code span | done | | 0 |
+| R16.3 Toggles: `/toggle`; the title is typed in place on the frame; open or closed is never written | done | | 0 |
+| R16.4 Columns: `/columns` with 2 to 4; the columns bar adds, removes, swaps and unwraps; blocks drag between columns | done | | 0 |
+| R16.5 Section and page layout: a heading's section bar (columns, move, toggle, copy link); the page bar's 1, 2 or 3 columns | done | | 0 |
+| R16.6 Gate | done | | 0 |
+| R16.7 Finding the layout tools: the block menu has the section and column tools; Cmd+Shift+H explained on a block | done | | 0 |
+| R16.8 A cut-off answer (WebKit reload) is an error, never null | done | | 0 |
+| R16.9 Every column takes text: "+ Add here" inside each column and box; a column's + adds at its top | done | | 4 |
+| R16.10 A double-clicked word is selected for ==; a new toggle or columns is drawn at once, cursor inside | done | | 4 |
+| R16.11 Spaces at the ends of a selection stay outside ==, **, * and ` | done | | 2 |
+| R16.12 Cmd+Z in a block's text box undoes ==, bold and the other tools at once | done | | 2 |

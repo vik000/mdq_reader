@@ -28,6 +28,8 @@
 // link to it. The page bar (top of the surface) lays the whole body out in 1, 2 or 3 columns.
 // R17.1: code, maths and diagram blocks open in the side editor (static/side.js) instead of a text box: source and a
 // live preview; Done writes the block as one change, Esc writes nothing. A new one from the menu is added on Done.
+// R17.2: maths templates in the side editor; "$$" typed alone in a text box makes a display formula; "$x$" in the
+// toolbar wraps the selection as inline maths.
 import { blocks, copyFile, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
@@ -51,6 +53,7 @@ const TOOLS = [
   { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
   { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
   { label: "==", name: "Highlight (Cmd+Shift+H)", run: (t) => highlight(t) }, // R16.2
+  { label: "$x$", name: "Inline maths ($...$)", run: (t) => inlineMaths(t) }, // R17.2
   { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
   { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
   { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
@@ -92,6 +95,17 @@ function rangeText(t, text, from = t.selectionStart, to = t.selectionEnd, mode =
 
 // Cmd (Ctrl) + key in the text box
 const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
+
+/** R17.2: the selection as inline maths (`$...$`), or `$x$` with the x selected when nothing is. */
+function inlineMaths(t) {
+  if (t.selectionStart !== t.selectionEnd) {
+    wrap(t, "$");
+    return;
+  }
+  const at = t.selectionStart;
+  rangeText(t, "$x$", at, at, "end");
+  t.setSelectionRange(at + 1, at + 2);
+}
 
 /** Put `mark` around the selection (or take it away if it is there already). */
 function wrap(t, mark) {
@@ -248,6 +262,19 @@ const INSERTS = [
   { label: "Columns (3)", keys: "columns layout three 3", text: columnsText(3) },
   { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
+];
+
+// R17.2: maths templates, put at the cursor of the side editor ("§": where the cursor goes)
+export const MATHS_TEMPLATES = [
+  { label: "a/b", title: "Fraction", text: "\\frac{§}{b}" },
+  { label: "√", title: "Square root", text: "\\sqrt{§}" },
+  { label: "xⁿ", title: "Power", text: "x^{§}" },
+  { label: "Σ", title: "Sum", text: "\\sum_{i=1}^{n} §" },
+  { label: "∫", title: "Integral", text: "\\int_{a}^{b} § \\,dx" },
+  { label: "lim", title: "Limit", text: "\\lim_{x \\to \\infty} §" },
+  { label: "( )", title: "Matrix", text: "\\begin{pmatrix} § & b \\\\ c & d \\end{pmatrix}" },
+  { label: "{", title: "Cases", text: "\\begin{cases} § & x \\ge 0 \\\\ -x & x < 0 \\end{cases}" },
+  { label: "≈", title: "Aligned equations", text: "\\begin{aligned} a &= § \\\\ b &= c \\end{aligned}" },
 ];
 
 function matching(query) {
@@ -443,8 +470,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
   }
 
-  /** Buttons above the side editor's source (R17.2 maths, R17.3 diagrams add theirs). */
-  function templatesFor() {
+  /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */
+  function templatesFor(shape) {
+    if (shape.kind === "maths") return MATHS_TEMPLATES;
     return [];
   }
 
@@ -1431,7 +1459,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const before = t.value.slice(0, t.selectionStart);
     const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
     if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
-    else slash();
+    else if (!dollars()) slash();
   }
 
   /** R15.7 the link menu: the project's documents (filtered by `query`), and with Cmd+K a web address. A pick
@@ -1473,6 +1501,16 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       }
       typed();
     }, { slash: true, label: "Link to" });
+  }
+
+  /** R17.2: "$$" typed alone in a text box: the box goes and a display formula is made in the side editor. */
+  function dollars() {
+    if (!active || active.input.value.trim() !== "$$") return false;
+    active.input.value = "";
+    typed();
+    const after = closeText();
+    openSide(null, { kind: "maths", info: "", body: "" }, { after });
+    return true;
   }
 
   /** "/" typed alone in a text box (maybe with a word after it): the menu, filtered by the word. */

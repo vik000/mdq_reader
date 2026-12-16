@@ -2479,3 +2479,15 @@ update the roadmap and proceed", 2026-12-16).
   that does not parse keeps the last good picture, dimmed, with Mermaid's message.
 - Plain code has a plain-text preview (no syntax highlighting: no highlighter is bundled). Calculations show their
   source; their results show in the document and the split, as before.
+
+## R17.2 Maths
+- `/maths` (also `/math`, `/formula`, `/latex`) and `$$` typed alone in a text box open the side editor on a new
+  display formula; the text box goes (the `$$` typed is not left in the file). Done adds `$$` / TeX / `$$` after the
+  block it was typed in.
+- Template buttons above the source put TeX at the cursor (fraction, root, power, sum, integral, limit, matrix, cases,
+  aligned): each one typesets in KaTeX without an error and compiles in mdq (tested). They are typed into the text
+  area (`execCommand("insertText")`), so the area's own Cmd+Z undoes them.
+- A broken formula shows KaTeX's message under the preview (the formula is drawn with the error in red, as the
+  document does) and Done still writes it: the source is the user's, and the document shows the same error.
+- `$x$` in a text box's toolbar wraps the selection as inline maths (or puts `$x$` with the x selected). Inline maths
+  stays in the text box (no side editor): it is a few characters inside a sentence.

@@ -267,6 +267,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
         button.type = "button";
         button.textContent = t.label;
         button.title = t.title || `Insert: ${t.label}`;
+        button.setAttribute("aria-label", t.title || t.label);
         button.addEventListener("mousedown", (e) => e.preventDefault());
         button.addEventListener("click", () => {
           if (t.replace) {

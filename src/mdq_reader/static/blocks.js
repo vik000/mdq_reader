@@ -75,8 +75,53 @@ function wrap(t, mark) {
   t.setSelectionRange(a + n, b + n);
 }
 
+const WORD = /[\p{L}\p{N}_]/u;
+
+/** R16.10: the word around offset `at` of `text`, as [start, end] (equal when there is none). */
+function wordAt(text, at) {
+  let a = at;
+  let b = at;
+  while (a > 0 && WORD.test(text[a - 1])) a--;
+  while (b < text.length && WORD.test(text[b])) b++;
+  return [a, b];
+}
+
+/** R16.10: the words selected in block `el` as shown (a double click selects a word), as the words and how many times
+ *  they come before the selection in the block's text, or null. */
+function shownSelection(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+  const words = sel.toString().trim();
+  if (!words || words.includes("\n")) return null;
+  const before = document.createRange();
+  before.setStart(el, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  return { words, n: before.toString().split(words).length - 1 };
+}
+
+/** The `n`th (from 0) place of `words` in `text`, or -1. */
+function placeOf(text, words, n) {
+  let at = -1;
+  for (let i = 0; i <= n; i++) {
+    at = text.indexOf(words, at + 1);
+    if (at < 0) return -1;
+  }
+  return at;
+}
+
 /** R16.2: highlight the selection, or take its highlight away. Answers the reason when it cannot be done. */
 function highlight(t) {
+  if (t.selectionStart === t.selectionEnd) { // R16.10: no selection: the word at the caret (or "==|==" between words)
+    const [a, b] = wordAt(t.value, t.selectionStart);
+    if (a === b) {
+      t.setRangeText("====", a, a, "end");
+      t.setSelectionRange(a + 2, a + 2);
+      return null;
+    }
+    t.setSelectionRange(a, b);
+  }
   const done = toggleHighlight(t.value, t.selectionStart, t.selectionEnd);
   if (done.error) return done.error;
   t.setRangeText(done.text, 0, t.value.length, "end");
@@ -295,6 +340,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
+  let typeInside = null; // R16.10: the first line of a toggle or columns just inserted: typed in once it is drawn
   host.tabIndex = 0;
 
   function fit(input) {
@@ -306,6 +352,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function openText(el) {
     if (el.classList.contains("kind-container")) return;
     if (!writable()) return;
+    const shown = shownSelection(el); // R16.10: the words a double click selected stay selected in the text box
     closeText({ redraw: false });
     select(el, { scroll: false });
     const start = int(el.dataset.start);
@@ -313,6 +360,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const lines = [];
     for (let n = start; n <= end; n++) lines.push(editor.line(n));
     openBox(el, { value: lines.join("\n"), start, end });
+    const at = shown ? placeOf(active.input.value, shown.words, shown.n) : -1;
+    if (at >= 0) active.input.setSelectionRange(at, at + shown.words.length);
   }
 
   function writable() {
@@ -335,6 +384,36 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     else if (end) end.before(el);
     else host.append(el);
     openBox(el, { value: deepen(text, colonsInside(el)), start: null, end: null, after }); // R16.3
+    framed(text);
+  }
+
+  /** R16.10: a toggle or columns just inserted is shown as one at once: its text box closes and a new block is typed
+   *  in inside it (in the first column) once it is drawn. The empty line the cursor was on is not kept. */
+  function framed(text) {
+    if (!active || !/^:{3,}/.test(text) || active.start === null) return;
+    const { input } = active;
+    const lines = input.value.split("\n");
+    const at = input.value.slice(0, input.selectionStart).split("\n").length - 1;
+    if (at > 0 && at < lines.length - 1 && blank(lines[at])) {
+      lines.splice(at, 1);
+      input.value = lines.join("\n");
+      typed();
+    }
+    typeInside = active.start;
+    closeText();
+  }
+
+  /** R16.10: after a redraw, type in the toggle or columns just inserted (see framed). */
+  function typeInFramed() {
+    const line = typeInside;
+    typeInside = null;
+    if (line === null) return;
+    const box = host.querySelector(`.kind-container[data-start="${line}"]`);
+    if (!box) return;
+    const target = box.dataset.name === "columns"
+      ? box.querySelector(":scope > .container-body > .kind-container") : box;
+    const end = target?.querySelector(":scope > .container-body > .container-end");
+    if (end) openNew(int(target.dataset.start), null, "", { into: end });
   }
 
   /** The text box in block `el`: `start`..`end` are its lines, or null for a new block (added after line `after`
@@ -1323,6 +1402,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       box.input.setSelectionRange(at, at);
       typed();
       box.input.focus();
+      framed(item.text); // R16.10
     }, { slash: true });
   }
 
@@ -1703,6 +1783,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     host.scrollTop = scroll;
     reselect();
     showCell(); // R15.6
+    typeInFramed(); // R16.10
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;

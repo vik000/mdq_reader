@@ -20,13 +20,18 @@ import zipfile
 import zlib
 from collections.abc import Mapping
 
-__all__ = ["MAX_EXPANDED_BYTES", "READER_DIR", "PackageWriteError", "replace_member", "rewrite", "strip_reader_data"]
+__all__ = ["MAX_EXPANDED_BYTES", "READER_DIR", "PackageWriteError", "is_encrypted", "replace_member", "rewrite", "strip_reader_data"]
 
 MAX_EXPANDED_BYTES = 512 * 1024 * 1024  # all members together, decompressed
 READER_DIR = ".mdq-reader/"  # R14: the reader's own data inside a package (its history)
 READER_RATIO = 50  # a new member that would compress more than this is stored uncompressed (mdq's limit is 100)
 _DATE = (2026, 1, 1, 0, 0, 0)  # added members get a fixed date: the archive says nothing about when it was saved
 _AGE_MAGIC = (b"age-encryption.org/", b"-----BEGIN AGE ENCRYPTED FILE-----")
+
+
+def is_encrypted(data: bytes) -> bool:
+    """True if `data` starts like an age file (a whole-package encrypted `.mdq.age`)."""
+    return data.startswith(_AGE_MAGIC)
 
 
 class PackageWriteError(Exception):

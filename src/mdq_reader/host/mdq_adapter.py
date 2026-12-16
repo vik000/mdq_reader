@@ -29,9 +29,26 @@ from mdq_reader.host.data import (
 )
 from mdq_reader.host.diagnostics import Diagnostic
 
-__all__ = ["PROFILE", "RICH_PROFILE", "Outcome", "Package", "PolicyView", "RequestLayer", "check_policy_layer",
-           "compile_file", "declared_sources", "document_policy", "fetch_source", "open_package",
-           "rich_profile_supported", "unit_catalogue_version"]
+__all__ = [
+    "PROFILE",
+    "RICH_PROFILE",
+    "KeyRejected",
+    "Outcome",
+    "Package",
+    "PolicyView",
+    "RequestLayer",
+    "age_decrypt",
+    "age_encrypt",
+    "age_recipients",
+    "check_policy_layer",
+    "compile_file",
+    "declared_sources",
+    "document_policy",
+    "fetch_source",
+    "open_package",
+    "rich_profile_supported",
+    "unit_catalogue_version",
+]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
 # (the `commonmark` profile turns maths into code spans). mdq applies its plain-Markdown fallbacks: details
@@ -153,6 +170,35 @@ def open_package(path: str, data: bytes, *, passphrase: str | None = None,
     return Package(path, dict(fs.manifest), fs.entrypoint, tuple(fs.files), fs.encrypted, dict(fs.metadata),
                    dict(fs.requests), fs)
 
+
+
+# --- R14: age encryption, through mdq's own age code (public since mdq E8.1g) ----------------------------------
+
+class KeyRejected(Exception):
+    """The key does not open the data (or the data is damaged). The message is mdq's."""
+
+
+REENCRYPT_WORK_FACTOR = 18  # scrypt cost for a passphrase (age's own default; mdq opens up to 20)
+
+
+def age_decrypt(data: bytes, *, passphrase: str | None = None, identities: Sequence[str] = ()) -> bytes:
+    """The plaintext of age file `data`, opened with a passphrase or age identities. KeyRejected if it does not."""
+    try:
+        return mdq.decrypt(data, passphrase=passphrase, identities=list(identities) or None)
+    except (mdq.MdqError, ValueError) as e:
+        raise KeyRejected(str(e)) from None
+
+
+def age_encrypt(data: bytes, *, passphrase: str | None = None, recipients: Sequence[str] = ()) -> bytes:
+    """`data` encrypted as an age file to a passphrase or to `age1...` recipients (exactly one of the two)."""
+    if passphrase is not None:
+        return mdq.encrypt(data, passphrase=passphrase, work_factor=REENCRYPT_WORK_FACTOR)
+    return mdq.encrypt(data, recipients=list(recipients))
+
+
+def age_recipients(identities: Sequence[str]) -> tuple[str, ...]:
+    """The public `age1...` recipient of each identity (to encrypt again for the same key)."""
+    return tuple(mdq.recipient_of(i) for i in identities)
 
 def _target(root: str | os.PathLike[str], path: str, package: Package | None) -> tuple[str, object, str]:
     """(entry, mdq file system, prefix): where mdq reads `path` from. In a package, the entry is the member and

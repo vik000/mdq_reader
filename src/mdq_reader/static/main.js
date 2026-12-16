@@ -712,10 +712,10 @@ function hidden(path) {
 }
 
 /** The files of the shown document the editor offers: the ones it read (a folder document), or (R13.7) the text
- *  members of its package, when the package is open and not encrypted. */
+ *  members of its package, when the package is open (R14.4: unlocked, if it is encrypted). */
 function editableFiles() {
   if (shownPackage) {
-    if (shownPackage.state !== "open" || shownPackage.encrypted) return [currentPath];
+    if (shownPackage.state !== "open") return [currentPath]; // R14.4: an unlocked encrypted package too
     return shownPackage.files.filter((f) => f.kind === "document" || f.kind === "text")
       .map((f) => `${shownPackage.path}/${f.name}`);
   }

@@ -2104,3 +2104,10 @@ update the roadmap and proceed", 2026-12-16).
 - Victor decided the same day: keep the epic order (R15 Block editor next); variable editing stays in R19 and
   sources with Test in R18.
 - Tests edited on purpose: `test_r14_8_view_modes.py` (unlocking a rendered view; split off keeps the source).
+
+## R14.11 The split stays on
+- Victor (2026-12-16, Mac, on R14.10): "when I click on source, the split pane disappears". Picking Rendered had
+  ended the split, so Source came back alone. The split is now a setting that stays across views and documents;
+  only its button (2) changes it, and the button shows the setting. Leaving Source no longer touches it.
+- His model (for R15): the switch picks the left pane's view, editable when unlocked, for any view; split adds the
+  live rendered result on the right. Until R15 a rendered view is shown alone (the split shows with the source).

@@ -506,10 +506,8 @@ async function openSource(path, line = null, column = null) {
   }
 }
 
-/** Leave Source. It also ends a read-only split, unless `keepSplit` (the editor takes the source's place, or
- *  another document is shown in the same layout). */
-function closeSource({ keepSplit = false } = {}) {
-  if (!keepSplit && !editing) setSplit(false);
+/** Leave Source. R14.11: the split stays switched on (only its button changes it); it shows again with the source. */
+function closeSource() {
   sourceRequest++;
   ui.source.hidden = true;
   ui.doc.hidden = false;
@@ -547,8 +545,10 @@ function showView() {
   for (const button of ui.viewButtons) button.setAttribute("aria-pressed", String(button.dataset.pick === view));
   ui.lock.setAttribute("aria-pressed", String(editing));
   ui.lock.title = editing ? `Editing the source. ${RENDERED_NOT_EDITABLE}. Click to lock (E)` : "Locked: click to edit (E)";
-  ui.split.setAttribute("aria-pressed", String(two));
-  ui.split.title = two ? "Split: click to hide the rendered page (2)" : "Split: the source beside the rendered page (2)";
+  // R14.11: the button shows the setting, which stays across views (a rendered view is shown alone until R15)
+  ui.split.setAttribute("aria-pressed", String(split));
+  ui.split.title = split ? "Split on: the rendered page beside the source (2 turns it off)"
+    : "Split: the rendered page beside the source (2)";
 }
 
 /** A click on the view switch. */
@@ -917,7 +917,7 @@ async function openEdit(path = null, line = null) {
   // R14.8: from Source the editor takes its place; from a rendered view it opens beside it (split)
   const fromRendered = ui.source.hidden && !split;
   if (fromRendered) setSplit(true);
-  closeSource({ keepSplit: true });
+  closeSource();
   closeSettings();
   closeCompare();
   editing = true;
@@ -1121,7 +1121,7 @@ function remember(push, anchor) {
  *  document), optionally at `anchor`. */
 export async function openDocument(path, anchor = null) {
   const sourceSplit = split && !editing && !ui.source.hidden; // R14.8: a read-only split shows the new document too
-  closeSource({ keepSplit: true });
+  closeSource();
   closeSettings();
   closeCompare();
   version = null; // R12.3: another document is shown as it is now

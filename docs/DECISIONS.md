@@ -1999,3 +1999,20 @@ update the roadmap and proceed", 2026-12-16).
 - The Versions tab says where the history is kept and that anyone who unzips the package can read it.
 - Tests edited on purpose: `test_r12_3_versions_panel.py`, `test_r12_4_compare.py`, `test_r12_5_restore.py`
   (whole-package versions are now asked for with the package's own path; a member's path is the member).
+
+## R14.4 Save encrypted packages
+- Built before R14.3, so that Share without history handles encrypted packages too.
+- An unlocked `.mdq.age` member is editable. The save decrypts with the key the user gave (memory only, R6.4),
+  rewrites the archive (member + history), encrypts again and has mdq open the result with that key before it is
+  written. Passphrase: the same passphrase (scrypt work factor 18). Identities: the recipients of the identities
+  given (`mdq.recipient_of`). age files do not say who else they were encrypted to, so a package encrypted to
+  several people is saved for the user's identity only: the editor says so before the first save. Open question
+  for Victor: let the user add recipients (age1...) to keep the others.
+- Locked: read-only; a save answers 423 `MDQ_READER_LOCKED`.
+- The project folder's original of an encrypted package is the encrypted file as found (no plaintext on disk).
+- Drafts of its members are kept in server memory only (`DraftStore`), never in `.mdq-reader/drafts/`.
+- Encryption and decryption go through the adapter (`age_encrypt`, `age_decrypt`, `age_recipients`), which calls
+  mdq's public API (E8.1g).
+- `/api/versions` for a member of a locked or broken package answers its problem (200), not a 409.
+- Tests edited on purpose: `test_r13_7_packages.py` (encrypted: read-only only while locked, 423),
+  `test_r13_8_gate.py` (the project folder keeps the package's original only).

@@ -63,7 +63,7 @@ export function renderDocument(path = null, mode = "rich", { inputs = {}, valuat
 }
 
 /** The text of a document or data file under the root, for the source view.
- *  Resolves to {path, text, truncated, diagnostics, sha256, editable, read_only_reason}; `sha256` is the whole
+ *  Resolves to {path, text, truncated, diagnostics, sha256, editable, read_only_reason, save_warning}; `sha256` is the whole
  *  file's hash for saveFile (null if it cannot be saved on its own); `text` is null (and diagnostics say why) if it
  *  can't be shown; R13.1: `editable` is false (and `read_only_reason` says why) unless `text` is the file exactly. */
 export function source(path) {

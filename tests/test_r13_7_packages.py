@@ -126,15 +126,15 @@ def test_a_new_member_is_not_added(project):
 
 
 def test_an_encrypted_package_stays_read_only(tmp_path):
+    # R14.4 (edited on purpose): read-only while it is LOCKED; once unlocked it is saved (test_r14_4_*)
     shutil.copy(SAMPLES / "10-packages" / "secret.mdq.age", tmp_path / "secret.mdq.age")
     c = client(tmp_path, None)
-    assert c.post("/api/unlock", json={"path": "secret.mdq.age", "passphrase": "harbour cafe"}).json()["unlocked"]
-    doc = c.post("/api/render", json={"path": "secret.mdq.age"}).json()["path"]
+    doc = "secret.mdq.age/document.md"
     src = c.post("/api/source", json={"path": doc}).json()
-    assert src["text"] and src["editable"] is False and "encrypted" in src["read_only_reason"]
+    assert src.get("editable") is not True
     before = (tmp_path / "secret.mdq.age").read_bytes()
     r = put(c, doc, b"# x\n", sha(before))
-    assert r.status_code == 403 and "encrypted" in r.json()["error"]["message"]
+    assert r.status_code == 423 and "unlock" in r.json()["error"]["message"]
     assert (tmp_path / "secret.mdq.age").read_bytes() == before
 
 

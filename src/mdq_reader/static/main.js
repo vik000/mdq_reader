@@ -764,6 +764,9 @@ async function saveEdit(base = null) {
   saving = true;
   showDirty();
   ui.status.textContent = "Saving…";
+  // R14.7: the file changes on disk before the answer comes (seconds for an encrypted package): not "theirs".
+  // Held until the preview below has re-read the files (a package is watched under its own path too).
+  const release = watcher.hold();
   try {
     const result = await saveFile(file.path, text, base ?? file.sha256, ui.editMessage.value.trim());
     editor.saved(text, result.sha256);
@@ -788,6 +791,7 @@ async function saveEdit(base = null) {
       ui.status.textContent = `Not saved: ${err.message}`;
     }
   } finally {
+    release();
     saving = false;
     showDirty();
   }

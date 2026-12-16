@@ -210,4 +210,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | done | | 0 |
 | R14.5 Encrypt the history of a plain package (its own passphrase) | done | | 0 |
 | R14.6 Gate: full suite, security review, docs | done | | 0 |
+| R14.7 Fixes from the Mac run: a slow (encrypted) save is not "changed on disk"; stale app builds fail clearly | done | | 0 |
 | **Total** | | | **0** |

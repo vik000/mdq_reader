@@ -2051,3 +2051,14 @@ update the roadmap and proceed", 2026-12-16).
     Add recipients (age1...) on save?
   - An encrypted history cannot be turned back into a plain one (only Share without history).
   - mdq PR 5 (E8.1g) must merge; then re-pin to its merge commit and re-run `scripts/sync_library_vectors.py`.
+
+## R14.7 Fixes from Victor's Mac run
+- An encrypted package's save (decrypt, check, encrypt, check: seconds) outlasted a watch round, so the page's
+  own save was reported as "changed on disk" and the document reloaded. `watch.js` gains `hold()`: the save holds
+  the watcher until the preview after it has re-read the files (a package is watched under its own path, which
+  `expect(member)` did not cover). Reproduced in Chromium by slowing the save and preview answers.
+- The desktop tests timed out on the Mac because the app had been built before the pull (the R14 instructions
+  said pytest before `cargo tauri build`): the old app did not know `--new-document-check`, treated it as a file
+  to open and showed a dialog. `find_app` now fails at once with "rebuild it first" when the app is older than
+  the shell's source. Test edited on purpose: `test_r7_3_shell.py` (find_app).
+- Desktop tests on Linux with a fresh build: 123 passed.

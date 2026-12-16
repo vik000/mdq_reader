@@ -81,7 +81,8 @@ def test_format_shortcuts(serve, open_page, project):
     p.keyboard.press("ControlOrMeta+b")
     p.keyboard.type("strong")
     expect(box).to_have_value("First paragraph. **strong**")
-    p.keyboard.press("End")
+    # R15.9 (edited on purpose): End does not move the caret in WebKit on a Mac, so put it at the end directly
+    box.evaluate("t => t.setSelectionRange(t.value.length, t.value.length)")
     p.keyboard.type(" ")
     p.keyboard.press("ControlOrMeta+k")
     # R15.7 (edited on purpose): Cmd+K opens the link menu; its first choice is the web address

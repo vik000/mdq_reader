@@ -2274,3 +2274,6 @@ update the roadmap and proceed", 2026-12-16).
 - mdq PR 6 merged (34bda61): the reader pins it and the library vectors are re-synced (R15 re-pin). The non-browser
   suite passes; the desktop shell tests in the container only ask for a rebuilt app (the shell changed with the
   MDQ Studio rename), which the Mac build step does.
+
+### R15 Mac WebKit fix
+- test_r15_3 `test_format_shortcuts` edited on purpose: it pressed End to leave the closing `**`, but in WebKit on macOS End does not move a textarea caret (Mac uses Cmd+Right). The test now sets the caret with setSelectionRange. Not an app bug.

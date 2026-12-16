@@ -128,14 +128,14 @@ def test_cmd_s_saves_a_new_version_with_its_note(serve, open_page, project):
     p.keyboard.type(" and saved")
     expect(p.locator("#mdqr-edit")).to_have_class("edit dirty")
     expect(p.locator("#mdqr-edit-save")).to_be_enabled()
-    expect(p).to_have_title("● index.md · mdq-reader")
+    expect(p).to_have_title("● index.md · MDQ Studio")
     p.locator("#mdqr-edit-message").fill("my note")
     editor(p).click()
     p.keyboard.press("ControlOrMeta+s")
     expect(p.locator("#mdqr-status")).to_have_text("Saved as Version 1")
     assert (project / "index.md").read_text() == "# On disk and saved\n\nBody.\n"
     expect(p.locator("#mdqr-edit")).to_have_class("edit")
-    expect(p).to_have_title("index.md · mdq-reader")
+    expect(p).to_have_title("index.md · MDQ Studio")
     expect(p.locator("#mdqr-edit-message")).to_have_value("")
     index = json.loads((project / ".mdq-reader/versions/index.md/index.json").read_text())
     assert [e["note"] for e in index["entries"]][-1] == "my note"

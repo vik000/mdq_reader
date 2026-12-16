@@ -1,4 +1,4 @@
-//! The MDQ Reader desktop app (R7.3): a thin native shell around the reader's web page.
+//! The MDQ Studio desktop app (R7.3; named MDQ Reader until R14.13): a thin native shell around the reader's web page.
 //!
 //! What the shell does, and nothing more:
 //! - shows a small start window ("Open file…", "Open folder…"), or opens the path given on the command line;
@@ -111,7 +111,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     let ready: tauri::Url = sidecar.ready.url.parse().map_err(|e| format!("{e}"))?;
     // R8.5: a reopened window comes back on the document it was showing (`/?doc=`, R8.4).
     let url = session::address(&ready, restore.and_then(|w| w.document.as_deref()));
-    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "MDQ Reader".into());
+    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "MDQ Studio".into());
     // Keep the sidecar BEFORE the window exists, so closing the window always finds (and stops) it.
     app.state::<Sidecars>().0.lock().unwrap().insert(label.clone(), sidecar);
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -121,7 +121,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
     let (app_for_nav, app_for_new) = (app.clone(), app.clone());
     let (width, height) = restore.map_or((session::DEFAULT_WIDTH, session::DEFAULT_HEIGHT), |w| (w.width, w.height));
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(format!("{title} · MDQ Reader"))
+        .title(format!("{title} · MDQ Studio"))
         .inner_size(width, height)
         .min_inner_size(session::MIN_WIDTH, session::MIN_HEIGHT)
         // R9.5: files dropped on a document window go to the page (its Explorer copies them into the project),
@@ -138,7 +138,7 @@ fn show_document(app: &AppHandle, path: &Path, sidecar: Sidecar, restore: Option
             follow_link(&app_for_new, &label_for_new, &to, false);
             NewWindowResponse::Deny // never a second webview: same-origin pages stay in this window
         })
-        // R7.4: the window title follows the page's (e.g. "guides/setup.md · mdq-reader").
+        // R7.4: the window title follows the page's (e.g. "guides/setup.md · MDQ Studio").
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
             // R8.5: the title changes when the page shows another document: remember which.
@@ -247,7 +247,7 @@ fn report_not_reopened(app: &AppHandle, skipped: &[String]) {
         std::thread::sleep(std::time::Duration::from_millis(1500));
         app.dialog()
             .message(format!("These were open last time but are no longer there, so they were not reopened:\n\n{list}"))
-            .title("MDQ Reader")
+            .title("MDQ Studio")
             .kind(MessageDialogKind::Info)
             .show(|_| {});
     });
@@ -569,7 +569,7 @@ fn show_start(app: &AppHandle) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, START, WebviewUrl::App("index.html".into()))
-        .title("MDQ Reader")
+        .title("MDQ Studio")
         .inner_size(560.0, 560.0)
         .resizable(false)
         .build();
@@ -611,7 +611,7 @@ fn start_drop_highlight(window: &tauri::Window, on: bool) {
 
 fn error_box(app: &AppHandle, message: &str) {
     eprintln!("mdq-reader-app: {message}");
-    app.dialog().message(message).title("MDQ Reader").kind(MessageDialogKind::Error).show(|_| {});
+    app.dialog().message(message).title("MDQ Studio").kind(MessageDialogKind::Error).show(|_| {});
 }
 
 /// Called by the start window's "Open file…" button.
@@ -771,10 +771,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     )?;
     #[cfg(target_os = "macos")]
     {
-        let about = PredefinedMenuItem::about(app, Some("About MDQ Reader"), None)?;
+        let about = PredefinedMenuItem::about(app, Some("About MDQ Studio"), None)?;
         let app_menu = Submenu::with_items(
             app,
-            "MDQ Reader",
+            "MDQ Studio",
             true,
             &[
                 &about,
@@ -1087,7 +1087,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building the MDQ Reader app");
+        .expect("error while building the MDQ Studio app");
 
     app.run(|app, event| match event {
         // macOS apps stay open with no windows (the Dock icon reopens the start window).

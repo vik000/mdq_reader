@@ -192,7 +192,7 @@ def test_a_missing_embed_and_the_toc(serve, open_page, project):
     surface = p.locator("#mdqr-blocks")
     expect(surface.locator(".embed-card.missing")).to_contain_text("has no heading")
     new_text_block(surface).type("/toc")
-    surface.get_by_role("option", name="Table of contents").click()
+    surface.get_by_role("option", name="Contents (TOC)").click()
     surface.locator("textarea.block-input").press("Escape")
     toc = surface.locator(".kind-toc .toc-list li")
     expect(toc).to_have_text(["Notes", "Part two"])

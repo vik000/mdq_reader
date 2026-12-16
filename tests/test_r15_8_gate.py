@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import io
 import re
-from html.parser import HTMLParser
 import shutil
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -69,7 +69,8 @@ def test_only_api_js_fetches_and_block_html_comes_only_from_the_server():
         if js.name != "api.js":
             assert "fetch(" not in js.read_text(encoding="utf-8"), js.name
     blocks = (SRC / "static" / "blocks.js").read_text(encoding="utf-8")
-    assert re.findall(r"innerHTML\s*=\s*([^;]+);", blocks) == ["block.html"]  # sanitised by the server
+    # R17 (edited on purpose): footnote notes and embeds are server HTML too (test_r17_7_gate checks them)
+    assert sorted(re.findall(r"innerHTML\s*=\s*([^;]+);", blocks)) == ["block.html", "got.html", "note.html"]
 
 
 def test_the_writers_are_unchanged():

@@ -285,7 +285,7 @@ const INSERTS = [
   { label: "Divider", keys: "divider hr rule line", text: "---" },
   { label: "Citation", keys: "cite citation reference bibliography source", text: "[@§]" }, // R17.5
   { label: "Embed", keys: "embed transclude include section", text: "![[§" }, // R17.6: then the document menu
-  { label: "Table of contents", keys: "toc contents table index", text: "[[toc]]" },
+  { label: "Contents (TOC)", keys: "toc contents index", text: "[[toc]]" }, // not "table": /tab picks Table
 ];
 
 // R17.2: maths templates, put at the cursor of the side editor ("§": where the cursor goes)
@@ -520,7 +520,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
   let typeInside = null; // R16.10: the first line of a toggle or columns just inserted: typed in once it is drawn
   host.tabIndex = 0;
-  const side = initSide(host.parentElement || document.body, { onNote }); // R17.1
+  const side = initSide(document.body, { onNote }); // R17.1: above the panes (closed when the surface is cleared)
 
   function fit(input) {
     input.style.height = "auto"; // CSSOM, which the CSP allows
@@ -778,9 +778,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (!active || active.input !== t || !writable()) return;
     const id = nextFootnote(`${allLines().join("\n")}\n${t.value}`);
     const at = t.selectionEnd;
+    // right after a "]" (a citation, a link), "[x][^n]" would read as a reference link to mdq: a space keeps them apart
+    const pad = at > 0 && t.value[at - 1] === "]" ? " " : "";
     quiet = true; // the text box's input event must not write the number on its own: it goes with the note
     try {
-      rangeText(t, `[^${id}]`, at, at, "end");
+      rangeText(t, `${pad}[^${id}]`, at, at, "end");
     } finally {
       quiet = false;
     }
@@ -935,7 +937,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
     pop.append(buttons);
     pop.addEventListener("click", (e) => e.stopPropagation());
-    (host.parentElement || document.body).append(pop);
+    document.body.append(pop); // above the panes, like the side editor
     const box = ref.getBoundingClientRect();
     pop.style.top = `${Math.round(box.bottom + 6)}px`; // CSSOM, which the CSP allows
     pop.style.left = `${Math.round(Math.max(8, Math.min(box.left - 20, window.innerWidth - 340)))}px`;

@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R17 Maths, diagrams and references started on branch `r17`: a side editor with a live preview for code, maths and diagrams; footnote, citation and embed pickers; a table of contents; previews never load from the network. Before that: R16 Layout blocks done (PR 156).
+**Last update:** 2026-12-16. R17 Maths, diagrams and references built on branch `r17` (review pending): a side editor with a live preview for code, maths and diagrams; footnote, citation and embed pickers; a table of contents; previews never load from the network. Before that: R16 Layout blocks done (PR 156).
 
 ## Milestones
 
@@ -24,7 +24,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 | R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
-| R17 Maths, diagrams and references | in progress on branch `r17` | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
+| R17 Maths, diagrams and references | done on branch `r17` (review pending) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
 
 ## R1 features
 
@@ -265,4 +265,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.4 Footnotes: the toolbar inserts `[^n]` and its note in one change; a click on the number shows the note; a number deleted offers to delete its note | done | | 0 |
 | R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | done | | 0 |
 | R17.6 Embeds and table of contents: `/embed` picks a document and heading; the embed is a card (Open, Change heading, Unembed); `/toc` | done | | 0 |
-| R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | todo | | 1 |
+| R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | done | | 0 |

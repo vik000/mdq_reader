@@ -2558,3 +2558,22 @@ update the roadmap and proceed", 2026-12-16).
   relative to that folder. Rewriting them would be mdq's job (spec 3, import rebasing); not done here.
 - The table of contents card lists this file's headings as the surface has them (indented by level). The compiled
   document's TOC also lists imported headings (mdq); the split shows that one.
+
+## R17.7 Gate
+- `test_r17_7_gate.py`: the CSP is unchanged; `/api/bibliography` and `/api/embed` need the token and the Host
+  check and write nothing; they are the only new routes; footnote notes and embedded sections are server HTML,
+  sanitised (hostile samples and every sample folder). In the browser: hostile TeX, diagrams and an embedded hostile
+  document load nothing from the network and run no script; one session uses every R17 tool, saves, locks, and the
+  compiled document shows the citation with no problems.
+- Edited on purpose: `test_r15_8_gate.py` and `test_r16_6_gate.py` list the places that set `innerHTML`; footnote
+  notes and embeds add `note.html` (both still server HTML only).
+- The side panel and the footnote popover are added to the page body (the right pane covered them). The side panel
+  is in the page only while it is open (left in, it moved the Versions restore button and broke R12.5's test).
+- A footnote added right after `]` (as in `[@key]`) gets a space first: mdq reads `[@k][^1]` as a reference link and
+  leaves both unresolved without an error. Open question for mdq: should that be an error, or both resolved?
+- The insert menu item is "Contents (TOC)", not "Table of contents", so `/tab` still finds only Table.
+- WebKit: the container's WebKitGTK (MiniBrowser + WebKitWebDriver) ran the R17 session by hand, 23 of 23 checks
+  passed. It is not Safari on a Mac; the Mac run stays Victor's.
+- Failing in the container on `main` too (not R17): `test_r10_3_rich_dark` maths colour, `test_r16_3` toggle in a
+  column, `test_r16_4` insert columns and drag, `test_r15_4` container from the menu. Flaky: `test_r14_6_gate`
+  history session.

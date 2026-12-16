@@ -31,7 +31,8 @@ def test_layout_js_only_rewrites_lines():
     for word in ("fetch(", "innerHTML", "insertAdjacentHTML", "document.", "window.", "eval(", "Function(", "import("):
         assert word not in layout, word
     blocks = (STATIC / "blocks.js").read_text(encoding="utf-8")
-    assert re.findall(r"innerHTML\s*=\s*([^;]+);", blocks) == ["block.html"]  # still only the server's HTML
+    # R17 (edited on purpose): footnote notes and embeds are server HTML too (test_r17_7_gate checks them)
+    assert sorted(re.findall(r"innerHTML\s*=\s*([^;]+);", blocks)) == ["block.html", "got.html", "note.html"]
 
 
 def test_no_new_route():

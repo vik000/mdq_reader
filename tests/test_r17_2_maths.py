@@ -113,7 +113,7 @@ def test_a_broken_formula_is_kept_as_text(serve, open_page, project):
     panel = p.get_by_role("dialog", name="Side editor")
     panel.get_by_role("textbox", name="Source").type("\\frac{a")
     expect(panel).to_have_attribute("data-preview", "error")
-    expect(panel.locator(".side-error")).to_contain_text(re.compile("KaTeX|Expected", re.I))
+    expect(panel.locator(".side-error")).to_contain_text(re.compile("KaTeX|Expected", re.IGNORECASE))
     panel.get_by_role("button", name="Done").click()
     expect(panel).to_be_hidden()
     assert save(p, project) == DOC + "\n$$\n\\frac{a\n$$\n"

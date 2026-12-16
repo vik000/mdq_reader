@@ -184,6 +184,15 @@ class Source:
     path: str
     text: str
     truncated: bool = False
+    # R13.1: the text is the file exactly (whole, valid UTF-8), so editing it and saving changes nothing else
+    exact: bool = False
+
+
+def _decode(data: bytes) -> tuple[str, bool]:
+    try:
+        return data.decode("utf-8"), True
+    except UnicodeDecodeError:
+        return data.decode("utf-8", "replace"), False
 
 
 def read_source(root: str | os.PathLike[str], path: str, store: PackageStore | None = None) -> Source:
@@ -211,7 +220,9 @@ def read_source(root: str | os.PathLike[str], path: str, store: PackageStore | N
                 raise SourceError(opened.code, opened.message)
             raise SourceError("MDQ_READER_NOT_FOUND", "no such file in the package")
         clean = "/".join(p for p in path.strip("/").split("/") if p not in ("", "."))
-        return Source(clean, member[:MAX_SOURCE_BYTES].decode("utf-8", "replace"), len(member) > MAX_SOURCE_BYTES)
+        cut = len(member) > MAX_SOURCE_BYTES
+        text, exact = _decode(member[:MAX_SOURCE_BYTES])
+        return Source(clean, text, cut, exact and not cut)
     target = (root_path / path.lstrip("/")).resolve()
     if not target.is_relative_to(root_path):
         raise SourceError("MDQ_READER_OUTSIDE_ROOT", "the file is outside the opened folder")
@@ -220,5 +231,5 @@ def read_source(root: str | os.PathLike[str], path: str, store: PackageStore | N
     with open(target, "rb") as f:
         data = f.read(MAX_SOURCE_BYTES + 1)
     truncated = len(data) > MAX_SOURCE_BYTES
-    return Source(target.relative_to(root_path).as_posix(), data[:MAX_SOURCE_BYTES].decode("utf-8", "replace"),
-                  truncated)
+    text, exact = _decode(data[:MAX_SOURCE_BYTES])
+    return Source(target.relative_to(root_path).as_posix(), text, truncated, exact and not truncated)

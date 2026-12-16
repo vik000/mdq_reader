@@ -53,17 +53,19 @@ async function call(method, path, body) {
  *  Resolves to {path, html, diagnostics: [{code, message, path, line, column, severity, hint}], mode, rich_profile,
  *  data, inputs, valuation, unit_catalogue, show_calc}. Every number in `data` is decimal text. */
 export function renderDocument(path = null, mode = "rich", { inputs = {}, valuation = null, showCalc = false,
-  version = null } = {}) {
+  version = null, drafts = null } = {}) {
   const body = { mode, inputs, show_calc: showCalc };
   if (path !== null) body.path = path;
   if (valuation !== null) body.valuation = valuation;
   if (version !== null) body.version = version; // R12.3: an older version ("original", "v0001"), read-only
+  if (drafts !== null) body.drafts = drafts; // R13.2: unsaved editor text {path: text}, compiled instead of the files
   return call("POST", "/api/render", body);
 }
 
 /** The text of a document or data file under the root, for the source view.
- *  Resolves to {path, text, truncated, diagnostics, sha256}; `sha256` is the whole file's hash for saveFile (null
- *  if it cannot be saved on its own); `text` is null (and diagnostics say why) if it can't be shown. */
+ *  Resolves to {path, text, truncated, diagnostics, sha256, editable, read_only_reason}; `sha256` is the whole
+ *  file's hash for saveFile (null if it cannot be saved on its own); `text` is null (and diagnostics say why) if it
+ *  can't be shown; R13.1: `editable` is false (and `read_only_reason` says why) unless `text` is the file exactly. */
 export function source(path) {
   return call("POST", "/api/source", { path });
 }
@@ -94,6 +96,27 @@ async function send(path, body, method = "POST") {
 export function saveFile(path, content, base, note = "") {
   const q = `path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}&note=${encodeURIComponent(note)}`;
   return send(`/api/file?${q}`, content, "PUT");
+}
+
+/** R13.4: the SHA-256 of each root-relative path's file now (a package member: its package's), or null if it is
+ *  missing. Resolves to {fingerprints: {path: sha256 | null}}. */
+export function fingerprints(paths) {
+  return call("POST", "/api/fingerprints", { paths });
+}
+
+/** R13.3: the editor's unsaved text kept for `path`: {path, draft: {base, at, text} | null}. */
+export function getDraft(path) {
+  return call("GET", `/api/draft?path=${encodeURIComponent(path)}`);
+}
+
+/** R13.3: keep `text` as the unsaved text of `path`, edited from the file whose hash is `base`. Never the file. */
+export function putDraft(path, text, base) {
+  return send(`/api/draft?path=${encodeURIComponent(path)}&base=${encodeURIComponent(base)}`, text, "PUT");
+}
+
+/** R13.3: forget the unsaved text of `path`. Resolves to {path, deleted}. */
+export function deleteDraft(path) {
+  return call("DELETE", `/api/draft?path=${encodeURIComponent(path)}`);
 }
 
 /** R12.3: the versions of the file the document `path` is saved in (itself, or its whole package):
@@ -204,6 +227,17 @@ export function health() {
 
 /** R9.3: the user's project folders, the shown one first: {projects: [{name, path, where, current, missing}],
  *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
+/** R13.6: create document `name` (.mdq added when it has neither .mdq nor .md) in root-relative `folder` ("" = the
+ *  project's top), with a title to start from. Never overwrites: a taken name is ApiError 409. Resolves to {path}. */
+export function newDocument(folder, name) {
+  return call("POST", `/api/documents?${query(folder, name)}`);
+}
+
+/** R13.6: the project's documents changed most recently: {documents: [{path, changed}]}, newest first. */
+export function recentDocuments() {
+  return call("GET", "/api/recent-documents");
+}
+
 export function projects() {
   return call("GET", "/api/projects");
 }

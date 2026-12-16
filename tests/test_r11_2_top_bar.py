@@ -44,8 +44,14 @@ def test_the_switcher_loops_through_the_views(serve, open_page):
     expect(p.locator("#mdqr-source")).to_be_visible()
     expect(p.locator("#mdqr-source-text")).to_contain_text("[!NOTE]")
 
+    view.click()  # R13.1: then Edit, the source beside the rendered preview
+    expect(view).to_have_attribute("data-view", "edit")
+    expect(p.locator("#mdqr-edit")).to_be_visible()
+    expect(p.locator("img.mdq-diagram").first).to_be_visible()
+
     view.click()  # back to the start: rendered, not plain
     expect(view).to_have_attribute("data-view", "rendered")
+    expect(p.locator("#mdqr-edit")).to_be_hidden()
     expect(p.locator("#mdqr-source")).to_be_hidden()
     expect(p.locator("img.mdq-diagram").first).to_be_visible()
 

@@ -11,6 +11,7 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/documents`, `GET /api/recent-documents`: a new document; the most recently changed ones (R13.6).
 - `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
   project (R9.5). Never overwrite: a taken name becomes "name 2".
 - `POST /api/unlock`, `POST /api/lock`: give or forget the key of an encrypted package (R6.4); kept in memory only.
@@ -18,6 +19,9 @@ Routes:
   permission, refresh); the package's own path opens its entrypoint.
 - `PUT /api/file`: save a file's new bytes (raw body) as a new version (R12.2); `base` is the hash the page
   loaded, and a file changed on disk since gets 409 and nothing is written.
+- `POST /api/fingerprints`: the hash of each file asked for, to notice changes on disk (R13.4).
+- `GET|PUT|DELETE /api/draft?path=`: the editor's unsaved text for a file (R13.3), kept beside the project; never
+  the file itself.
 - `GET /api/versions?path=`: the versions of the file a document is saved in (R12.3): the document itself, or
   the whole package it is in. `POST /api/render` with `version` renders one of them, read-only.
 - `POST /api/versions/restore`: write an older version back as a new one (R12.5); nothing is deleted.
@@ -49,10 +53,12 @@ from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
-from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, save_file
+from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
+from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, new_document, recent_documents, save_file
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     Outcome,
+    Package,
     check_policy_layer,
     declared_sources,
     document_policy,
@@ -60,6 +66,7 @@ from mdq_reader.host.mdq_adapter import (
     rich_profile_supported,
     unit_catalogue_version,
 )
+from mdq_reader.host.package_writer import PackageWriteError, replace_member
 from mdq_reader.host.packages import (
     MAX_PASSPHRASE,
     BadKey,
@@ -79,7 +86,8 @@ from mdq_reader.host.projects import list_projects
 from mdq_reader.host.rates import choose_valuation, load_rates
 from mdq_reader.host.snapshots import Snapshot, SnapshotError, load_snapshot, save_snapshot
 from mdq_reader.host.transport import HttpsTransport
-from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore
+from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore, sha256
+from mdq_reader.host.watch import Fingerprints
 from mdq_reader.render.html import render
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
@@ -103,6 +111,15 @@ class SourceRequest(BaseModel):
     path: str  # root-relative, `/`-separated
 
 
+
+
+class FingerprintsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R13.4: the files to check (root-relative); at most 200, as many as one page watches
+    paths: list[Annotated[str, StringConstraints(min_length=1, max_length=1024)]] = Field(max_length=200)
+
+
 class RenderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -120,6 +137,11 @@ class RenderRequest(BaseModel):
     show_calc: StrictBool = False
     # R12.3: render an older version of the document ("original", "v0001", ...), read-only; None = as it is now.
     version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")] | None = None
+    # R13.2: unsaved editor text, {root-relative path: text}, compiled instead of the files on disk (live preview).
+    # Nothing is written. Only files of their own under the root (not in a package, not in .mdq-reader/).
+    drafts: dict[Annotated[str, StringConstraints(min_length=1, max_length=1024)],
+                 Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]] = Field(default_factory=dict,
+                                                                                        max_length=20)
 
 
 Host = Annotated[str, StringConstraints(min_length=1, max_length=253)]
@@ -234,6 +256,16 @@ def _sources_answer(outcome: Outcome, snapshot: Snapshot | None, fetched: set[tu
     }
 
 
+def _clean_relative(rel: str) -> str | None:
+    """`rel` as mdq names files (`/`-separated, no `.` parts), or None if it has `..`, is absolute or empty."""
+    if "\0" in rel or "\\" in rel or rel.startswith("/"):
+        return None
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        return None
+    return "/".join(parts)
+
+
 def _inside(root: Path, rel: str) -> bool:
     """True if root-relative `rel` resolves (symlinks and `..` followed) to a place under `root`."""
     return (root / rel).resolve().is_relative_to(root)
@@ -260,6 +292,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         raise ValueError(f"root is not a directory: {root}")
     store = PackageStore(root)  # R6: packages opened once and kept while unchanged
     versions = VersionStore(root, clock)  # R12: the only way the reader writes a file's content
+    drafts = DraftStore(versions, clock, store.locate)  # R13.3: unsaved editor text, never the file
+    fingerprints = Fingerprints(store)  # R13.4: has a file changed on disk?
 
     # No /docs, /redoc or /openapi.json: nothing is exposed beyond the routes below.
     app = FastAPI(title="mdq-reader", docs_url=None, redoc_url=None, openapi_url=None)
@@ -300,6 +334,54 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         # plain mode), so the page can say why callouts and details look plain.
         return {**result, "mode": req.mode, "rich_profile": result.pop("profile", None) == RICH_PROFILE}
 
+    def _draft_path(name: str) -> str | None:
+        """R13.2: the root-relative path a draft stands in for, or None if it may not stand in for anything."""
+        clean = _clean_relative(name)
+        if clean is None or clean.split("/")[0] == ".mdq-reader":
+            return None
+        where = store.locate(clean)
+        if where.package is not None:
+            return clean if where.member else None  # R13.7: a member of a package (not the package itself)
+        return clean if _inside(root, clean) else None
+
+    def _package_with(package: str | None, members: dict[str, bytes]) -> bytes | Diagnostic:
+        """R13.7: the bytes of `package` with `members` (root-relative member paths) replaced, checked by mdq."""
+        if package is None or any(not d.startswith(package + "/") for d in members):
+            return Diagnostic("MDQ_READER_BAD_DRAFT", "unsaved text of a package member only previews in its own "
+                              "package", path=package)
+        try:
+            data = versions.current(package)
+            for name, content in members.items():
+                data = replace_member(data, name[len(package) + 1:], content)
+        except (VersionError, PackageWriteError) as e:
+            return Diagnostic(getattr(e, "code", "MDQ_READER_BAD_DRAFT"), f"no live preview: {e}", path=package)
+        return data
+
+    def _save_member(path: str, content: bytes, base: str, note: str) -> Version:
+        """R13.7: save `content` as the member `path` of its package: the whole package, written again with that
+        member replaced, checked by mdq (it must open, and the member must read back as written), then saved as
+        a new version of the package like any save (409 if the package changed since `base`)."""
+        where = store.locate(path)
+        package, member = where.package, where.member
+        if package is None or not member:
+            raise VersionError("MDQ_READER_NOT_SAVED", f"not a member of a package: {path}", status=403)
+        data = versions.current(package)
+        if sha256(data) != base:
+            raise VersionError("MDQ_READER_CHANGED_ON_DISK",
+                               f"{package} has changed on disk since it was opened: nothing was written",
+                               status=409, current=sha256(data))
+        try:
+            new = replace_member(data, member, content)
+        except PackageWriteError as e:
+            raise VersionError(e.code, str(e), status=403 if e.code == "MDQ_READER_NOT_SAVED" else 400) from None
+        checked = open_package(package, new)
+        if isinstance(checked, Diagnostic):
+            raise VersionError("MDQ_READER_BAD_PACKAGE", f"mdq would not open the saved package: {checked.message}",
+                               status=400)
+        if checked.read(member) != content:
+            raise VersionError("MDQ_READER_BAD_PACKAGE", "the member did not read back as written", status=400)
+        return versions.save(package, new, base=base, note=note)
+
     def _render_document(req: RenderRequest) -> dict[str, object]:
         rich = req.mode == "rich"
         path = entry if req.path is None else req.path
@@ -327,7 +409,26 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "rich": rich, "inputs": req.inputs, "observations": rates.observations, "valuation": valuation.value,
             "show_calc": req.show_calc, "snapshot": snapshot.entries if snapshot else ()}
         shown_version = None
-        if req.version is None:
+        if req.version is None and req.drafts:
+            # R13.2: the editor's unsaved text instead of the files on disk (live preview); nothing is written
+            drafts: dict[str, bytes] = {}
+            for name, text in req.drafts.items():
+                clean = _draft_path(name)
+                if clean is None:
+                    return {"path": path, "html": "", "diagnostics": [asdict(Diagnostic(
+                        "MDQ_READER_BAD_DRAFT", "unsaved text can only stand in for a file of its own under the "
+                        "opened folder", path=name))]}
+                drafts[clean] = text.encode("utf-8")
+            package = store.locate(path).package
+            if package is not None or any(store.locate(d).package is not None for d in drafts):
+                # R13.7: the package with the unsaved members in it, built in memory and compiled like a version
+                built = _package_with(package, drafts)
+                if isinstance(built, Diagnostic):
+                    return {"path": path, "html": "", "diagnostics": [asdict(built)]}
+                _, outcome = compile_version(store, path, built, **options)
+            else:
+                _, outcome = compile_document(store, path, replaced=drafts, **options)
+        elif req.version is None:
             _, outcome = compile_document(store, path, **options)  # mdq confines it to `root`
         else:
             # R12.3: an older version, read-only: the bytes come from the version store (checked against their
@@ -360,6 +461,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # R6.4: the document is in an encrypted package with no accepted key yet
             "needs_key": view is not None and view.state == "locked",
             "version": shown_version,  # R12.3: the older version shown, or None (the document as it is now)
+            # R13.4: what to watch for changes on disk, with each file's hash now (the page's starting point)
+            "files": {f: fingerprints.of(f) for f in outcome.files},
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],
@@ -382,8 +485,23 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                     "diagnostics": [asdict(Diagnostic(e.code, str(e), path=req.path))]}
         # R12.2: the hash of the whole file as it is now, which a save sends back (None: not saved on its own,
         # like a member of a package)
+        where = store.locate(src.path)
+        # R13.7: a member is saved in its package, so the hash a save sends back is the package's
+        sha = versions.fingerprint(where.package if where.package is not None and where.member else src.path)
+        # R13.1: may the editor change it? Only a whole, valid UTF-8 file; otherwise the editor shows it read-only
+        # and says why.
+        why = None
+        opened = store.open(where.package) if where.package is not None else None
+        if src.truncated:
+            why = "the file is too big to edit here"
+        elif not src.exact:
+            why = "the file is not valid UTF-8 text: editing it would change bytes you cannot see"
+        elif opened is not None and (not isinstance(opened, Package) or opened.encrypted):
+            why = "an encrypted package cannot be saved yet (the reader cannot encrypt it again)"
+        elif sha is None:
+            why = "this file cannot be saved"
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
-                "sha256": versions.fingerprint(src.path)}
+                "sha256": sha, "editable": why is None, "read_only_reason": why}
 
     def _version_answer(v: Version) -> dict[str, object]:
         return {**asdict(v), "label": v.label}
@@ -409,12 +527,64 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             body += chunk
             if len(body) > MAX_SAVE_BYTES:
                 return _version_error(VersionError("MDQ_READER_TOO_BIG", "the file is too big to save", status=413))
+        where = store.locate(path)
         try:
-            version = versions.save(path, bytes(body), base=base, note=note)
+            if where.package is not None and where.member:
+                version = _save_member(path, bytes(body), base, note)  # R13.7: a member, in its package
+            else:
+                version = versions.save(path, bytes(body), base=base, note=note)
         except VersionError as e:
             return _version_error(e)
-        store.forget(path)  # a package read before the save is not served from memory
+        store.forget(where.package or path)  # a package read before the save is not served from memory
         return JSONResponse({"path": path, "sha256": version.sha256, "version": _version_answer(version)})
+
+    @app.post("/api/fingerprints")
+    def file_fingerprints(req: FingerprintsRequest) -> dict[str, object]:
+        """R13.4: the SHA-256 of each file now (a package member: its package's), or null if it is missing or not
+        a file of this project. The page compares them with the last answer to see what changed on disk."""
+        return {"fingerprints": {p: fingerprints.of(p) for p in req.paths}}
+
+    @app.get("/api/draft")
+    def get_draft(path: str) -> JSONResponse:
+        """R13.3: the unsaved text kept for `path`, or `draft: null`."""
+        try:
+            d = drafts.get(path)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "draft": None if d is None else
+                             {"base": d.base, "at": d.at, "text": d.text}})
+
+    @app.put("/api/draft")
+    async def put_draft(request: Request, path: str,
+                        base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]) -> JSONResponse:
+        """R13.3: keep the request body (UTF-8 text) as the unsaved text of `path`, edited from the file `base`."""
+        limit = MAX_DRAFT_CHARS * 4
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > limit:
+            return _version_error(VersionError("MDQ_READER_TOO_BIG", "the draft is too long to keep", status=413))
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > limit:
+                return _version_error(VersionError("MDQ_READER_TOO_BIG", "the draft is too long to keep", status=413))
+        try:
+            text = bytes(body).decode("utf-8")
+        except UnicodeDecodeError:
+            return _version_error(VersionError("MDQ_READER_BAD_REQUEST", "a draft is UTF-8 text", status=400))
+        try:
+            d = drafts.put(path, text, base)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "at": d.at})
+
+    @app.delete("/api/draft")
+    def delete_draft(path: str) -> JSONResponse:
+        """R13.3: forget the unsaved text of `path` (after a save, or when the user discards it)."""
+        try:
+            deleted = drafts.delete(path)
+        except VersionError as e:
+            return _version_error(e)
+        return JSONResponse({"path": path, "deleted": deleted})
 
     def _versioned_file(path: str) -> str:
         """The file a document is saved in (R12.1): the document itself, or the whole package it is in."""
@@ -525,6 +695,22 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse(asdict(copied), status_code=201)
+
+    @app.post("/api/documents")
+    def create_document(name: Annotated[str, StringConstraints(min_length=1, max_length=255)],
+                        folder: str = "") -> JSONResponse:
+        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken."""
+        try:
+            made = new_document(root, folder, name)
+        except CopyError as e:
+            return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+        return JSONResponse({"path": made.path}, status_code=201)
+
+    @app.get("/api/recent-documents")
+    def recent() -> dict[str, object]:
+        """R13.6, the Files pane: the project's documents changed most recently."""
+        docs = [e.path for e in list_documents(root).entries if e.kind == "doc"]
+        return {"documents": recent_documents(root, docs)}
 
     def _document_key(path: str) -> str:
         """The identity an approval is stored under: the document's real absolute path. Approving one copy of a

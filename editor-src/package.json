@@ -1,0 +1,20 @@
+{
+  "name": "mdq-reader-editor",
+  "private": true,
+  "description": "R13.1: the source editor (CodeMirror 6), bundled once into src/mdq_reader/static/vendor/codemirror/ by scripts/build_editor.py. Not shipped as is.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

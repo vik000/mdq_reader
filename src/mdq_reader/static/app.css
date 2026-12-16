@@ -18,7 +18,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .bar .view-switch { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 7.4rem; }
 .bar .view-switch path { display: none; }
 .bar .view-switch[data-view="rendered"] .i-rendered, .bar .view-switch[data-view="plain"] .i-plain,
-.bar .view-switch[data-view="source"] .i-source { display: inline; }
+.bar .view-switch[data-view="source"] .i-source, .bar .view-switch[data-view="edit"] .i-edit { display: inline; }
 .bar .switch { display: inline-flex; align-items: center; gap: 0.45rem; border: 0; background: none; padding: 0.2rem 0.3rem; }
 .bar .switch .track { position: relative; width: 1.9rem; height: 1.05rem; border-radius: 1rem; background: var(--line); }
 .bar .switch .track::after { content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 0.75rem; height: 0.75rem;
@@ -280,6 +280,14 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .project-actions button { font: inherit; text-align: left; padding: 0.35rem 0.6rem; border: 1px solid var(--line);
                           border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
 .project-actions button:hover { background: var(--hover); }
+/* R13.6 Files view: the new-document form */
+.new-doc { display: flex; flex-direction: column; gap: 0.3rem; margin: 0 0 1rem; }
+.new-doc label { font-size: 0.8rem; color: var(--muted); }
+.new-doc input, .new-doc select { font: inherit; min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid var(--line);
+                                   border-radius: 6px; background: var(--bg); color: var(--fg); }
+.new-doc button { font: inherit; margin-top: 0.3rem; padding: 0.35rem 0.6rem; border: 1px solid var(--accent);
+                  border-radius: 6px; background: var(--selected); color: var(--fg); cursor: pointer; }
+.new-doc .note { margin: 0; font-size: 0.85rem; }
 .sidebar .recent-head { margin: 0 0 0.3rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
                         color: var(--muted); }
 .mdqr-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 11rem; padding: 0.25rem;
@@ -325,3 +333,40 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
   padding: 0.4rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--mark); }
 .versions-panel .confirm span { flex-basis: 100%; }
 
+/* R13.1 edit mode: the source on the left, the preview on the right, each scrolling on its own */
+.content.editing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.content.editing > .problems { grid-column: 1 / -1; }
+.content.editing > .edit { grid-column: 1; grid-row: 2; }
+.content.editing > .document { grid-column: 2; grid-row: 2; max-width: none; margin: 0;
+                               height: calc(100vh - var(--bar-height)); overflow: auto; position: sticky;
+                               top: var(--bar-height); }
+.edit { position: sticky; top: var(--bar-height); display: flex; flex-direction: column;
+        height: calc(100vh - var(--bar-height)); border-right: 1px solid var(--line); min-width: 0; }
+.edit .source-bar { margin: 0; padding: 0.35rem 0.8rem; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+.edit .source-bar .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit .source-bar .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit[hidden] { display: none; }
+/* R13.3: the version note, Save and Done sit on the right; unsaved changes put a dot after the path */
+.edit .source-bar .message { margin-left: auto; min-width: 6rem; max-width: 14rem; flex: 0 1 14rem; font: inherit;
+                             padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 6px;
+                             background: var(--bg); color: var(--fg); }
+.edit .source-bar button { margin-left: 0; }
+/* R13.5: which file of the document is in the editor */
+.edit .source-bar .file-picker { min-width: 0; max-width: 40%; font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                                 font-weight: 600; padding: 0.1rem 0.3rem; border: 1px solid var(--line); border-radius: 6px;
+                                 background: var(--bg); color: var(--fg); }
+.edit .source-bar .file-picker[hidden], .edit .source-bar .path[hidden] { display: none; }
+.source-bar #mdqr-source-edit + button { margin-left: 0.5rem; }
+.edit .source-bar button:disabled { opacity: 0.5; cursor: default; }
+.edit.dirty .source-bar .path::after { content: " ●"; color: var(--accent); }
+.edit-banner { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.4rem 0.8rem;
+               border-bottom: 1px solid var(--warn); background: var(--mark); font-size: 0.9em; }
+.edit-banner span { flex: 1 1 16rem; }
+.edit-banner button { font: inherit; padding: 0.15rem 0.7rem; border: 1px solid var(--line); border-radius: 6px;
+                      background: var(--bg-soft); color: var(--fg); cursor: pointer; }
+.edit-banner[hidden] { display: none; }
+.editor-host { flex: 1 1 auto; min-height: 0; }
+/* R13.2: the text in the editor does not compile: the preview shows the last version that did, faded */
+.document.stale::before { content: attr(data-stale-note); display: block; margin-bottom: 0.8rem; padding: 0.3rem 0.6rem;
+                          border-left: 0.25rem solid var(--warn); color: var(--warn); font-size: 0.9em; }
+.document.stale > * { opacity: 0.55; }

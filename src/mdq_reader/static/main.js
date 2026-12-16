@@ -1,6 +1,6 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
-import { renderDocument, source, tree } from "./api.js";
+import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, tree } from "./api.js";
 import { showData } from "./data.js";
 import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
@@ -15,6 +15,9 @@ import { foldedFolders, icon, saveFolded } from "./explorer.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
 import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
+import { initEditor } from "./editor.js";
+import { initWatch } from "./watch.js";
+import { initFiles, startNewDocument } from "./files.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -58,6 +61,17 @@ const ui = {
   settings: document.getElementById("mdqr-settings"),
   settingsToggle: document.getElementById("mdqr-activity-settings"), // R11.2: the gear at the bottom of the activity bar
   settingsClose: document.getElementById("mdqr-settings-close"),
+  content: document.querySelector(".content"),
+  edit: document.getElementById("mdqr-edit"), // R13.1
+  editPath: document.getElementById("mdqr-edit-path"),
+  editNote: document.getElementById("mdqr-edit-note"),
+  editHost: document.getElementById("mdqr-editor"),
+  editClose: document.getElementById("mdqr-edit-close"),
+  editMessage: document.getElementById("mdqr-edit-message"), // R13.3
+  editSave: document.getElementById("mdqr-edit-save"),
+  editBanner: document.getElementById("mdqr-edit-banner"),
+  editFile: document.getElementById("mdqr-edit-file"), // R13.5
+  sourceEdit: document.getElementById("mdqr-source-edit"),
 };
 
 const OUTLINE_LEVELS = "h1[id], h2[id], h3[id]";
@@ -175,7 +189,11 @@ function showProblems(diagnostics) {
       if (d.path) {
         loc.type = "button";
         loc.title = "Show this place in the source";
-        loc.addEventListener("click", () => openSource(d.path, d.line, d.column));
+        loc.addEventListener("click", () => {
+          // R13.2/R13.5: while editing, a file of the document opens in the editor, at the place
+          if (editing && editable(d.path)) editAt(d.path, d.line, d.column);
+          else openSource(d.path, d.line, d.column);
+        });
       }
       li.append(code, " ", loc, loc.textContent ? " " : "", d.message); // text only: never parsed as HTML
       if (d.hint) {
@@ -269,7 +287,14 @@ function showMessage(text) {
   ui.doc.replaceChildren(p);
 }
 
+/** R13.2: the preview shows the last text that compiled; say so while the text in the editor does not. */
+function markPreviewStale() {
+  ui.doc.classList.add("stale");
+  ui.doc.dataset.staleNote = "Preview of the last version that compiled: see the problems above.";
+}
+
 function showDocument(html) {
+  ui.doc.classList.remove("stale");
   if (html) {
     // `html` was sanitised by the server (nh3), and the page's CSP forbids inline scripts besides.
     ui.doc.innerHTML = html;
@@ -441,6 +466,7 @@ function sourceLine(text, number, line, column) {
 
 /** Show the source of root-relative `path`, scrolled to `line` (and `column`) if given. */
 async function openSource(path, line = null, column = null) {
+  closeEdit();
   closeSettings();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
@@ -490,10 +516,11 @@ function toggleSource() {
 
 // --- R11.2 the view switcher: one button that loops Rendered -> Plain -> Source (P and S still jump) ------------
 
-const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source" };
-const NEXT_VIEW = { rendered: "plain", plain: "source", source: "rendered" };
+const VIEW_NAMES = { rendered: "Rendered", plain: "Plain", source: "Source", edit: "Edit" };
+const NEXT_VIEW = { rendered: "plain", plain: "source", source: "edit", edit: "rendered" };
 
 function currentViewType() {
+  if (editing) return "edit";
   if (!ui.source.hidden) return "source";
   return mode === "plain" ? "plain" : "rendered";
 }
@@ -503,7 +530,8 @@ function showView() {
   ui.view.dataset.view = view;
   ui.viewLabel.textContent = VIEW_NAMES[view];
   ui.view.title = `View: ${VIEW_NAMES[view]}. Click for ${VIEW_NAMES[NEXT_VIEW[view]]} `
-    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S)";
+    + "(Rendered: rich content; Plain: mdq's plain-Markdown fallbacks, P; Source: what was written, S; "
+    + "Edit: change the source beside a preview, E)";
 }
 
 function cycleView() {
@@ -513,16 +541,376 @@ function cycleView() {
     if (currentPath) return openSource(currentPath); // -> source
     return toggleMode();
   }
-  closeSource(); // source -> rendered
+  if (view === "source") {
+    closeSource();
+    return openEdit(); // -> edit (R13.1)
+  }
+  closeEdit(); // edit -> rendered
   if (mode === "plain") return toggleMode();
   return undefined;
 }
+
+// --- R13.1 edit mode: the source in an editor beside the preview ----------------------------------------------
+
+let editing = false;
+let previewShown = false; // R13.2: the preview holds a rendered document (kept while the text does not compile)
+let previewTimer = null;
+const PREVIEW_DELAY = 300; // ms after the last keystroke
+
+/** R13.2: the editor's unsaved text, compiled instead of the file (null when there is none). */
+function currentDrafts() {
+  if (!editing) return null;
+  const drafts = {};
+  for (const [path, kept] of otherEdits) drafts[path] = kept.text; // R13.5: the document's other edited files
+  if (editor.dirty()) drafts[editor.file().path] = editor.text();
+  return Object.keys(drafts).length ? drafts : null;
+}
+
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    if (editing) load({ keepScroll: true, live: true });
+  }, PREVIEW_DELAY);
+}
+
+const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editHost }, {
+  onChange: edited,
+  onSave: () => saveEdit(),
+});
+
+// --- R13.3 save, unsaved marker, drafts -----------------------------------------------------------------------
+
+let baseTitle = document.title;
+let saving = false;
+let draftTimer = null;
+const DRAFT_DELAY = 1000; // ms after the last keystroke, the unsaved text is kept on the server
+let draftKept = false; // the server holds a draft for the open file
+let offerPending = false; // a kept draft is offered back: do not overwrite it until the user chooses
+
+function edited() {
+  schedulePreview();
+  showDirty();
+  if (!offerPending) {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(keepDraft, DRAFT_DELAY);
+  }
+}
+
+/** The unsaved marker: a dot after the path and in the window title; Save is enabled only with changes. */
+function showDirty() {
+  const dirty = editing && editor.dirty();
+  ui.edit.classList.toggle("dirty", dirty);
+  ui.editPath.title = dirty ? "Unsaved changes" : "";
+  ui.editSave.disabled = !dirty || saving;
+  document.title = dirty || (editing && otherEdits.size) ? `● ${baseTitle}` : baseTitle;
+  const option = ui.editFile.selectedOptions[0]; // R13.5: the picker's dot for the file shown
+  if (option) option.textContent = `${dirty ? "● " : ""}${option.value}${option.value === currentPath ? " (document)" : ""}`;
+}
+
+/** Keep the editor's unsaved text on the server (or forget it once there is none). Never writes the file. */
+async function keepDraft() {
+  clearTimeout(draftTimer);
+  const file = editor.file();
+  if (!file || !file.editable || offerPending) return;
+  try {
+    if (editor.dirty()) {
+      await putDraft(file.path, editor.text(), file.sha256); // arguments read now, before any await
+      draftKept = true;
+    } else if (draftKept) {
+      draftKept = false;
+      await deleteDraft(file.path);
+    }
+  } catch (err) {
+    ui.editNote.textContent = `Unsaved text not kept: ${err.message}`;
+  }
+}
+
+function showBanner(text, actions) {
+  const message = document.createElement("span");
+  message.textContent = text;
+  const buttons = actions.map(({ label, run }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      hideBanner();
+      run();
+    });
+    return button;
+  });
+  ui.editBanner.replaceChildren(message, ...buttons);
+  ui.editBanner.hidden = false;
+}
+
+function hideBanner() {
+  ui.editBanner.hidden = true;
+  ui.editBanner.replaceChildren();
+}
+
+/** A draft kept from an earlier session of this file: offer it back (Restore) or forget it (Discard). */
+async function offerDraft(file) {
+  draftKept = false;
+  offerPending = false;
+  hideBanner();
+  if (!file || !file.editable) return;
+  let answer;
+  try {
+    answer = await getDraft(file.path);
+  } catch {
+    return; // no draft to offer: nothing is lost by not offering it
+  }
+  const draft = answer.draft;
+  if (!draft || editor.file() !== file) return;
+  draftKept = true;
+  if (draft.text === file.text) {
+    keepDraft(); // the same as the file: nothing to offer
+    return;
+  }
+  offerPending = true;
+  const changed = draft.base === file.sha256 ? "" : " The file has changed since.";
+  showBanner(`Unsaved edits from ${when(draft.at)} were kept.${changed}`, [
+    { label: "Restore", run: () => { offerPending = false; editor.setText(draft.text); editor.focus(); } },
+    { label: "Discard", run: () => { offerPending = false; keepDraft(); } },
+  ]);
+}
+
+/** Open `path` in the editor, keeping the unsaved text of the file it showed first. */
+async function editFile(path) {
+  const before = editor.file();
+  if (before && before.path !== path && editor.dirty() && otherEdits.size < MAX_OTHER_EDITS) {
+    otherEdits.set(before.path, { text: editor.text(), base: before.sha256 }); // R13.5: back to it later
+  }
+  if (editor.dirty()) await keepDraft();
+  const file = await editor.open(path);
+  watchFiles();
+  if (editing && file && editor.file() === file) {
+    const kept = otherEdits.get(file.path);
+    otherEdits.delete(file.path);
+    if (kept && kept.base === file.sha256 && file.editable) {
+      editor.setText(kept.text); // edited earlier in this session, unchanged on disk since: carry on
+      offerPending = false;
+      draftKept = true;
+    } else {
+      offerDraft(file);
+    }
+    editor.setProblems(lastProblems.filter((d) => d.path === file.path));
+    showDirty();
+  }
+  showFilePicker();
+  return file;
+}
+
+// --- R13.5 other files: the document's imports and data files in the same editor ------------------------------
+
+let lastProblems = []; // the last render's diagnostics, underlined in whichever file the editor shows
+const otherEdits = new Map(); // path -> {text, base}: unsaved edits of files the editor showed before (kept)
+const MAX_OTHER_EDITS = 19; // with the file in the editor, the 20 drafts a render takes (more stay as drafts only)
+
+/** May this file of the shown document be opened in the editor? (the server still decides if it can be saved) */
+function hidden(path) {
+  return path.split("/").some((part) => part.startsWith("."));
+}
+
+/** The files of the shown document the editor offers: the ones it read (a folder document), or (R13.7) the text
+ *  members of its package, when the package is open and not encrypted. */
+function editableFiles() {
+  if (shownPackage) {
+    if (shownPackage.state !== "open" || shownPackage.encrypted) return [currentPath];
+    return shownPackage.files.filter((f) => f.kind === "document" || f.kind === "text")
+      .map((f) => `${shownPackage.path}/${f.name}`);
+  }
+  return Object.keys(shownFiles).filter((p) => shownFiles[p] !== null);
+}
+
+function editable(path) {
+  return Boolean(path) && !hidden(path) && (path === editor.file()?.path || editableFiles().includes(path));
+}
+
+/** Open `path` in the editor (if it is not shown yet) and put the cursor at `line`, `column`. */
+async function editAt(path, line = null, column = null) {
+  if (!editing) await openEdit(path);
+  else if (editor.file()?.path !== path) await editFile(path);
+  if (line && editor.file()?.path === path) editor.goTo(line, column || 1);
+  editor.focus();
+}
+
+/** The picker in the edit bar: the document and the files it reads that can be edited. Hidden with only one. */
+function showFilePicker() {
+  const shown = editor.file()?.path;
+  const paths = [...new Set([currentPath, ...editableFiles(), shown])].filter((p) => p && editable(p));
+  ui.editFile.replaceChildren(...paths.map((p) => {
+    const option = document.createElement("option");
+    option.value = p;
+    const unsaved = otherEdits.has(p) || (p === shown && editor.dirty());
+    option.textContent = `${unsaved ? "● " : ""}${p}${p === currentPath ? " (document)" : ""}`;
+    option.selected = p === shown;
+    return option;
+  }));
+  ui.editFile.hidden = paths.length < 2;
+  ui.editPath.hidden = !ui.editFile.hidden;
+}
+
+ui.editFile.addEventListener("change", () => editAt(ui.editFile.value));
+
+/** Save the editor's text as a new version (Cmd+S). `base`: save over this hash (Keep mine after a 409). */
+async function saveEdit(base = null) {
+  const file = editor.file();
+  if (!editing || !file || !file.editable || saving) return;
+  if (!editor.dirty() && base === null) {
+    ui.status.textContent = "No changes to save";
+    return;
+  }
+  const text = editor.text();
+  saving = true;
+  showDirty();
+  ui.status.textContent = "Saving…";
+  try {
+    const result = await saveFile(file.path, text, base ?? file.sha256, ui.editMessage.value.trim());
+    editor.saved(text, result.sha256);
+    watcher.expect(file.path, result.sha256); // R13.4: our own change, not one to report
+    ui.editMessage.value = "";
+    hideBanner();
+    offerPending = false;
+    await keepDraft(); // typed while saving: kept; otherwise the draft is forgotten
+    clearTimeout(previewTimer);
+    if (editing) await load({ keepScroll: true, live: true }); // the preview now shows the saved file
+    showVersions(currentPath, null);
+    ui.status.textContent = `Saved as ${result.version.label}`;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      ui.status.textContent = "Not saved: the file changed on disk";
+      showBanner("The file was changed on disk since you opened it. Keep mine saves over it (theirs stays in "
+        + "Versions); Reload theirs drops your edits.", [
+        { label: "Keep mine", run: () => saveEdit(err.current) },
+        { label: "Reload theirs", run: () => reloadTheirs(file.path) },
+      ]);
+    } else {
+      ui.status.textContent = `Not saved: ${err.message}`;
+    }
+  } finally {
+    saving = false;
+    showDirty();
+  }
+}
+
+async function reloadTheirs(path) {
+  offerPending = false;
+  draftKept = true;
+  await editor.open(path); // the edits are dropped (as asked): not kept as a draft
+  await keepDraft(); // forgets the draft (the editor is unchanged now)
+  showDirty();
+  load({ keepScroll: true, live: true });
+}
+
+// --- R13.4 watch files: reload what changed on disk ---------------------------------------------------------
+
+let shownPackage = null; // R13.7: the Package section of the shown document (members, state), or null
+let shownFiles = {}; // the files the shown document was compiled from, with their hashes then (render result)
+
+function watchFiles() {
+  const file = editing ? editor.file() : null;
+  const files = { ...shownFiles };
+  if (file) files[file.path] = file.sha256 ?? undefined; // as the editor loaded it
+  watcher.watch(files);
+}
+
+/** Files changed on disk ({path: sha256 | null}). Unchanged editor: reload. Unsaved edits to a changed file: ask. */
+async function changedOnDisk(changed) {
+  const file = editing ? editor.file() : null;
+  if (file && saving && file.path in changed) delete changed[file.path]; // our own save, answered first
+  const paths = Object.keys(changed);
+  if (!paths.length) return;
+  const mine = file && file.path in changed;
+  if (mine && editor.dirty()) {
+    const theirs = changed[file.path];
+    showBanner(theirs === null
+      ? `${file.path} is gone from disk (deleted or moved). Your text is still in the editor, but it cannot be `
+        + "saved there: copy it before you leave."
+      : `${file.path} was changed on disk. Keep mine keeps your edits (saving keeps theirs in Versions); `
+        + "Reload theirs drops them.", theirs === null ? [] : [
+      { label: "Keep mine", run: () => editor.rebase(theirs) },
+      { label: "Reload theirs", run: () => reloadTheirs(file.path) },
+    ]);
+  } else if (mine) {
+    await editFile(file.path); // nothing unsaved: show their text
+  }
+  if (version !== null) {
+    showVersions(currentPath, version); // an older version is shown: it does not change; its list may
+    return;
+  }
+  await load({ keepScroll: true, live: editing });
+  const what = paths.length === 1 ? paths[0] : `${paths.length} files`;
+  ui.status.textContent = mine && editor.dirty() ? `${what} changed on disk` : `Reloaded: ${what} changed on disk`;
+}
+
+const watcher = initWatch({ onChange: changedOnDisk });
+
+ui.editSave.addEventListener("click", () => saveEdit());
+ui.editMessage.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    saveEdit();
+  }
+});
+
+/** Edit the current document (as it is now: an older version shown read-only is left first). */
+async function openEdit(path = null, line = null) {
+  if (!currentPath) return;
+  if (path === null && !ui.source.hidden && shownSource) [path, line] = shownSource; // R13.5: the file in Source
+  path ??= currentPath;
+  closeSource();
+  closeSettings();
+  closeCompare();
+  editing = true;
+  ui.edit.hidden = false;
+  ui.content.classList.add("editing");
+  document.body.classList.add("mdqr-editing");
+  // the preview is the rendered document as it is now (not mdq's plain fallbacks, not an older version)
+  const reRender = version !== null || mode === "plain";
+  version = null;
+  if (mode === "plain") setMode("rich");
+  showView();
+  if (reRender) load({ keepScroll: true });
+  await editFile(path);
+  if (editing) {
+    if (line) editor.goTo(line, 1);
+    editor.focus();
+    load({ keepScroll: true, live: true }); // underline the file's problems, if any
+  }
+}
+
+function closeEdit() {
+  if (!editing) return;
+  const hadDraft = editor.dirty() || otherEdits.size > 0;
+  otherEdits.clear(); // they were kept as drafts when the editor left them
+  clearTimeout(previewTimer);
+  if (hadDraft) keepDraft(); // R13.3: the unsaved text is kept (reads the editor before it closes)
+  hideBanner();
+  offerPending = false;
+  editing = false;
+  editor.close();
+  if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
+  ui.edit.hidden = true;
+  ui.content.classList.remove("editing");
+  document.body.classList.remove("mdqr-editing");
+  showDirty();
+  showView();
+  if (hadDraft) ui.status.textContent = "Unsaved edits kept: Edit (E) offers them back";
+}
+
+function toggleEdit() {
+  if (editing) closeEdit();
+  else openEdit();
+}
+
+ui.editClose.addEventListener("click", closeEdit);
 
 ui.view.addEventListener("click", cycleView);
 
 // --- settings view (R5.1) -----------------------------------------------------------------------------------
 
 function openSettings() {
+  closeEdit();
   closeSource();
   ui.doc.hidden = true;
   ui.settings.hidden = false;
@@ -555,6 +943,7 @@ ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
 });
 ui.sourceClose.addEventListener("click", closeSource);
+ui.sourceEdit.addEventListener("click", () => openEdit()); // R13.5: edit the file shown in Source
 
 // --- documents ----------------------------------------------------------------------------------------------
 
@@ -578,14 +967,14 @@ function scrollToAnchor(anchor) {
 
 /** Render `currentPath` again. `keepScroll`: stay at the same reading position (reload); `anchor`: scroll to
  *  it; neither: go to the top. Resolves to the rendered path. */
-async function load({ keepScroll = false, anchor = null } = {}) {
+async function load({ keepScroll = false, anchor = null, live = false } = {}) {
   const mine = ++latest;
-  ui.status.textContent = "Rendering…";
+  ui.status.textContent = live ? "Updating preview…" : "Rendering…";
   const scrollY = window.scrollY;
   try {
     const asked = currentPath;
     const result = await renderDocument(currentPath, mode, {
-      inputs: inputsFor(currentPath), valuation, showCalc, version,
+      inputs: inputsFor(currentPath), valuation, showCalc, version, drafts: currentDrafts(),
     });
     if (mine !== latest) return currentPath; // the user has already asked for another document
     currentPath = result.path;
@@ -596,10 +985,14 @@ async function load({ keepScroll = false, anchor = null } = {}) {
       return load({ keepScroll, anchor });
     }
     const shownPath = result.path;
+    shownFiles = result.files || {};
+    shownPackage = result.package || null; // R13.7
+    watchFiles();
+    if (editing) showFilePicker();
     dataAvailable = showData(ui.data, result, {
       inputValues: inputsFor(shownPath),
       onApply: (values) => applyInputs(shownPath, values),
-      onOpenSource: (path, line) => openSource(path, line),
+      onOpenSource: (path, line) => (editing && editable(path) ? editAt(path, line) : openSource(path, line)),
       onValuation: setValuation,
       extra: [packageSection, sourcesSection],
     });
@@ -617,19 +1010,27 @@ async function load({ keepScroll = false, anchor = null } = {}) {
     if (needsKey) ui.data.querySelector(".mdqr-unlock .passphrase")?.focus();
     ui.path.textContent = result.path || "";
     document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
+    baseTitle = document.title; // R13.3: showDirty() puts the unsaved dot in front of it
+    showDirty();
     showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))
       && !(refresh.length && isMissingSource(d)) && !(needsKey && isMissingKey(d))));
+    const keepPreview = editing && !result.html && previewShown; // R13.2: keep the last good preview
     if (result.path === null) showMessage("Pick a document from the files list.");
     else if (needsKey) showNeedsKey(result.package);
     else if (needs.length) showNeedsInputs(needs);
     else if (refresh.length) showNeedsRefresh(refresh, result.sources.declared);
+    else if (keepPreview) markPreviewStale();
     else showDocument(result.html);
+    if (!keepPreview) previewShown = Boolean(result.html) && !needsKey && !needs.length && !refresh.length;
+    lastProblems = result.diagnostics;
+    if (editing) editor.setProblems(lastProblems.filter((d) => d.path === editor.file()?.path));
     showOutline();
     markCurrentFile();
     showVersionBanner(result.version || null);
-    showVersions(result.path, version);
+    if (!live) showVersions(result.path, version);
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
-    ui.status.textContent = result.path ? `Rendered ${new Date().toLocaleTimeString()}` : "";
+    const stamp = `Rendered ${new Date().toLocaleTimeString()}`; // the only clock read here (test_r4_4)
+    ui.status.textContent = result.path ? (live ? stamp.replace("Rendered", "Preview") : stamp) : "";
     // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
     ui.status.title = mode === "rich" && !result.rich_profile
       ? "This mdq has no 'rich' export profile: details, columns, callouts and highlights show as plain Markdown."
@@ -664,6 +1065,7 @@ export async function openDocument(path, anchor = null) {
   remember(true, anchor);
   await load({ anchor });
   remember(false, anchor); // a folder may have opened its index document: record the real path
+  if (editing && currentPath) await editFile(currentPath); // R13.1: keep editing, now this document
 }
 
 window.addEventListener("popstate", (e) => {
@@ -675,7 +1077,7 @@ window.addEventListener("popstate", (e) => {
     closeCompare();
     version = null;
     currentPath = state.path;
-    load({ anchor: state.anchor });
+    load({ anchor: state.anchor }).then(() => { if (editing && currentPath) editFile(currentPath); });
   } else if (state.anchor) {
     scrollToAnchor(state.anchor);
   }
@@ -724,6 +1126,7 @@ function showVersionBanner(shown) {
 
 /** Show version `id` of the current document ("original", "v0001", ...); null = the document as it is now. */
 function viewVersion(id) {
+  closeEdit();
   closeSource();
   closeSettings();
   closeCompare();
@@ -733,6 +1136,7 @@ function viewVersion(id) {
 
 /** R12.4: what changed from version `a` to `b`, in place of the document. */
 function openCompare(a, b) {
+  closeEdit();
   closeSource();
   closeSettings();
   ui.doc.hidden = true;
@@ -752,7 +1156,8 @@ function restored(saved) {
   closeCompare();
   version = null;
   loadTree();
-  return load({ keepScroll: true }).then(() => {
+  return load({ keepScroll: true }).then(async () => {
+    if (editing && currentPath) await editFile(currentPath); // R13.3: the editor shows the restored text
     ui.status.textContent = `Restored as ${saved.label}`;
   });
 }
@@ -795,7 +1200,21 @@ ui.tabVersions.addEventListener("click", () => showRightTab("versions"));
 ui.calc.setAttribute("aria-pressed", String(showCalc));
 ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
-  const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
+  // R13.1: composedPath()[0] is the element really typed in, also inside the editor's shadow root (e.target is
+  // then the editor's host element)
+  const target = e.composedPath()[0];
+  const typing = target instanceof HTMLElement && target.closest("input, textarea, [contenteditable]");
+  if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === "KeyN") {
+    e.preventDefault(); // R13.6: New document (Cmd+Option+N; e.code, since Option+N types a dead key on a Mac)
+    startNewDocument();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s" && editing) {
+    const handled = e.defaultPrevented; // the editor saved already (its own Mod-s)
+    e.preventDefault(); // R13.3: Cmd+S saves wherever the focus is, never the browser's "Save page"
+    if (!handled) saveEdit();
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
   if (e.key === "r") {
     e.preventDefault();
@@ -812,6 +1231,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "s") {
     e.preventDefault();
     toggleSource();
+  } else if (e.key === "e") {
+    e.preventDefault();
+    toggleEdit(); // R13.1
   } else if (e.key === "b") {
     e.preventDefault();
     toggleSidePane(); // R9.1
@@ -830,6 +1252,20 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "Escape" && version !== null) {
     viewVersion(null);
   }
+});
+
+// R13.6: the Files view makes new documents; a new one opens in the editor, ready to type under its title.
+initFiles({
+  async onCreated(path) {
+    await loadTree();
+    await openDocument(path);
+    if (!editing) await openEdit();
+    const lines = (editor.text() || "").split("\n").length;
+    editor.goTo(lines, 1);
+    editor.focus();
+  },
+  onOpen: (path) => openDocument(path),
+  currentFolder: () => (currentPath && currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : ""),
 });
 
 // R9.5: drop files and folders on the Explorer to copy them into the project.

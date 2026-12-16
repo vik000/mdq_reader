@@ -1787,3 +1787,166 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
 - Fix: `first_diagram()` in `tests/test_r10_3_rich_dark.py` (edited on purpose) now takes the watched page, notes how
   many errors there were, takes the picture, waits 300 ms, and drops only that exact refusal from what was logged
   meanwhile. Errors logged at any other moment still fail the test. The CSP is unchanged.
+
+## R13 plan: Source editing (Roadmap 2)
+- Victor (2026-12-15): "source editing, let's go for it", with the left-bar Files icon (a page with a "+") and its
+  pane, New file and New project, both with keyboard shortcuts. Those were R15 (New documents) in the roadmap doc;
+  they move into R13 as R13.6, so the doc's R15 row is folded in and later epics keep their numbers.
+- Shortcuts: Cmd+N stays New Window (the start window, R12.9), Cmd+Shift+N stays New Project…, and New File is
+  Cmd+Option+N (Ctrl+Alt+N elsewhere). No clash with macOS or the existing menus.
+- The editor is a view of the document area, not a separate window: the switcher loops Rendered, Plain, Source,
+  Edit (E jumps there). Edit splits the area: source on the left, the live preview on the right.
+- CodeMirror 6 is bundled once with esbuild from pinned npm packages (`editor-src/`, lockfile committed) into
+  `static/vendor/codemirror/`, like KaTeX and Mermaid: nothing is loaded from the network, and the CSP stays
+  unchanged (CodeMirror's styles go through constructable stylesheets, which `style-src 'self'` does not block).
+- Every write goes through R12's version store (`PUT /api/file` with the loaded hash). Drafts are not versions.
+- Package members (R13.7) need a package writer. mdq has none today; it is checked when that feature starts.
+
+## R13.1 Edit mode
+- CodeMirror 6 (state, view, commands, language, lang-markdown, search, lint, lezer highlight; versions pinned in
+  `editor-src/package.json` and its lockfile) is bundled by `scripts/build_editor.py` (`npm ci` + esbuild) into one
+  ES module, `static/vendor/codemirror/editor.js` (570 KB), with `LICENSES.txt`. VENDOR.json records the lockfile's
+  hash and the files; `scripts/vendor_assets.py` now keeps entries it does not own. The page only uses the bundle's
+  `createEditor()`, loaded the first time Edit is opened.
+- CSP: CodeMirror styles itself with a `<style>` element in a normal page, which `style-src 'self'` refuses. Inside a
+  shadow root it uses a constructable stylesheet instead, which the CSP does not cover. So the editor lives in a
+  shadow root on `#mdqr-editor`, with our own `editor.css` linked inside it (theme colours arrive through inherited
+  CSS variables). The CSP is unchanged. Every editor.css rule starts with `#frame` so it beats CodeMirror's theme.
+- Keys: events from inside the shadow root reach the page with the host as `e.target`, so the page's one-letter
+  keys now look at `e.composedPath()[0]` (typing "e" in the editor types it).
+- Exactness: `/api/source` now says `editable` and `read_only_reason`. A file is editable only if its text is the
+  file exactly: whole (not over 2 MB), valid UTF-8, a file of its own (package members wait for R13.7). The page
+  adds one more rule: lines must all end the same way (LF or CRLF; CRLF is kept by joining lines with it). A file
+  that mixes them opens read-only, since saving would change its endings.
+- Entering Edit shows the rich preview of the document as it is now (it leaves Plain and any older version).
+- MDQ marks in the editor: `{{...}}`, `:::` fences and the front matter block. Markdown highlighting is
+  lang-markdown's (front matter is YAML, so its closing `---` no longer styles the line above as a heading).
+- `tests/test_r11_2_top_bar.py` edited on purpose: the switcher now goes Source -> Edit -> Rendered.
+
+## R13.2 Live preview and problems
+- `POST /api/render` takes `drafts`: `{path: text}` (at most 20, each at most 4 MB of text). Each path is relative to
+  the project root, must stay under it, must not be in `.mdq-reader/` and must not be a package member. The drafts
+  replace those files for this one compile only (the adapter's in-memory overlay); nothing is written. A bad draft
+  path is a `MDQ_READER_BAD_DRAFT` diagnostic, not a silent fallback to the file on disk. Drafts are refused for an
+  older version and for a document inside a package (no live preview there yet; R13.7).
+- Preview runs 300 ms after the last keystroke. When the draft does not compile, the last good preview stays,
+  dimmed, with a note at its top ("stale"); the problems list and the editor underlines show why.
+- Lint marks: CodeMirror draws them with `data:` SVG images, which our `img-src` refuses. editor.css turns those
+  off and draws CSS wavy underlines and dots instead (CSP unchanged).
+- A problem link in the list moves the editor's cursor to that line when the problem is in the edited file.
+- Leaving Edit with unsaved text re-renders the file from disk (saving comes in R13.3).
+
+## R13.3 Save, unsaved marker, drafts
+- Save = Cmd+S (Ctrl+S elsewhere) in the editor or anywhere on the page while editing, the Save button, or Enter in
+  the version-note box. It goes through `PUT /api/file` (R12.2) with the hash the editor loaded, so every save is a
+  version and the note typed beside it is the version's note. Cmd+S never reaches the browser's "Save page".
+- A 409 (the file changed on disk since it was opened) shows a banner: **Keep mine** saves over it with the new
+  hash; the version store first records theirs ("changed outside"), so nothing is lost. **Reload theirs** drops the
+  edits, as its label says (they are not kept as a draft).
+- Unsaved marker: a dot after the path, a dot in front of the window title, Save disabled without changes.
+- Drafts: one second after typing stops, the unsaved text is kept in `.mdq-reader/drafts/<file>.json` (beside the
+  project, like the versions; never the file, never a version) through `PUT /api/draft`. Done keeps it at once.
+  Saving, or coming back to the saved text, forgets it. When a file with a draft is edited again (also after a
+  crash or a new window), a banner offers **Restore** / **Discard**, and says if the file changed since. While
+  the offer is open, typing does not overwrite the kept draft.
+- Drafts follow the save rules (VersionStore.target): only files the reader may save, no hidden files, no package
+  members (R13.7), no symbolic links. A damaged draft file is ignored (no offer) and replaced by the next draft.
+- Sacrifice: the last second of typing before a crash or a closed window may not be in the draft.
+- The page's port changes every launch, so browser storage would not survive a restart: that is why drafts are
+  kept on the server.
+- Fixes found while testing: R13.2's preview stamp moved the page's only clock read out of the form
+  `test_r4_4_valuation` checks (restored). `tests/test_r13_1_edit_mode.py` and `tests/test_r13_2_live_preview.py`
+  edited on purpose: `Control+Home/End` -> `ControlOrMeta+Home/End`, so the editor tests also move the cursor on a Mac.
+
+## R13.4 Watch files
+- Polling, not file-system events: every 1.5 s (while the page is visible) the page asks `POST /api/fingerprints`
+  for the hashes of the files the shown document was compiled from, plus the file in the editor. No new
+  dependency (watchfiles is native code the desktop bundle would have to carry), the same in a browser and the app.
+- Which files: the render answer now has `files` {path: hash}: every path mdq asked for while compiling (found or
+  not, so an import created later is noticed; front-matter sidecars like `.mdq.yaml` too), with its hash at that
+  moment as the starting point. A package document watches its package file. Sacrifice: a change between mdq's
+  read and that hash is missed until the next one.
+- The server hashes a file again only when its size, modification time or inode changed. It answers null for
+  anything missing, outside the root, through a link out of it, or under `.mdq-reader/`. At most 200 paths.
+- What happens: no unsaved edits to a changed file -> the document (and the editor) reload. Unsaved edits ->
+  banner: Keep mine (the next save goes over theirs; the version store keeps theirs first, so no second question),
+  or Reload theirs. A file gone from disk: the banner says the text cannot be saved there. An older version on
+  screen is not reloaded (only its list). The page's own saves are not reported.
+- A package's file system is passed to mdq unwrapped (mdq checks it is its own PackageFS), so for packages the
+  list is just the package.
+
+## R13.5 Other files
+- The files the document reads (R13.4's `files`: imports, data files) open in the same editor. Three ways in: the
+  file picker in the edit bar (shown when there is more than one file), the Edit button in the Source view (or E
+  there), and, while editing, a problem link or a data panel source link to one of those files.
+- Not listed: hidden files (front-matter sidecars like `.mdq.yaml`; the reader never writes hidden files) and files
+  that are missing. A package document lists only itself (members are read-only until R13.7).
+- Moving between files keeps their unsaved edits in the page (and as drafts on the server). Coming back to a file
+  unchanged on disk shows the edits again without asking; if it changed on disk meanwhile, the draft is offered
+  (R13.3 banner). The preview compiles every unsaved file of the session (at most 20, the drafts limit of
+  `/api/render`; more stay kept as drafts only).
+- Save saves the file in the editor only. The window title's dot shows when any file has unsaved edits; the
+  picker marks each one.
+
+## R13.6 Files view, New document, New project
+- Activity bar: Projects, Explorer, Files (a page with a folded corner and a "+", Victor's pick A), then Settings.
+  The Files view has the new-document form (name, folder, "Create and edit") and the 15 documents changed lately.
+- New document: `POST /api/documents?folder=&name=`. A name with neither `.mdq` nor `.md` gets `.mdq`. A `.mdq`
+  starts with front matter (`title`, written as a JSON string so `#` or quotes stay one YAML string) and the same
+  title as a heading; a `.md` starts with the heading. It opens in the editor with the cursor under the title.
+- Never overwrites: the name is given to the complete file with a hard link (fails if taken; a file system without
+  links: O_EXCL then rename). A name the user typed that is taken is refused (409, said in the pane), not turned
+  into "name 2" as a drop is. An empty name is "Untitled", then "Untitled 2", ... (the user did not pick it).
+- Names: one visible component (R9.5's rules), and no colon: mdq reads "a:b" as a scheme or drive and refuses it.
+  Folders: a real folder of the project, not hidden, not through a link, not inside a package.
+- Shortcuts: Cmd+Option+N (Ctrl+Alt+N) in the page opens the Files view with the name box focused (`e.code`, since
+  Option+N is a dead key on a Mac). In the desktop app, File > New Document… has the same shortcut: with a document
+  window in front it asks that page (an `mdqr-new-document` event, like the appearance one), from the start window
+  (or no window) a save dialog makes a document anywhere and opens it (the shell's `create_document`, same rules,
+  `create_new` so even a "Replace?" answer in the dialog never overwrites). The start window has "New document…".
+- New project stays Cmd+Shift+N (File menu, since R11.3); the Files view shows "New project…" in the desktop app.
+  In a browser Cmd+Shift+N belongs to the browser (a private window), so it is not taken there.
+- Tests edited on purpose: `test_r9_1_activity_bar.py`, `test_r11_3_projects_menu.py` (a 4th activity button) and
+  `test_r7_3_shell.py` (the start window's new command and permission).
+
+## R13.7 Packages
+- mdq reads packages but has no writer. Chosen for now (recommended to Victor on a decision card, built while he
+  decides): the reader rewrites the ZIP with Python's `zipfile` (`host/package_writer.py`, no mdq import) and lets
+  mdq judge the result: the new bytes must open with mdq (`open_package`) and the member must read back as
+  written, or nothing is saved (`MDQ_READER_BAD_PACKAGE`). The package is then saved whole through the version
+  store (R12), so its original and every version stay. Decided by Victor (2026-12-16): keep this reader-side
+  writer (not a writer in the mdq library).
+- A member is saved with `PUT /api/file?path=<package>/<member>`; `base` is the PACKAGE's hash (what
+  `/api/source` now answers for a member). 409 if the package changed. Only existing members are replaced: a
+  save never adds, renames or removes one. Other members keep name, order, compression, date and attributes
+  (their extra fields are dropped; mdq does not use them).
+- Encrypted packages (`.mdq.age`) stay read-only: writing them would mean encrypting again, which the reader does
+  not do (and would need the key kept longer than R6.4 allows). The editor says why.
+- Live preview in a package: the unsaved members are put into a copy of the package in memory, which is compiled
+  like an older version (R12.3's path). Drafts of members are kept as `.mdq-reader/drafts/<package>/<member>.json`.
+- The edit-bar picker lists the package's text members (documents, YAML, ...) when the package is open and not
+  encrypted.
+- Tests edited on purpose (old behaviour was "members are read-only / no preview / no draft"):
+  `test_r13_1_edit_mode.py`, `test_r13_2_live_preview.py`, `test_r13_3_save.py`, `test_r12_2_save_api.py`.
+
+## R13.8 Gate
+- Full suite on Linux (Chromium, desktop shell under Xvfb): all pass. WebKit is not available in the container:
+  the WebKit run is Victor's, on his Mac, before merging.
+- Checked: the CSP is unchanged; every new route (`/api/draft`, `/api/fingerprints`, `/api/documents`,
+  `/api/recent-documents`) needs the token and the Host check like the rest; only `api.js` fetches; only the
+  adapter imports mdq; saving still goes only through the version store (new files: drops and New document); a
+  save keeps every byte (CRLF, UTF-8).
+- Open questions:
+  - Encrypted packages stay read-only.
+  - `/api/fingerprints` answers hidden files under the root too (mdq reads sidecars like `.mdq.yaml`, which must
+    be watched); never `.mdq-reader/`, never outside the root. It only gives hashes.
+  - The last second of typing before a crash may be missing from the draft (drafts are kept 1 s after typing).
+
+## Roadmap change (2026-12-16): R14 History inside packages
+- Victor: a `.mdq` package keeps its own history inside it, as reader data (`.mdq-reader/history/` in the ZIP),
+  with a "share without history" export. Plain `.md` files keep their history only in the reader's folder.
+  Encrypted packages will keep it encrypted, once the reader can encrypt.
+- Checked: mdq opens a package with such extra members unchanged, so no spec or library change is needed. The
+  folder is not secret: anyone who unzips the package sees it (only encryption hides it).
+- Placed right after R13 as R14. The Block editor moves from R14 to R15, the slot New documents left when it moved
+  into R13, so R16 onwards keep their numbers.

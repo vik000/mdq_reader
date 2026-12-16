@@ -22,10 +22,10 @@ def pressed(page, selector: str) -> str:
 def test_buttons_have_icons_and_names(serve, open_page):
     w = open_page(serve(WIKI, "index.mdq"))
     buttons = w.page.locator("#mdqr-activity button")
-    assert buttons.count() == 3
-    for i in range(3):
+    assert buttons.count() == 4  # R13.6: + Files
+    for i in range(4):
         assert buttons.nth(i).locator("svg").count() == 1
-    assert [buttons.nth(i).inner_text().strip() for i in range(3)] == ["Projects", "Explorer", "Settings"]  # R11.3: Projects first
+    assert [buttons.nth(i).inner_text().strip() for i in range(4)] == ["Projects", "Explorer", "Files", "Settings"]  # R11.3: Projects first
     assert pressed(w.page, "[data-view=explorer]") == "true"
     assert w.page.is_visible("#mdqr-tree") and w.page.is_hidden("#mdqr-pane-projects")
     assert w.errors == [] and w.foreign == []

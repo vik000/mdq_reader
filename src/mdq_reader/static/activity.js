@@ -1,13 +1,14 @@
 // R9.1 Activity bar: big icon buttons on the far left that switch what the side pane shows, like VS Code's.
 // - Explorer: the project's files (and this page's outline under them).
 // - Projects: the user's project folders (R9.3 fills it).
+// - Files: new documents, and the ones changed lately (R13.6).
 // - Settings (gear, at the bottom): the Settings view (since R11.2 the only Settings button).
 // Clicking the view that is already shown hides the side pane; clicking any view shows it again. The `b` key
 // does the same (VS Code uses Cmd+B, which the browser keeps for itself). The choice is remembered per browser
 // (localStorage). Plain web code: nothing here knows whether it runs in the desktop app.
 
 const KEY = "mdq-reader-view";
-const VIEWS = ["explorer", "projects"];
+const VIEWS = ["explorer", "projects", "files"]; // files: R13.6
 
 const bar = document.getElementById("mdqr-activity");
 const sidebar = document.getElementById("mdqr-sidebar");

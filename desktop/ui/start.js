@@ -4,6 +4,7 @@ const invoke = window.__TAURI__.core.invoke;
 document.getElementById("open-file").addEventListener("click", () => invoke("open_file"));
 document.getElementById("open-folder").addEventListener("click", () => invoke("open_folder"));
 document.getElementById("new-project").addEventListener("click", () => invoke("start_new_project")); // R12.9
+document.getElementById("new-document").addEventListener("click", () => invoke("start_new_document")); // R13.6
 
 // R8.2: the recent files list. A path that no longer exists is greyed, with Remove. Built with DOM calls only
 // (textContent only, never parsed as HTML): file names are not trusted.

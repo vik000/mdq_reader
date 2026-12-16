@@ -16,7 +16,7 @@
   <span class="app">mdq-reader</span>
   <span id="mdqr-path" class="path"></span>
   <span id="mdqr-status" class="status" role="status"></span>
-  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span id="mdqr-view-label">Rendered</span></button>
+  <button id="mdqr-view" class="view-switch" type="button" data-view="rendered"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-rendered" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path class="i-plain" d="M4 6h16M4 10h16M4 14h10M4 18h12"/><path class="i-source" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/><path class="i-edit" d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span id="mdqr-view-label">Rendered</span></button>
   <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
   <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
   <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
@@ -25,6 +25,7 @@
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
     <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 2 8l10 5 10-5zM2 12.5l10 5 10-5M2 17l10 5 10-5"/></svg><span>Projects</span></button>
     <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4"/></svg><span>Explorer</span></button>
+    <button type="button" data-view="files" aria-pressed="false" aria-controls="mdqr-pane-files" title="Files: new documents and the ones changed lately (Cmd+Option+N: new document)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg><span>Files</span></button>
     <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
   </nav>
   <aside id="mdqr-sidebar" class="sidebar">
@@ -38,6 +39,23 @@
       <p id="mdqr-tree-note" class="note" hidden></p>
       <p id="mdqr-drop-note" class="note drop-note" role="status" hidden></p>
     </nav>
+    </div>
+    <div id="mdqr-pane-files" class="pane" hidden>
+      <h2>Files</h2>
+      <form id="mdqr-new-doc" class="new-doc">
+        <label for="mdqr-new-name">New document</label>
+        <input id="mdqr-new-name" type="text" maxlength="255" placeholder="Untitled.mdq" autocomplete="off" spellcheck="false">
+        <label for="mdqr-new-folder">In folder</label>
+        <select id="mdqr-new-folder"></select>
+        <button id="mdqr-new-create" type="submit" title="Create it and start editing (Cmd+Option+N)">Create and edit</button>
+        <p id="mdqr-new-note" class="note" role="status"></p>
+      </form>
+      <div id="mdqr-files-actions" class="project-actions" hidden>
+        <button id="mdqr-files-new-project" type="button" title="Make a new project folder (Cmd+Shift+N)">New project…</button>
+      </div>
+      <h3 class="recent-head">Changed lately</h3>
+      <ul id="mdqr-recent-docs" class="projects"></ul>
+      <p id="mdqr-recent-note" class="note"></p>
     </div>
     <div id="mdqr-pane-projects" class="pane" hidden>
       <h2>Projects</h2>
@@ -60,11 +78,25 @@
       <button id="mdqr-version-restore" type="button" title="Write this version back as a new version">Restore this version</button>
       <button id="mdqr-version-back" type="button" title="Back to the document as it is now (Esc)">Back to current</button>
     </div>
+    <section id="mdqr-edit" class="edit" aria-label="Edit" hidden>
+      <div class="source-bar">
+        <span id="mdqr-edit-path" class="path"></span>
+        <select id="mdqr-edit-file" class="file-picker" aria-label="File to edit" title="The document and the files it reads" hidden></select>
+        <span id="mdqr-edit-note" class="note" role="status"></span>
+        <input id="mdqr-edit-message" class="message" type="text" maxlength="500" placeholder="Version note"
+               aria-label="Version note (optional)" autocomplete="off">
+        <button id="mdqr-edit-save" type="button" title="Save as a new version (Cmd+S)" disabled>Save</button>
+        <button id="mdqr-edit-close" type="button" title="Stop editing (E)">Done</button>
+      </div>
+      <div id="mdqr-edit-banner" class="edit-banner" role="alert" hidden></div>
+      <div id="mdqr-editor" class="editor-host"></div>
+    </section>
     <main id="mdqr-document" class="document"></main>
     <section id="mdqr-source" class="source" aria-label="Source" hidden>
       <div class="source-bar">
         <span id="mdqr-source-path" class="path"></span>
         <span id="mdqr-source-note" class="note"></span>
+        <button id="mdqr-source-edit" type="button" title="Edit this file beside the preview (E)">Edit</button>
         <button id="mdqr-source-close" type="button" title="Back to the rendered document (Esc)">Back to document</button>
       </div>
       <pre id="mdqr-source-text" class="source-text"></pre>

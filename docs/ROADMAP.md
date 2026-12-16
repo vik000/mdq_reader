@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-15. R10 Dark mode (PR 91) and R11 Workspace layout (PR 96) merged to main. R12 Versions (with the new app icon, R12.7) built on branch `r12` (PRs 97-103, 105); final PR r12 -> main awaiting review and a Mac run. The Roadmap 2 doc uses this numbering (R8-R25).
+**Last update:** 2026-12-16. R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -19,7 +19,10 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R9 Activity bar and explorers | done | none |
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
-| R12 Versions | built on branch `r12`, review pending | none |
+| R12 Versions | done | none |
+| R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
+| R14 History inside packages | next (planned 2026-12-16) | none: mdq already opens packages with extra members |
+| R15 Block editor | planned | a public block outline with source spans |
 
 ## R1 features
 
@@ -180,4 +183,18 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12.10 Distinct activity bar icons: Projects = stacked layers, Explorer = hierarchy | done | | 0 |
 | R12.11 WebKit test fix: screenshots no longer trip the CSP (test only) | done | | 0 |
 | R12.12 WebKit test fix, second try: refusals logged by the test's own screenshots are ignored (test only) | done | | 0 |
+| **Total** | | | **0** |
+
+## R13 features (Roadmap 2: Source editing)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R13.1 Edit mode: a source editor (CodeMirror 6, vendored) beside the preview; a 4th view in the switcher (E) | done | | 0 |
+| R13.2 Live preview and problems: the unsaved text is compiled from memory as you type; problems underlined | done | | 0 |
+| R13.3 Save (Cmd+S) as a new version with a note; unsaved marker; drafts kept and offered back | done | | 0 |
+| R13.4 Watch files: live reload when a file changes on disk; with unsaved edits, keep mine or reload theirs | done | | 0 |
+| R13.5 Other files: edit the document's imports and data files in the same editor | done | | 0 |
+| R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | done | | 0 |
+| R13.7 Packages: edit a package member and save the package | done (plain packages; encrypted stay read-only) | | 0 |
+| R13.8 Gate: full suite, security review, docs | done | | 0 |
 | **Total** | | | **0** |

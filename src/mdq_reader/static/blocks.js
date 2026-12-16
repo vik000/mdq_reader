@@ -15,7 +15,9 @@
 // typing in it); a checklist's boxes are ticked on the blocks.
 // R15.6: a selected table has a table bar (rows, columns, alignment, header, sort); a click picks a cell, a double
 // click (or Enter on a picked cell) types in it, Tab goes on to the next cell.
-import { blocks } from "./api.js";
+// R15.7: "[[" in a text box, or Cmd+K, opens the link menu (the project's documents; a web address); an image dropped
+// or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
+import { blocks, copyFile, tree } from "./api.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -31,7 +33,7 @@ const TOOLS = [
   { label: "B", name: "Bold (Cmd+B)", run: (t) => wrap(t, "**") },
   { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
   { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
-  { label: "Link", name: "Link (Cmd+K)", run: (t) => link(t) },
+  { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
   { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
   { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
   { label: "H3", name: "Heading 3", run: (t) => heading(t, 3) },
@@ -42,7 +44,7 @@ const TOOLS = [
 ];
 
 // Cmd (Ctrl) + key in the text box
-const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`"), k: (t) => link(t) };
+const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
 
 /** Put `mark` around the selection (or take it away if it is there already). */
 function wrap(t, mark) {
@@ -208,6 +210,37 @@ const TURN_INTO = [
   { label: "Quote", run: (t) => prefix(t, "> ") },
 ];
 
+// R15.7 paths, as written in links: relative to the document's folder
+function folderOf(path) {
+  return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+}
+
+/** `to` (root-relative) as written in a link from document `from` ("../notes/a.md"). */
+export function relativePath(from, to) {
+  const base = folderOf(from).split("/").filter(Boolean);
+  const target = to.split("/");
+  let same = 0;
+  while (same < base.length && same < target.length - 1 && base[same] === target[same]) same++;
+  return [...base.slice(same).map(() => ".."), ...target.slice(same)].join("/");
+}
+
+/** A link destination: in <...> when it has spaces or brackets (Markdown would end it there). */
+function destination(path) {
+  return /[\s()<>]/.test(path) ? `<${path.replace(/[<>]/g, "")}>` : path;
+}
+
+const IMAGE_TYPES = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
+  "image/avif": ".avif", "image/svg+xml": ".svg" };
+
+/** The image files among dropped or pasted files, each with a name the reader serves (/doc/ by extension). */
+function imageFiles(list) {
+  return [...(list || [])].filter((f) => f.type in IMAGE_TYPES).map((f) => {
+    const ext = IMAGE_TYPES[f.type];
+    const name = /\.[a-z0-9]{2,5}$/i.test(f.name || "") ? f.name : `${f.name || "Pasted image"}${ext}`;
+    return { file: f, name: name.replace(/[/\\]/g, "-") };
+  });
+}
+
 /** R15.2: is `text` a blank line? */
 function blank(text) {
   return text.trim() === "";
@@ -219,7 +252,7 @@ function blank(text) {
  * R15.2: `editor` is the source editor (static/editor.js) the edits go to; `onChanged()` runs after each block edit,
  * `onNote(text)` says why an edit was not made.
  */
-export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {} } = {}) {
+export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {} } = {}) {
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
@@ -284,9 +317,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       button.setAttribute("aria-label", tool.name);
       button.addEventListener("mousedown", (e) => e.preventDefault()); // the text box keeps the focus
       button.addEventListener("click", () => {
+        input.focus();
+        if (!tool.run) {
+          linkMenu({ web: true });
+          return;
+        }
         tool.run(input);
         typed();
-        input.focus();
       });
       bar.append(button);
     }
@@ -300,6 +337,27 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (start === null && input.value) typed(); // a block from the menu: in the file at once
     input.addEventListener("input", typed);
     input.addEventListener("keydown", textKey);
+    input.addEventListener("paste", (e) => { // R15.7: an image pasted is copied next to the document and linked
+      const images = imageFiles(e.clipboardData?.files);
+      if (!images.length) return;
+      e.preventDefault();
+      addImages(images).then((text) => {
+        if (!text || active?.input !== input) return;
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        typed();
+      });
+    });
+    input.addEventListener("drop", (e) => {
+      const images = imageFiles(e.dataTransfer?.files);
+      if (!images.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      addImages(images).then((text) => {
+        if (!text || active?.input !== input) return;
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        typed();
+      });
+    });
     input.addEventListener("blur", () => {
       setTimeout(() => {
         if (active?.input === input && !el.contains(document.activeElement)
@@ -323,7 +381,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       active.end = active.start + lines.length - 1;
     }
     fit(active.input);
-    slash();
+    liveMenus();
   }
 
   /** Put `lines` in the file after line `after`, one blank line from the blocks around them. Returns their first
@@ -588,6 +646,30 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (cellAt.typing) typeInCell(el);
   }
 
+  // --- R15.7 images: copied next to the document (never over a file: "name 2.png"), then linked ----------------
+
+  /** Copy `images` into the document's folder; resolves to their Markdown ("![name](path)", one per line), or "" */
+  async function addImages(images) {
+    const doc = host.dataset.shown || "";
+    if (!writable()) return "";
+    if (/\.mdq(\.age)?\//i.test(doc)) {
+      onNote("Images cannot be added inside a package yet: add them to the package's folder first");
+      return "";
+    }
+    const lines = [];
+    for (const { file, name } of images) {
+      try {
+        const copied = await copyFile(folderOf(doc), name, file);
+        const alt = name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "");
+        lines.push(`![${alt}](${destination(relativePath(doc, copied.path))})`);
+        onNote(copied.renamed ? `Image added as ${copied.path} (the name was taken)` : `Image added: ${copied.path}`);
+      } catch (err) {
+        onNote(`Image not added: ${err.message}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
   let dragged = null; // the block element being dragged
 
   /** The handle: click for the block menu, drag to move the block. */
@@ -630,6 +712,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   }
 
   host.addEventListener("dragover", (e) => {
+    if (!dragged && e.dataTransfer?.types.includes("Files")) { // R15.7: an image from outside
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      return;
+    }
     const target = dropTarget(e);
     for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
     if (!target) return;
@@ -639,6 +726,25 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   });
 
   host.addEventListener("drop", (e) => {
+    if (!dragged && e.dataTransfer?.files?.length) { // R15.7: images dropped on a block go after it (else at the end)
+      e.preventDefault();
+      const images = imageFiles(e.dataTransfer.files);
+      if (!images.length) {
+        onNote("Only images can be dropped here (PNG, JPEG, GIF, WebP, AVIF, SVG)");
+        return;
+      }
+      const block = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
+      const after = block && !block.closest(".typing") ? Number(block.dataset.end) : lastLine();
+      addImages(images).then((text) => {
+        if (!text) return;
+        const start = insertAfter(after, text.split("\n"));
+        if (start !== null) {
+          selectedLine = start;
+          onChanged();
+        }
+      });
+      return;
+    }
     const target = dropTarget(e);
     if (!target) return;
     e.preventDefault();
@@ -715,6 +821,57 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return true;
   }
 
+  /** The menus that follow typing: "/" alone (insert), "[[" before the cursor (link). */
+  function liveMenus() {
+    if (!active) return;
+    const t = active.input;
+    const before = t.value.slice(0, t.selectionStart);
+    const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
+    if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
+    else slash();
+  }
+
+  /** R15.7 the link menu: the project's documents (filtered by `query`), and with Cmd+K a web address. A pick
+   *  replaces `from`..cursor (the "[[" typed) or the selection with the link. */
+  let linkRequest = 0;
+  async function linkMenu({ query = "", from = null, web = false } = {}) {
+    if (!active) return;
+    const box = active;
+    const mine = ++linkRequest;
+    let entries = [];
+    try {
+      entries = (await tree()).entries;
+    } catch {
+      entries = [];
+    }
+    if (mine !== linkRequest || active !== box) return;
+    const doc = host.dataset.shown || "";
+    const q = query.toLowerCase();
+    const items = entries.filter((e) => (e.kind === "doc" || e.kind === "package") && e.path !== doc
+      && e.path.toLowerCase().includes(q)).slice(0, 50).map((e) => ({ label: e.path, path: e.path }));
+    if (web) items.unshift({ label: "Web address…", web: true });
+    if (!items.length) {
+      if (menu?.slash) closeMenu();
+      return;
+    }
+    const t = box.input;
+    const start = from ?? t.selectionStart;
+    const end = t.selectionEnd;
+    const label = from === null ? t.value.slice(start, end) : "";
+    showMenu(t, items, (item) => {
+      if (active !== box) return;
+      t.focus();
+      t.setSelectionRange(start, end);
+      if (item.web) {
+        link(t);
+      } else {
+        const rel = relativePath(doc, item.path);
+        t.setRangeText(`[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
+      }
+      typed();
+    }, { slash: true, label: "Link to" });
+  }
+
   /** "/" typed alone in a text box (maybe with a word after it): the menu, filtered by the word. */
   function slash() {
     const m = active && /^\/([\w ]{0,20})$/.exec(active.input.value);
@@ -763,6 +920,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.stopPropagation();
       closeText();
       host.focus();
+      return;
+    }
+    if (mod && !e.altKey && !e.shiftKey && key === "k") {
+      e.preventDefault(); // R15.7: the link menu (a document of the project, or a web address)
+      linkMenu({ web: true });
       return;
     }
     const shortcut = mod && !e.altKey && !e.shiftKey ? SHORTCUTS[key] : undefined;
@@ -892,7 +1054,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       pickCell(table, cell);
       return;
     }
-    if (target?.closest("a[href]")) e.preventDefault(); // links are followed from the document (R15.7 edits them)
+    const anchor = target?.closest("a[href]");
+    if (anchor) {
+      e.preventDefault(); // a click selects the block; Cmd+click follows the link (R15.7)
+      if (e.metaKey || e.ctrlKey) {
+        onFollow(anchor);
+        return;
+      }
+    }
     const el = target?.closest("[data-mdq-block]");
     if (!el || !host.contains(el)) return;
     if (el.classList.contains("selected") && !target.closest("a[href]")) openText(el); // R15.3: a second click

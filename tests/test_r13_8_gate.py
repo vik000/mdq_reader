@@ -129,5 +129,5 @@ def test_an_editing_session(serve, open_page, project):
     member = zipfile.ZipFile(io.BytesIO((project / "report.mdq").read_bytes())).read("document.md").decode()
     assert "Added in the reader." in member
     index = json.loads((project / ".mdq-reader/versions/report.mdq/index.json").read_text())
-    assert len(index["entries"]) == 2
+    assert len(index["entries"]) == 1  # R14 (edited on purpose): the original; the versions are in the package
     assert w.errors == []

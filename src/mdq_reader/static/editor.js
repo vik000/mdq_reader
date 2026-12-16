@@ -62,7 +62,8 @@ export function initEditor({ path: pathEl, note: noteEl, host }, { onChange = ()
     file = { path: answer.path, sha256: answer.sha256, text: answer.text, separator: separator || "\n",
       editable: reason === null };
     pathEl.textContent = answer.path;
-    noteEl.textContent = reason ? `Read-only: ${reason}` : "";
+    // R14.4: saving an encrypted package re-encrypts it; with an identity, to that identity only
+    noteEl.textContent = reason ? `Read-only: ${reason}` : (answer.save_warning || "");
     frame.classList.toggle("readonly", reason !== null);
     handle = cm.createEditor(frame, {
       root: shadow, text: answer.text, lineSeparator: file.separator, readOnly: reason !== null, label: `Source of ${answer.path}`,

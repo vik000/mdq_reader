@@ -31,6 +31,7 @@ from mdq_reader.host.mdq_adapter import (
     compile_file,
     open_package,
 )
+from mdq_reader.host.package_writer import READER_DIR
 
 __all__ = ["MAX_PACKAGE_BYTES", "MAX_PASSPHRASE", "PACKAGE_SUFFIXES", "BadKey", "Credential", "Located", "MemberInfo",
            "PackageStore", "PackageView", "compile_document", "is_package_file", "looks_like_package",
@@ -337,6 +338,8 @@ def package_view(store: PackageStore, path: str) -> PackageView | None:
         return PackageView(where.package, "", "locked" if locked else "broken",
                            locked or where.package.lower().endswith(".mdq.age"), problem=opened.message,
                            key=cred.kind if cred else None)
-    files = tuple(MemberInfo(n, _kind(n), len(opened.read(n) or b"")) for n in opened.files)
+    # R14: the reader's own data (the package's history) is not one of the package's files
+    files = tuple(MemberInfo(n, _kind(n), len(opened.read(n) or b"")) for n in opened.files
+                  if not n.startswith(READER_DIR))
     return PackageView(opened.path, where.member or opened.entrypoint, "open", opened.encrypted, dict(opened.manifest),
                        files, dict(opened.requests), key=cred.kind if cred and opened.encrypted else None)

@@ -63,7 +63,7 @@ export function renderDocument(path = null, mode = "rich", { inputs = {}, valuat
 }
 
 /** The text of a document or data file under the root, for the source view.
- *  Resolves to {path, text, truncated, diagnostics, sha256, editable, read_only_reason}; `sha256` is the whole
+ *  Resolves to {path, text, truncated, diagnostics, sha256, editable, read_only_reason, save_warning}; `sha256` is the whole
  *  file's hash for saveFile (null if it cannot be saved on its own); `text` is null (and diagnostics say why) if it
  *  can't be shown; R13.1: `editable` is false (and `read_only_reason` says why) unless `text` is the file exactly. */
 export function source(path) {
@@ -132,6 +132,22 @@ export function versions(path) {
  *  | binary. */
 export function compareVersions(path, a, b) {
   return call("POST", "/api/versions/compare", { path, a, b });
+}
+
+/** R14.5: encrypt the history of the package `path` is in with its own passphrase. `base`: the package's hash from
+ *  versions() (409 if it changed). Resolves to {path, sha256, members}. */
+export function encryptHistory(path, passphrase, base) {
+  return call("POST", "/api/packages/history/encrypt", { path, passphrase, base });
+}
+
+/** R14.5: give the passphrase of the package's encrypted history (kept in the server's memory only). */
+export function unlockHistory(path, passphrase) {
+  return call("POST", "/api/packages/history/unlock", { path, passphrase });
+}
+
+/** R14.3: write a copy of the package `path` is in, without its history, beside it. Resolves to {path, renamed}. */
+export function sharePackage(path) {
+  return call("POST", "/api/packages/share", { path });
 }
 
 /** R12.5: write version `version` of the file `path` is saved in back as a NEW version. `base`: the file's sha256

@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R14 History inside packages built on branch `r14` (R14.0-R14.12: history inside the package, versions from it, share without history, save encrypted packages, encrypted history; then, from Victor's testing, view modes and the files a document reads). Before that: R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -21,7 +21,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
 | R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
-| R14 History inside packages | next (planned 2026-12-16) | none: mdq already opens packages with extra members |
+| R14 History inside packages | done on branch `r14` (stacked on `r13`), review pending (final PR to main) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | planned | a public block outline with source spans |
 
 ## R1 features
@@ -197,4 +197,23 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13.6 Files pane (page + icon): New file (Cmd+Option+N) and New project (Cmd+Shift+N) | done | | 0 |
 | R13.7 Packages: edit a package member and save the package | done (plain packages; encrypted stay read-only) | | 0 |
 | R13.8 Gate: full suite, security review, docs | done | | 0 |
+| **Total** | | | **0** |
+
+## R14 features (Roadmap 2: History inside packages)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R14.0 Plan, history format; mdq pinned to E8.1g (public encrypt) | done | | 0 |
+| R14.1 History inside the package: every member save is recorded in `.mdq-reader/history/<member>.json` in the ZIP | done | | 0 |
+| R14.2 Versions tab, compare and restore from the package's own history | done | | 0 |
+| R14.3 Share without history: a clean copy beside the package | done | | 0 |
+| R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | done | | 0 |
+| R14.5 Encrypt the history of a plain package (its own passphrase) | done | | 0 |
+| R14.6 Gate: full suite, security review, docs | done | | 0 |
+| R14.7 Fixes from the Mac run: a slow (encrypted) save is not "changed on disk"; stale app builds fail clearly | done | | 0 |
+| R14.8 View modes: a centred segmented switch (Rendered, MD native, Source), an edit lock and a split view | done | | 0 |
+| R14.9 Inserted files: the Data tab lists the files a document reads, to show or edit each | done | | 0 |
+| R14.10 Split from Source: the switch names the main (left) pane; split adds the rendered page beside it | done | | 0 |
+| R14.11 The split stays on across views; only its button turns it off | done | | 0 |
+| R14.12 mdq re-pinned to master 88993f4 (PR 5 merged) | done | | 0 |
 | **Total** | | | **0** |

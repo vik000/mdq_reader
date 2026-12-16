@@ -1,6 +1,7 @@
 """Versions of the files the reader writes (R12.1): the original is kept, every save is a new version.
 
-Nothing in the reader writes a project file except through `VersionStore.save`, so no write can skip this:
+Nothing in the reader writes a project file except through `VersionStore.save` (or, for a package that keeps its
+own history inside it, `VersionStore.write`, R14), so no write can skip this:
 
 - The first time a file is about to change, its bytes are copied to `original`, once. That copy is never
   rewritten or deleted (it is made read-only too).
@@ -55,7 +56,8 @@ from pathlib import Path, PurePosixPath
 from mdq_reader.host.project import SOURCE_SUFFIXES
 
 __all__ = ["CHECKPOINT", "MAX_SAVE_BYTES", "ORIGINAL", "VERSIONS_DIR", "History", "Version", "VersionError",
-           "VersionStore", "apply_patch", "make_patch", "sha256", "versions_folder"]
+           "VersionStore", "apply_patch", "check_entries", "make_patch", "next_id", "sha256",
+           "versions_folder"]
 
 VERSIONS_DIR = ".mdq-reader/versions"
 ORIGINAL = "original"
@@ -146,6 +148,41 @@ def _no_links(root: Path, rel: str) -> bool:
         if not here.exists():
             return True
     return True
+
+
+def check_entries(entries: object, extra: frozenset[str] = frozenset()) -> list[Version]:
+    """The versions listed by `entries` (an index's "entries"), oldest first. ValueError if they are malformed:
+    wrong keys (an entry may also have keys from `extra`, which the caller checks), wrong values, the original not
+    first, numbers out of order, or a diff where a whole copy must be (R12.8). Used by the project's history (R12)
+    and by the history inside a package (R14)."""
+    if not isinstance(entries, list):
+        raise ValueError("no list of entries")  # noqa: TRY004 (damaged data, not a programming error)
+    out: list[Version] = []
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or not (_KEYS <= set(e) <= _KEYS | {"stored"} | extra):
+            raise ValueError("an entry has the wrong keys")
+        vid, at, size, sha, note = e["id"], e["at"], e["size"], e["sha256"], e["note"]
+        stored = e.get("stored", "full")
+        if stored not in ("full", "diff") or (stored == "diff" and (vid == ORIGINAL or i == len(entries) - 1)):
+            raise ValueError("only versions between the original and the latest can be diffs")
+        if not (isinstance(at, str) and isinstance(note, str) and isinstance(sha, str) and _SHA.fullmatch(sha)
+                and isinstance(size, int) and not isinstance(size, bool) and size >= 0):
+            raise ValueError("an entry has a wrong value")
+        if (vid == ORIGINAL) != (i == 0) or (vid != ORIGINAL and not (isinstance(vid, str) and _ID.fullmatch(vid))):
+            raise ValueError("the original must come first, then v0001...")
+        version = Version(vid, at, size, sha, note[:500], stored)
+        if out and version.number <= out[-1].number:
+            raise ValueError("versions out of order")
+        out.append(version)
+    return out
+
+
+def next_id(versions: list[Version]) -> str:
+    """The id of the version after `versions` (`v0001` after the original alone)."""
+    number = versions[-1].number + 1 if versions else 1
+    if number > MAX_VERSIONS:
+        raise VersionError("MDQ_READER_TOO_MANY_VERSIONS", f"more than {MAX_VERSIONS} versions", status=409)
+    return f"v{number:04d}"
 
 
 def _fsync_dir(folder: Path) -> None:
@@ -307,25 +344,7 @@ class VersionStore:
                 raise ValueError("wrong keys")
             if data["version"] != 1 or data["file"] != rel or not isinstance(data["entries"], list):
                 raise ValueError("wrong version or file")
-            out: list[Version] = []
-            for i, e in enumerate(data["entries"]):
-                if not isinstance(e, dict) or set(e) not in (_KEYS, _KEYS | {"stored"}):
-                    raise ValueError("an entry has the wrong keys")
-                vid, at, size, sha, note = e["id"], e["at"], e["size"], e["sha256"], e["note"]
-                stored = e.get("stored", "full")
-                if stored not in ("full", "diff") or (stored == "diff" and (vid == ORIGINAL or i == len(
-                        data["entries"]) - 1)):
-                    raise ValueError("only versions between the original and the latest can be diffs")
-                if not (isinstance(at, str) and isinstance(note, str) and isinstance(sha, str) and _SHA.fullmatch(sha)
-                        and isinstance(size, int) and not isinstance(size, bool) and size >= 0):
-                    raise ValueError("an entry has a wrong value")
-                if (vid == ORIGINAL) != (i == 0) or (vid != ORIGINAL and not (isinstance(vid, str)
-                                                                              and _ID.fullmatch(vid))):
-                    raise ValueError("the original must come first, then v0001...")
-                version = Version(vid, at, size, sha, note[:500], stored)
-                if out and version.number <= out[-1].number:
-                    raise ValueError("versions out of order")
-                out.append(version)
+            out = check_entries(data["entries"])
         except (OSError, UnicodeDecodeError, ValueError) as e:
             raise VersionError("MDQ_READER_BAD_VERSIONS", f"{damaged}: {e}", status=409) from None
         return out
@@ -452,14 +471,7 @@ class VersionStore:
                 raise VersionError("MDQ_READER_BAD_VERSIONS", "a symbolic link appeared in the history's path",
                                    status=409)
             if not versions:
-                # The first change: keep the original. If a crashed save already copied it, that copy is kept.
-                kept = folder / ORIGINAL
-                if kept.is_file() and not kept.is_symlink():
-                    old = kept.read_bytes()
-                    versions.append(Version(ORIGINAL, self.clock(), len(old), sha256(old), "before the first change"))
-                    self._store(rel, versions)
-                else:
-                    self._add(rel, folder, versions, ORIGINAL, current, "before the first change")
+                self._keep_original(rel, folder, versions, current)
             elif versions[-1].sha256 != now:
                 # Changed by another program since the reader's last version: keep those bytes too.
                 self._add(rel, folder, versions, self._next(versions), current, "changed outside the reader")
@@ -467,6 +479,43 @@ class VersionStore:
             # beside it, same file system, so the rename is atomic), then the index.
             return self._add(rel, folder, versions, self._next(versions), data, note[:500], before_listing=lambda:
                              _write_atomic(file, data, file.stat().st_mode & 0o7777, SAVE_TEMP_PREFIX))
+
+    def _keep_original(self, rel: str, folder: Path, versions: list[Version], current: bytes) -> None:
+        """The first change: keep the original. If a crashed save already copied it, that copy is kept."""
+        kept = folder / ORIGINAL
+        if kept.is_file() and not kept.is_symlink():
+            old = kept.read_bytes()
+            versions.append(Version(ORIGINAL, self.clock(), len(old), sha256(old), "before the first change"))
+            self._store(rel, versions)
+        else:
+            self._add(rel, folder, versions, ORIGINAL, current, "before the first change")
+
+    def write(self, path: str, data: bytes, *, base: str) -> str:
+        """R14: write `data` as the new content of `path` WITHOUT adding a version to the project's history: for a
+        package, which keeps its own history inside it. The first change still keeps the original here (the R12
+        guarantee: the reader never loses what it found); later writes add nothing. Same checks as `save` (409 if
+        the file changed since `base`), same crash safety. Returns the new SHA-256."""
+        if len(data) > MAX_SAVE_BYTES:
+            raise VersionError("MDQ_READER_TOO_BIG", f"bigger than {MAX_SAVE_BYTES // (1024 * 1024)} MiB", status=413)
+        rel = _clean(path)
+        with self._lock:
+            file = self.target(rel)
+            current = self._read_current(file)
+            now = sha256(current)
+            if base != now:
+                raise VersionError("MDQ_READER_CHANGED_ON_DISK",
+                                   f"{rel} has changed on disk since it was opened: nothing was written",
+                                   status=409, current=now)
+            versions = self._load(rel)
+            if not versions:
+                folder = self._folder(rel)
+                folder.mkdir(parents=True, exist_ok=True)
+                if not _no_links(self.root, versions_folder(rel)):
+                    raise VersionError("MDQ_READER_BAD_VERSIONS", "a symbolic link appeared in the history's path",
+                                       status=409)
+                self._keep_original(rel, folder, versions, current)
+            _write_atomic(file, data, file.stat().st_mode & 0o7777, SAVE_TEMP_PREFIX)
+        return sha256(data)
 
     def restore(self, path: str, vid: str, *, base: str | None) -> Version:
         """Write version `vid` (the original included) back as a NEW version. Nothing is deleted or rewritten."""
@@ -477,7 +526,4 @@ class VersionStore:
 
     @staticmethod
     def _next(versions: list[Version]) -> str:
-        number = versions[-1].number + 1 if versions else 1
-        if number > MAX_VERSIONS:
-            raise VersionError("MDQ_READER_TOO_MANY_VERSIONS", f"more than {MAX_VERSIONS} versions", status=409)
-        return f"v{number:04d}"
+        return next_id(versions)

@@ -566,6 +566,7 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             "version": shown_version,  # R12.3: the older version shown, or None (the document as it is now)
             # R13.4: what to watch for changes on disk, with each file's hash now (the page's starting point)
             "files": {f: fingerprints.of(f) for f in outcome.files},
+            "uses": list(outcome.uses),  # R14.9: the files it imports, embeds and reads data from
         }
         if outcome.markdown is None:
             return {"path": path, "html": "", "diagnostics": [asdict(d) for d in (*outcome.diagnostics, *notes)],

@@ -5,6 +5,7 @@ changes this file alone.
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -84,6 +85,9 @@ class Outcome:
     # R13.4: the files compiling it read or looked for (root-relative; a package's own path for a package), so the
     # page knows which files to watch for changes on disk
     files: tuple[str, ...] = ()
+    # R14.9: the files compiling it really read, other than the document itself (root-relative; package members as
+    # `<package>/<member>`): what it imports, embeds and reads data from, listed in the Data tab
+    uses: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -232,10 +236,14 @@ class _Recorded:
     def __init__(self, base: object) -> None:
         self._base = base
         self.paths: list[str] = []
+        self.found: list[str] = []  # R14.9: the paths that were there
 
     def read(self, path: str) -> bytes | None:
         self.paths.append(path)
-        return self._base.read(path)  # type: ignore[attr-defined]
+        data: bytes | None = self._base.read(path)  # type: ignore[attr-defined]
+        if data is not None:
+            self.found.append(path)
+        return data
 
 
 def _prefixed(d: Diagnostic, prefix: str) -> Diagnostic:
@@ -288,12 +296,21 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
         fs = _Replaced(fs, replaced)
     recorder = _Recorded(fs)
     if package is None:
-        fs = recorder  # a package is mdq's own file system (it checks the package's members): not wrapped
+        fs = recorder
+    else:
+        # A package stays mdq's own file system (mdq reads its manifest and checks its members), so it is not wrapped.
+        # R14.9: a copy of it reads through the recorder instead, to know which members the document used.
+        fs = copy.copy(fs)
+        fs.read = recorder.read  # type: ignore[attr-defined]
 
     def read() -> tuple[str, ...]:
         if package is not None:
             return (package.path,)  # its members change only when the package file does
         return tuple(dict.fromkeys((entry, *recorder.paths)))
+
+    def uses() -> tuple[str, ...]:
+        return tuple(prefix + f for f in dict.fromkeys(recorder.found)
+                     if f != entry and not f.startswith(".mdq-reader/"))
 
     declarations = _declarations(entry, fs)
     specs = _host_inputs(declarations, inputs or {})
@@ -301,7 +318,7 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
     sources = _sources(declarations, entries)
     typed, problems = _typed_inputs(specs, inputs or {})
     if problems:
-        return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused, files=read())
+        return Outcome(None, problems, profile, inputs=specs, sources=sources, unused=unused, files=read(), uses=uses())
     try:
         result = mdq.compile(entry, fs, profile=profile, allow_plaintext=package is not None and package.encrypted, inputs=typed or None,
                              calc_blocks="keep" if show_calc else "remove",
@@ -312,8 +329,9 @@ def compile_file(root: str | os.PathLike[str], path: str | PurePath, *, rich: bo
         d = _prefixed(_diagnostic(e, bool(observations), bool(entries)), prefix)
         if d.hint == CHANGED_HINT:
             sources = tuple(_changed(s) if f"'{s.name}'" in d.message else s for s in sources)
-        return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused, files=read())
-    return Outcome(result.markdown, (), profile, _data(result, prefix), specs, sources, unused, files=read())
+        return Outcome(None, (d,), profile, inputs=specs, sources=sources, unused=unused, files=read(), uses=uses())
+    return Outcome(result.markdown, (), profile, _data(result, prefix), specs, sources, unused, files=read(),
+                   uses=uses())
 
 
 @cache

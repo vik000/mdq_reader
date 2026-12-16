@@ -2,6 +2,7 @@
 // All backend access goes through api.js.
 import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, tree } from "./api.js";
 import { showData } from "./data.js";
+import { usesSection } from "./uses.js";
 import { enhance } from "./rich.js";
 import { onSettingsSaved, showSettings } from "./settings.js";
 import { sourcesSection } from "./sources.js";
@@ -772,6 +773,15 @@ function editable(path) {
   return Boolean(path) && !hidden(path) && (path === editor.file()?.path || editableFiles().includes(path));
 }
 
+/** R14.9: the Data tab's "Files it reads": show one (in the editor while editing) or edit it. */
+function usesFor(result) {
+  return usesSection(result, {
+    onShow: (path) => (editing && editable(path) ? editAt(path) : openSource(path)),
+    onEdit: (path) => editAt(path),
+    canEdit: editable,
+  });
+}
+
 /** Open `path` in the editor (if it is not shown yet) and put the cursor at `line`, `column`. */
 async function editAt(path, line = null, column = null) {
   if (!editing) await openEdit(path);
@@ -1051,7 +1061,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
       onApply: (values) => applyInputs(shownPath, values),
       onOpenSource: (path, line) => (editing && editable(path) ? editAt(path, line) : openSource(path, line)),
       onValuation: setValuation,
-      extra: [packageSection, sourcesSection],
+      extra: [usesFor, packageSection, sourcesSection],
     });
     const needs = result.needs_inputs || [];
     const refresh = result.needs_refresh || [];

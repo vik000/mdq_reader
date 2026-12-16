@@ -2079,3 +2079,16 @@ update the roadmap and proceed", 2026-12-16).
 - Placed inside R14 (like R12.7-R12.12) so later epics keep their numbers.
 - Tests edited on purpose: `test_r11_2_top_bar.py` (the bar's buttons; the loop test became a pick test),
   `test_r13_1_edit_mode.py` (markup icon, the loop through Edit became the lock, Done -> Lock keeps the source).
+
+## R14.9 Files it reads
+- Victor (2026-12-16): the Data tab should show the files a document inserts, to edit each. The sample he tried
+  (`report.mdq`) only links its sections, so nothing was inserted; `02-team-handbook` and the recipe in
+  `11-package-shelf` embed files.
+- The list is what mdq really read while compiling (the adapter's recorder notes the paths that were found), not
+  a second parse of the document. In a package, mdq's PackageFS must stay a PackageFS (mdq reads the manifest
+  through it), so a shallow copy of it reads through the recorder; the package itself is still watched as one
+  file. When compiling stops early (an input missing) the list is empty.
+- Kinds come from the file name: document, data, picture, metadata (`*.meta.yaml`), settings (`.mdq.yaml`), file.
+  Documents first, settings last. Names are shown from the document's folder; the whole path is the tooltip.
+- A click shows the file's source (the editor while editing); Edit opens it in the editor (when it can be edited
+  here: R13.5's rule).

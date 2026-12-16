@@ -70,6 +70,7 @@ from mdq_reader.host.mdq_adapter import (
     age_decrypt,
     age_encrypt,
     age_recipients,
+    bibliography,
     check_policy_layer,
     declared_sources,
     document_policy,
@@ -140,6 +141,14 @@ class BlocksRequest(BaseModel):
     # the editor's text, as it is now (unsaved edits included); nothing is written
     text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
     mode: Literal["rich", "plain"] = "rich"
+
+
+class BibliographyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R17.5: the document whose bibliography is listed (root-relative), and its text as being edited (optional)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
 
 
 class FingerprintsRequest(BaseModel):
@@ -703,6 +712,17 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                        "longer be able to open it.")
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
                 "sha256": sha, "editable": why is None, "read_only_reason": why, "save_warning": warning}
+
+    @app.post("/api/bibliography")
+    def bibliography_list(req: BibliographyRequest) -> dict[str, object]:
+        """R17.5: the entries the document can cite (the citation picker), from the bibliographies its metadata
+        declares; with `text`, its unsaved text is the document. Read-only; a problem comes with no entries."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        entries, problem = bibliography(root, path, _package(path), req.text)
+        return {"path": path, "entries": [asdict(e) for e in entries],
+                "problem": asdict(problem) if problem else None}
 
     @app.post("/api/blocks")
     def blocks(req: BlocksRequest) -> dict[str, object]:

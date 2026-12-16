@@ -263,6 +263,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.2 Maths: `/maths` and `$$` open the side editor (templates, KaTeX preview, the error kept as text); `$` in the toolbar for inline maths | done | | 0 |
 | R17.3 Diagrams: `/diagram` from a template (flowchart, sequence, state); preview drawn as an image, errors shown | done | | 0 |
 | R17.4 Footnotes: the toolbar inserts `[^n]` and its note in one change; a click on the number shows the note; a number deleted offers to delete its note | done | | 0 |
-| R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | todo | | 1 |
+| R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | done | | 0 |
 | R17.6 Embeds and table of contents: `/embed` picks a document and heading; the embed is a card (Open, Change heading, Unembed); `/toc` | todo | | 1 |
 | R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | todo | | 1 |

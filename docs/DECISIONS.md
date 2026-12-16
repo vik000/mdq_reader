@@ -2520,3 +2520,19 @@ update the roadmap and proceed", 2026-12-16).
   it; the file keeps its final line ending.
 - mdq refuses a number without a note when it compiles (the document shows the problem): the popover's Add note fixes
   it. A note without a number is allowed by mdq (G38) and stays.
+
+## R17.5 Citations
+- `POST /api/bibliography {path, text?}` lists the entries the document can cite: mdq's `bibliography()` (mdq PR 7,
+  E8.1i) through the adapter, with the document's unsaved text in place of the file (a folder document; a package
+  member is read from the package). Read-only. A missing or malformed bibliography answers no entries and the problem.
+- `[@` typed in a text box, or `/cite` (the Citation item writes `[@]` and opens the picker), lists the entries:
+  "Label year · title", filtered by every word typed after `[@` against key, label, authors, title, container and
+  year (at most 50). A locator field under the list (also filled by what follows a comma: `[@knuth, p. 12`). Enter,
+  Tab or a click writes `[@key]` or `[@key, locator]` in place of what was typed (and of the `]` the menu item
+  brought). A locator loses `[`, `]` and line breaks, which would end the citation.
+- The picker never offers a key that is not in the bibliography. A typed one is marked on the surface (wavy red,
+  "@x is not in the bibliography"); mdq's compile reports it (MDQ_UNRESOLVED_REFERENCE) in the problems list, as
+  before. Known citations show their entry as a tooltip. Marks are DOM nodes made from text.
+- The page reads the bibliography once per document and front matter (a cache keyed by both): typing elsewhere does
+  not ask again. A bibliography file changed on disk is read again when the document is opened again.
+- No bibliography: the status bar says how to declare one (`bibliography: refs.bib` in the front matter).

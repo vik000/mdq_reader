@@ -34,7 +34,10 @@
 // R17.4: Add a footnote (¹) in the text box's toolbar puts [^n] at the cursor and its note at the end of the document, as
 // one change. A footnote number on the surface opens its note in a popover (edit it there); a number deleted while
 // its note stays offers to delete the note.
-import { blocks, copyFile, tree } from "./api.js";
+// R17.5: "[@" in a text box, or /cite, opens the citation picker over the document's bibliography (searched by
+// author, title, year or key) with a locator field; a citation on the surface shows its entry, or that its key is
+// not in the bibliography.
+import { bibliography, blocks, copyFile, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
@@ -277,6 +280,7 @@ const INSERTS = [
   { label: "Columns (3)", keys: "columns layout three 3", text: columnsText(3) },
   { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
+  { label: "Citation", keys: "cite citation reference bibliography source", text: "[@§]" }, // R17.5
 ];
 
 // R17.2: maths templates, put at the cursor of the side editor ("§": where the cursor goes)
@@ -329,6 +333,29 @@ export function noteLines(id, text) {
   const parts = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
   if (parts.some((l) => l.trim() === "")) return { error: "A blank line would end the note: remove it" };
   return { lines: [`[^${id}]: ${parts[0]}`.trimEnd(), ...parts.slice(1).map((l) => `    ${l}`)] };
+}
+
+// --- R17.5 citations --------------------------------------------------------------------------------------------
+
+const CITE = /\[@([^\]\s,;]{1,200})(?:\s*,\s*([^\]\n]{0,200}))?\]/g;
+
+/** The entries matching `query` (every word in the key, label, authors, title or year), at most 50. */
+export function citeMatches(entries, query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (e) => [e.key, e.label, e.year || "", e.title || "", e.container || "",
+    ...e.authors.map(([f, g]) => `${f} ${g}`)].join(" ").toLowerCase();
+  return entries.filter((e) => words.every((w) => hay(e).includes(w))).slice(0, 50);
+}
+
+/** `[@key]`, or `[@key, locator]` (a locator loses brackets and line breaks, which would end the citation). */
+export function citation(key, locator = "") {
+  const loc = locator.replace(/[\[\]\r\n]/g, " ").replace(/\s+/g, " ").trim();
+  return loc ? `[@${key}, ${loc}]` : `[@${key}]`;
+}
+
+/** How an entry is listed: "Knuth 1984 · Literate Programming". */
+export function citeLabel(e) {
+  return `${e.label || e.key} ${e.year || "n.d."}${e.title ? ` · ${e.title}` : ""}`;
 }
 
 function matching(query) {
@@ -1711,7 +1738,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   }
 
   function moveMenu(step) {
-    const options = [...menu.el.children];
+    const options = [...menu.el.querySelectorAll('[role="option"]')]; // R17.5: the citation picker has a footer
     options[menu.index].removeAttribute("aria-selected");
     menu.index = (menu.index + step + options.length) % options.length;
     options[menu.index].setAttribute("aria-selected", "true");
@@ -1745,7 +1772,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const t = active.input;
     const before = t.value.slice(0, t.selectionStart);
     const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
+    const cite = t.selectionStart === t.selectionEnd && /\[@([^\]\n\[]{0,80})$/.exec(before); // R17.5
     if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
+    else if (cite) citeMenu({ query: cite[1], from: t.selectionStart - cite[0].length });
     else if (!dollars()) slash();
   }
 
@@ -1798,6 +1827,132 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const after = closeText();
     openSide(null, { kind: "maths", info: "", body: "" }, { after });
     return true;
+  }
+
+  /** R17.5 the citation picker: the document's bibliography filtered by what follows "[@" (`query`; after a comma,
+   *  the locator), and a locator field. A pick replaces `from`..cursor (and a "]" right after it) with the citation. */
+  let citeRequest = 0;
+  let citeCache = null; // {key: the text it was read for, answer}
+  async function citeEntries() {
+    const path = host.dataset.shown || "";
+    const text = allLines().join("\n");
+    const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1;
+    const key = `${path}\n${end > 0 ? text.slice(0, end) : ""}`; // only the front matter can change it here
+    if (citeCache?.key === key) return citeCache.answer;
+    const answer = await bibliography(path, text);
+    citeCache = { key, answer };
+    return answer;
+  }
+
+  async function citeMenu({ query = "", from = null } = {}) {
+    if (!active) return;
+    const box = active;
+    const mine = ++citeRequest;
+    let answer;
+    try {
+      answer = await citeEntries();
+    } catch (err) {
+      answer = { entries: [], problem: { message: err.message } };
+    }
+    if (mine !== citeRequest || active !== box) return;
+    const [search, ...rest] = query.split(",");
+    const locator = rest.join(",").trim();
+    const entries = citeMatches(answer.entries, search);
+    if (!entries.length) {
+      if (menu?.slash) closeMenu();
+      if (answer.problem) onNote(`Cannot read the bibliography: ${answer.problem.message}`);
+      else if (!answer.entries.length) onNote("This document has no bibliography: add bibliography: refs.bib (or a CSL JSON file) to its front matter");
+      else onNote(`No entry in the bibliography matches "${search.trim()}"`);
+      return;
+    }
+    const t = box.input;
+    const start = from ?? t.selectionStart;
+    const pick = (entry, loc) => {
+      if (active !== box) return;
+      t.focus();
+      let end = t.selectionEnd;
+      if (t.value[end] === "]") end += 1; // the "]" the menu's "[@§]" came with
+      rangeText(t, citation(entry.key, loc), start, end, "end");
+      typed();
+    };
+    const keep = menu?.el?.classList.contains("cite-menu") ? menu.el.querySelector(".cite-locator") : null;
+    const typedLocator = keep && keep === document.activeElement ? keep.value : null;
+    showMenu(t, entries.map((e) => ({ label: citeLabel(e), entry: e })),
+      (item) => pick(item.entry, field.value), { slash: true, label: "Cite" });
+    menu.el.classList.add("cite-menu");
+    const foot = document.createElement("label");
+    foot.className = "cite-foot";
+    foot.textContent = "Locator ";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.className = "cite-locator";
+    field.maxLength = 200;
+    field.placeholder = "p. 12";
+    field.value = typedLocator ?? locator;
+    field.setAttribute("aria-label", "Locator (page, chapter…)");
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = menu;
+        closeMenu();
+        chosen?.pick(chosen.items[chosen.index]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        t.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        moveMenu(e.key === "ArrowDown" ? 1 : -1);
+      }
+    });
+    field.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (active === box && !box.el.contains(document.activeElement)
+          && !(menu && menu.el.contains(document.activeElement))) closeText();
+      }, 0);
+    });
+    foot.append(field);
+    menu.el.append(foot);
+  }
+
+  /** R17.5: citations on the surface: `[@key...]` in rendered text becomes a mark that names its entry, or says that
+   *  the key is not in the bibliography (compiling the document then fails with mdq's own problem). */
+  async function markCitations(path, text) {
+    if (!text.includes("[@")) return;
+    let answer;
+    try {
+      answer = await citeEntries();
+    } catch {
+      return;
+    }
+    if (host.dataset.shown !== path) return;
+    const known = new Map(answer.entries.map((e) => [e.key, e]));
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node.parentElement?.closest("code, pre, .mdq-math, .katex, .cite, textarea, .typing")
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.data.includes("[@")) found.push(node);
+    for (const node of found) {
+      const parts = [];
+      let last = 0;
+      for (const m of node.data.matchAll(CITE)) {
+        parts.push(document.createTextNode(node.data.slice(last, m.index)));
+        const mark = document.createElement("span");
+        const entry = known.get(m[1]);
+        mark.className = entry ? "cite" : "cite unknown";
+        mark.textContent = m[0];
+        mark.title = entry ? citeLabel(entry) : answer.problem
+          ? `Bibliography problem: ${answer.problem.message}` : `@${m[1]} is not in the bibliography`;
+        parts.push(mark);
+        last = m.index + m[0].length;
+      }
+      if (!parts.length) continue;
+      parts.push(document.createTextNode(node.data.slice(last)));
+      node.replaceWith(...parts);
+    }
   }
 
   /** "/" typed alone in a text box (maybe with a word after it): the menu, filtered by the word. */
@@ -2247,6 +2402,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;
+    markCitations(path, text); // R17.5
     return null;
   }
 

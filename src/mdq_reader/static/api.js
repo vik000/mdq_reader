@@ -81,6 +81,12 @@ export function blocks(path, text, mode = "rich") {
   return call("POST", "/api/blocks", { path, text, mode });
 }
 
+/** R17.5: the bibliography entries document `path` can cite (its unsaved `text` counts when given). Resolves to
+ *  {path, entries: [{key, type, authors: [[family, given]], et_al, year, title, container, label}], problem}. */
+export function bibliography(path, text = null) {
+  return call("POST", "/api/bibliography", { path, text });
+}
+
 async function send(path, body, method = "POST") {
   if (!token) {
     throw new ApiError(401, "MDQ_READER_BAD_TOKEN", "No token: open the address printed by mdq-reader serve.");

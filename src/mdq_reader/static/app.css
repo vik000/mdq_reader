@@ -614,3 +614,12 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                                        color: var(--fg); cursor: pointer; }
 .fn-offer { margin: 0.3rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px;
             font-size: 0.9em; }
+
+/* R17.5: citations on the surface and the citation picker's locator */
+.cite { border-bottom: 1px dotted var(--accent); }
+.cite.unknown { border-bottom: 2px wavy var(--bad); }
+.cite-menu { width: 24rem; }
+.cite-foot { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.4rem 0.1rem;
+             border-top: 1px solid var(--line); font-size: 0.85em; color: var(--muted); }
+.cite-locator { flex: 1; font: inherit; padding: 0.1rem 0.3rem; border: 1px solid var(--line); border-radius: 4px;
+                background: var(--bg); color: var(--fg); }

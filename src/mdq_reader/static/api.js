@@ -134,6 +134,17 @@ export function compareVersions(path, a, b) {
   return call("POST", "/api/versions/compare", { path, a, b });
 }
 
+/** R14.5: encrypt the history of the package `path` is in with its own passphrase. `base`: the package's hash from
+ *  versions() (409 if it changed). Resolves to {path, sha256, members}. */
+export function encryptHistory(path, passphrase, base) {
+  return call("POST", "/api/packages/history/encrypt", { path, passphrase, base });
+}
+
+/** R14.5: give the passphrase of the package's encrypted history (kept in the server's memory only). */
+export function unlockHistory(path, passphrase) {
+  return call("POST", "/api/packages/history/unlock", { path, passphrase });
+}
+
 /** R14.3: write a copy of the package `path` is in, without its history, beside it. Resolves to {path, renamed}. */
 export function sharePackage(path) {
   return call("POST", "/api/packages/share", { path });

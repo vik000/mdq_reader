@@ -116,7 +116,7 @@ def test_locking_again_stops_saving(project):
 def test_drafts_of_an_encrypted_member_stay_in_memory(project):
     c = unlocked(project)
     src = c.post("/api/source", json={"path": DOC}).json()
-    r = c.put("/api/draft", params={"path": DOC, "base": src["sha256"]}, content="secret words".encode())
+    r = c.put("/api/draft", params={"path": DOC, "base": src["sha256"]}, content=b"secret words")
     assert r.status_code == 200, r.text
     assert c.get("/api/draft", params={"path": DOC}).json()["draft"]["text"] == "secret words"
     assert not (project / ".mdq-reader/drafts").exists()

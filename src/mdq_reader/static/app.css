@@ -317,7 +317,11 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .versions-panel button.compare-picked { margin-top: 0.4rem; font: inherit; }
 .versions-panel h3.versions-folder { font-size: 0.9em; color: var(--muted); margin: 0.8rem 0 0.3rem; font-weight: 600; }
 .versions-panel .privacy { font-size: 0.85em; color: var(--muted); }
-.versions-panel button.share { font: inherit; margin: 0 0 0.6rem; }
+.versions-panel button.share, .versions-panel button.encrypt-history { font: inherit; margin: 0 0.4rem 0.6rem 0; }
+.versions-panel form.history-key { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.6rem; }
+.versions-panel form.history-key input { font: inherit; flex: 1 1 10rem; }
+.versions-panel form.history-key button { font: inherit; }
+.versions-panel form.history-key .note { flex-basis: 100%; margin: 0; }
 .compare { max-width: 60rem; margin: 1rem auto 4rem; padding: 0 1rem; }
 .compare[hidden] { display: none; }
 .compare pre.diff { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;

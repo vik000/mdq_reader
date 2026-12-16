@@ -1,7 +1,9 @@
 // R12.3: the Versions tab of the right pane. Lists the versions of the file the shown document is saved in (the
 // document itself, or the whole package it is in): Current first, then older versions newest first, the Original
 // last. Clicking one shows it rendered, read-only (main.js renders it and shows the banner).
-import { compareVersions, restoreVersion, sharePackage, versions as fetchVersions } from "./api.js";
+import {
+  compareVersions, encryptHistory, restoreVersion, sharePackage, unlockHistory, versions as fetchVersions,
+} from "./api.js";
 
 let panel = null;
 let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {}, onShared: () => {} };
@@ -84,11 +86,18 @@ export async function showVersions(path, viewing = null) {
       : `Versions of ${data.file}.`;
   }
   const parts = [head];
-  if (data.history === "package" && !data.encrypted && data.versions.length) {
+  if (data.history === "package" && data.sealed) {
+    // R14.5: the history is encrypted with its own passphrase
+    parts.push(note("The history is encrypted with its own passphrase. The document itself is not.", "note privacy"));
+    if (data.history_locked) parts.push(historyKeyForm(path, null));
+  } else if (data.history === "package" && !data.encrypted && data.versions.length) {
     parts.push(note("Anyone who unzips the package can read this history, deleted text included.", "note privacy"));
   }
-  if (data.history === "package" && data.current) parts.push(shareButton(path, data.package_file));
-  if (data.problem) parts.push(note(data.problem, "note bad"));
+  if (data.history === "package" && data.current) {
+    parts.push(shareButton(path, data.package_file));
+    if (!data.encrypted && !data.sealed && data.versions.length) parts.push(encryptButton(path, data.current.sha256));
+  }
+  if (data.problem && !data.history_locked) parts.push(note(data.problem, "note bad"));
   const list = document.createElement("ul");
   list.className = "versions";
   if (data.current) {
@@ -210,6 +219,69 @@ function shareButton(path, packageFile) {
     button.disabled = false;
     button.after(message);
   });
+  return button;
+}
+
+// --- R14.5 an encrypted history: its own passphrase, asked in the panel (no browser dialog) -------------------
+
+function passwordInput(label, cls) {
+  const input = document.createElement("input");
+  input.type = "password";
+  input.className = cls;
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", label);
+  input.placeholder = label;
+  return input;
+}
+
+/** A form for the history's passphrase: to unlock it (`base` null) or to encrypt it (typed twice). */
+function historyKeyForm(path, base) {
+  const form = document.createElement("form");
+  form.className = "history-key";
+  const first = passwordInput(base ? "New history passphrase" : "History passphrase", "passphrase");
+  const again = base ? passwordInput("Same passphrase again", "again") : null;
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.textContent = base ? "Encrypt history" : "Unlock history";
+  const out = document.createElement("p");
+  out.className = "note history-key-note";
+  out.setAttribute("role", "status");
+  if (base) out.textContent = "If you lose this passphrase, the history is lost. The document is not.";
+  form.append(...[first, again, submit, out].filter(Boolean));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const passphrase = first.value;
+    first.value = "";
+    if (again) {
+      const repeated = again.value;
+      again.value = "";
+      if (!passphrase || passphrase !== repeated) {
+        out.textContent = "The two passphrases are not the same.";
+        return;
+      }
+    }
+    submit.disabled = true;
+    try {
+      if (base) await encryptHistory(path, passphrase, base);
+      else await unlockHistory(path, passphrase);
+      await showVersions(path);
+      if (base) panel.prepend(note("History encrypted.", "note"));
+    } catch (err) {
+      submit.disabled = false;
+      out.textContent = base ? `Not encrypted: ${err.message}` : `Not unlocked: ${err.message}`;
+    }
+  });
+  setTimeout(() => first.focus());
+  return form;
+}
+
+function encryptButton(path, base) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "encrypt-history";
+  button.textContent = "Encrypt history…";
+  button.title = "Encrypt this package's history with its own passphrase (the document stays readable)";
+  button.addEventListener("click", () => button.replaceWith(historyKeyForm(path, base)));
   return button;
 }
 

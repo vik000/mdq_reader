@@ -2381,3 +2381,16 @@ update the roadmap and proceed", 2026-12-16).
   keep them when they come back out (longer than needed is valid), so a round trip can leave `:::::` where `:::` was.
 - Fix found by the R15 gate: the surface is not redrawn while a table cell or a toggle title is being typed in (a
   redraw from an earlier edit dropped the cell's field mid-typing); it is redrawn when the field is kept.
+
+## R16.6 Gate
+- tests/test_r16_6_gate.py: no new route and no new writer (every tool is an editor change, saved by the version
+  store); the CSP is unchanged; layout.js only rewrites lines (no fetch, no HTML, no document or window access);
+  blocks.js still puts only the server's sanitised block HTML into the page; a hostile callout (script, img onerror,
+  javascript: link, iframe) is one block and sanitised; and one browser session lays out the rich sample (callout
+  type, highlight, toggle title, swapped columns, a section in columns and moved, the page in two columns and back
+  with undo and redo, a callout made a toggle), each save outlined and compiled by mdq.
+- Security review: the layout tools add no route, no file access and no HTML path. Titles typed in a toggle are
+  written escaped into the fence line (mdq reads them back exactly); the surface shows them as an input's value,
+  never as HTML. The copied link is text. Clipboard: navigator.clipboard, else a hidden textarea's copy; nothing is
+  read from the clipboard by these tools.
+- Container run in Chromium only (WebKit runs on Victor's Mac).

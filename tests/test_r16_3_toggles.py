@@ -141,13 +141,13 @@ def test_the_toggle_bar(serve, open_page, project):
     w = open_page(serve(project, "index.md"))
     p = w.page
     surface = unlock(p)
-    toggle = surface.locator(".kind-container").first
+    toggle = surface.locator('[data-name="details"]')
     toggle.locator(".container-label").click()
     toggle.get_by_role("button", name="Turn into a callout").click()
     expect(surface.locator(".kind-callout")).to_contain_text("More")
     assert save(p, project).startswith("# Notes\n\n> [!NOTE]\n> **More**\n>\n> Inside.\n\n:::columns")
     p.keyboard.press("ControlOrMeta+z")
-    toggle = surface.locator(".kind-container").first
+    toggle = surface.locator('[data-name="details"]')  # back after the undo's redraw
     toggle.locator(".container-label").click()
     toggle.get_by_role("button", name="Remove the toggle, keep its blocks").click()
     expect(surface.locator(".kind-container")).to_have_count(3)  # the columns and their two columns

@@ -2111,3 +2111,7 @@ update the roadmap and proceed", 2026-12-16).
   only its button (2) changes it, and the button shows the setting. Leaving Source no longer touches it.
 - His model (for R15): the switch picks the left pane's view, editable when unlocked, for any view; split adds the
   live rendered result on the right. Until R15 a rendered view is shown alone (the split shows with the source).
+
+## R14.12 mdq re-pinned
+- mdq PR 5 (E8.1g) merged by Victor 2026-12-16 as 88993f4; the reader pins it (was the PR head b8feb70) and
+  `tests/fixtures/r4/library-vectors.json` was re-synced from it. Closes that open question.

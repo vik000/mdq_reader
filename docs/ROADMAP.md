@@ -212,5 +212,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.6 Gate: full suite, security review, docs | done | | 0 |
 | R14.7 Fixes from the Mac run: a slow (encrypted) save is not "changed on disk"; stale app builds fail clearly | done | | 0 |
 | R14.8 View modes: a centred segmented switch (Rendered, MD native, Source), an edit lock and a split view | done | | 0 |
-| R14.9 Inserted files: the Data tab lists the files a document reads, to show or edit each | todo | | 1 |
+| R14.9 Inserted files: the Data tab lists the files a document reads, to show or edit each | done | | 0 |
 | **Total** | | | **0** |

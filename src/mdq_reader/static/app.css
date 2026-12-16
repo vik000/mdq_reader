@@ -411,3 +411,18 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .content.split > .source .source-bar .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .content.split > .source .source-bar button { white-space: nowrap; }
 .content.split > .source #mdqr-source-close { display: none; }
+
+/* R14.9: the files a document reads (Data tab) */
+.mdqr-uses { list-style: none; margin: 0; padding: 0; }
+.mdqr-uses li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.1rem 0; }
+.mdqr-uses .use { min-width: 0; overflow-wrap: anywhere; border: 0; padding: 0;
+                  background: none; color: var(--accent); cursor: pointer; text-align: left;
+                  font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.mdqr-uses .use:hover { text-decoration: underline; }
+.mdqr-uses .kind { flex: none; padding: 0 0.4rem; border-radius: 1rem; background: var(--bg-soft);
+                   border: 1px solid var(--line); color: var(--muted); font-size: 0.75em; }
+.mdqr-uses .use-document .kind { color: var(--accent); border-color: var(--accent); }
+.mdqr-uses .use-edit { flex: none; margin-left: auto; font: inherit; font-size: 0.85em; padding: 0 0.5rem;
+                       border: 1px solid var(--line); border-radius: 6px; background: var(--bg-soft); color: var(--fg);
+                       cursor: pointer; }
+.mdqr-uses .use-edit:hover { background: var(--hover); }

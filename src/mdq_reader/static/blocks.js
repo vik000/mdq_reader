@@ -114,7 +114,7 @@ function continueLine(t) {
     t.setRangeText(m[1], from, at, "end"); // an empty item: the list ends here
     return true;
   }
-  const marker = m[2] ?? (m[3] ? `${Number(m[3]) + 1}${m[4]}` : m[5]);
+  const marker = m[2] ?? (m[3] ? `${int(m[3]) + 1}${m[4]}` : m[5]);
   t.setRangeText(`\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
   return true;
 }
@@ -241,6 +241,11 @@ function imageFiles(list) {
   });
 }
 
+/** A whole number from its digits (line numbers, list numbers): never a float (test_r4_6). */
+function int(text) {
+  return parseInt(text, 10);
+}
+
 /** R15.2: is `text` a blank line? */
 function blank(text) {
   return text.trim() === "";
@@ -269,8 +274,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (!writable()) return;
     closeText({ redraw: false });
     select(el, { scroll: false });
-    const start = Number(el.dataset.start);
-    const end = Number(el.dataset.end);
+    const start = int(el.dataset.start);
+    const end = int(el.dataset.end);
     const lines = [];
     for (let n = start; n <= end; n++) lines.push(editor.line(n));
     openBox(el, { value: lines.join("\n"), start, end });
@@ -414,7 +419,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). */
   function moveTo(el, at) {
     if (!writable()) return;
-    const moved = moveLines(allLines(), Number(el.dataset.start), Number(el.dataset.end), at);
+    const moved = moveLines(allLines(), int(el.dataset.start), int(el.dataset.end), at);
     if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
   }
 
@@ -427,14 +432,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   /** Alt+Shift+Up/Down, the block menu: past the block before or after it (in the same container). */
   function moveBy(el, dir) {
     const other = sibling(el, dir);
-    if (other) moveTo(el, dir < 0 ? Number(other.dataset.start) : Number(other.dataset.end) + 1);
+    if (other) moveTo(el, dir < 0 ? int(other.dataset.start) : int(other.dataset.end) + 1);
   }
 
   /** Tab / Shift+Tab on a list item block: nested under the item above it, or taken out one level. */
   function nest(el, dir) {
     if (!writable()) return;
-    const s0 = Number(el.dataset.start);
-    const e0 = Number(el.dataset.end);
+    const s0 = int(el.dataset.start);
+    const e0 = int(el.dataset.end);
     const above = [];
     for (let n = s0 - 1; n >= 1 && above.length < 200; n--) above.push(editor.line(n));
     const first = editor.line(s0);
@@ -452,8 +457,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   /** The block's lines turned into another kind of text block. */
   function turnInto(el, item) {
     if (!writable()) return;
-    const s0 = Number(el.dataset.start);
-    const e0 = Number(el.dataset.end);
+    const s0 = int(el.dataset.start);
+    const e0 = int(el.dataset.end);
     const lines = [];
     for (let n = s0; n <= e0; n++) lines.push(editor.line(n));
     const t = document.createElement("textarea");
@@ -467,7 +472,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function tick(el, index) {
     if (!writable()) return;
     let seen = 0;
-    for (let n = Number(el.dataset.start); n <= Number(el.dataset.end); n++) {
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) {
       const line = editor.line(n);
       const m = CONTINUED.exec(line);
       if (!m || !m[7]) continue;
@@ -475,7 +480,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       const at = m[0].length - m[7].length;
       const box = /^\[([ xX])\]/.exec(line.slice(at));
       const next = `${line.slice(0, at)}[${box[1] === " " ? "x" : " "}]${line.slice(at + 3)}`;
-      edit(n, n, [next], Number(el.dataset.start));
+      edit(n, n, [next], int(el.dataset.start));
       return;
     }
   }
@@ -516,7 +521,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   function tableOf(el) {
     const lines = [];
-    for (let n = Number(el.dataset.start); n <= Number(el.dataset.end); n++) lines.push(editor.line(n));
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) lines.push(editor.line(n));
     return parseTable(lines);
   }
 
@@ -528,13 +533,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       onNote("This table cannot be changed cell by cell: press Enter to type in it as text");
       return;
     }
-    const start = Number(el.dataset.start);
+    const start = int(el.dataset.start);
     const at = cellAt && cellAt.line === start ? cellAt : { row: -1, col: 0 };
     const done = TABLE_OPS[op](table, at, op === "setCell" ? text : arg);
     if (!done) return;
     const [next, cell] = done;
     cellAt = { line: start, row: cell.row, col: cell.col, typing: Boolean(cellAt?.typing && op === "setCell") };
-    edit(start, Number(el.dataset.end), formatTable(next), start);
+    edit(start, int(el.dataset.end), formatTable(next), start);
   }
 
   function tableBar() {
@@ -569,7 +574,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     for (const old of host.querySelectorAll(".cell-current")) old.classList.remove("cell-current");
     const tr = cell.parentElement;
     const row = tr.parentElement.tagName === "THEAD" ? -1 : [...tr.parentElement.rows].indexOf(tr);
-    cellAt = { line: Number(el.dataset.start), row, col: cell.cellIndex, typing: false };
+    cellAt = { line: int(el.dataset.start), row, col: cell.cellIndex, typing: false };
     cell.classList.add("cell-current");
   }
 
@@ -636,7 +641,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function showCell() {
     if (!cellAt) return;
     const el = selected();
-    if (!el || Number(el.dataset.start) !== cellAt.line || !el.classList.contains("kind-table")) {
+    if (!el || int(el.dataset.start) !== cellAt.line || !el.classList.contains("kind-table")) {
       cellAt = null;
       return;
     }
@@ -652,7 +657,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   async function addImages(images) {
     const doc = host.dataset.shown || "";
     if (!writable()) return "";
-    if (/\.mdq(\.age)?\//i.test(doc)) {
+    const inPackage = new RegExp("\\.mdq(\\.age)?/", "i"); // a member's path: "<package>/<member>"
+    if (inPackage.test(doc)) {
       onNote("Images cannot be added inside a package yet: add them to the package's folder first");
       return "";
     }
@@ -734,7 +740,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         return;
       }
       const block = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
-      const after = block && !block.closest(".typing") ? Number(block.dataset.end) : lastLine();
+      const after = block && !block.closest(".typing") ? int(block.dataset.end) : lastLine();
       addImages(images).then((text) => {
         if (!text) return;
         const start = insertAfter(after, text.split("\n"));
@@ -749,7 +755,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (!target) return;
     e.preventDefault();
     const el = dragged;
-    const at = dropSide(target, e) === "before" ? Number(target.dataset.start) : Number(target.dataset.end) + 1;
+    const at = dropSide(target, e) === "before" ? int(target.dataset.start) : int(target.dataset.end) + 1;
     dragged = null;
     moveTo(el, at);
   });
@@ -902,7 +908,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     button.addEventListener("click", (e) => {
       e.stopPropagation();
       const block = button.closest("[data-mdq-block]");
-      const line = after ?? (block ? Number(block.dataset.end) : lastLine());
+      const line = after ?? (block ? int(block.dataset.end) : lastLine());
       if (!writable()) return;
       showMenu(block || button, INSERTS, (item) => openNew(after === null ? lastLine() : line,
         block || null, item.text === "---" && line === 0 ? "***" : item.text)); // "---" first would start front matter
@@ -998,7 +1004,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       old.classList.remove("selected");
       old.removeAttribute("aria-selected");
     }
-    selectedLine = el ? Number(el.dataset.start) : null;
+    selectedLine = el ? int(el.dataset.start) : null;
     if (!el) return;
     el.classList.add("selected");
     el.setAttribute("aria-selected", "true");
@@ -1009,7 +1015,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function reselect() {
     if (selectedLine === null) return;
     const blocks = all();
-    const at = blocks.find((b) => Number(b.dataset.start) >= selectedLine) || blocks[blocks.length - 1] || null;
+    const at = blocks.find((b) => int(b.dataset.start) >= selectedLine) || blocks[blocks.length - 1] || null;
     select(at, { scroll: false });
   }
 
@@ -1024,8 +1030,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** Remove the block, with one blank line beside it (so the blocks around it stay one blank line apart). */
   function remove(el) {
-    let from = Number(el.dataset.start);
-    let to = Number(el.dataset.end);
+    let from = int(el.dataset.start);
+    let to = int(el.dataset.end);
     if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
     else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
     edit(from, to, [], from);
@@ -1033,8 +1039,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** A copy of the block right after it (after a blank line, unless it is in a run of lines like a list). */
   function duplicate(el) {
-    const from = Number(el.dataset.start);
-    const to = Number(el.dataset.end);
+    const from = int(el.dataset.start);
+    const to = int(el.dataset.end);
     const lines = [];
     for (let n = from; n <= to; n++) lines.push(editor.line(n));
     const tight = to < editor.lineCount() && !blank(editor.line(to + 1));
@@ -1101,7 +1107,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (!mod && e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && el && editor) {
       e.preventDefault(); // R15.5
       moveBy(el, e.key === "ArrowUp" ? -1 : 1);
-    } else if (!mod && !e.altKey && e.key === "Tab" && el && editor && contentColumn(editor.line(Number(el.dataset.start))) !== null) {
+    } else if (!mod && !e.altKey && e.key === "Tab" && el && editor && contentColumn(editor.line(int(el.dataset.start))) !== null) {
       e.preventDefault(); // R15.5: nest a list item (Tab elsewhere moves the focus)
       nest(el, e.shiftKey ? -1 : 1);
     } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace") && el && editor) {
@@ -1112,7 +1118,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       duplicate(el);
     } else if (!mod && !e.altKey && e.key === "Enter" && el) {
       e.preventDefault();
-      if (el.classList.contains("kind-table") && cellAt && cellAt.line === Number(el.dataset.start)) typeInCell(el);
+      if (el.classList.contains("kind-table") && cellAt && cellAt.line === int(el.dataset.start)) typeInCell(el);
       else openText(el); // R15.3
     } else if (e.key === "Escape" && el) {
       e.stopPropagation();

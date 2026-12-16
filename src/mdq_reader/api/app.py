@@ -72,6 +72,7 @@ from mdq_reader.host.mdq_adapter import (
     declared_sources,
     document_policy,
     fetch_source,
+    outline,
     rich_profile_supported,
     unit_catalogue_version,
 )
@@ -127,6 +128,16 @@ class SourceRequest(BaseModel):
     path: str  # root-relative, `/`-separated
 
 
+
+
+class BlocksRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R15.1: the file the text belongs to (root-relative; links and images in it are resolved from there)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    # the editor's text, as it is now (unsaved edits included); nothing is written
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
+    mode: Literal["rich", "plain"] = "rich"
 
 
 class FingerprintsRequest(BaseModel):
@@ -273,6 +284,9 @@ def utc_now() -> str:
     """The time a value is retrieved or a choice is made, as mdq wants it (`YYYY-MM-DDTHH:MM:SSZ`). The reader is
     the host, so it may read the clock; mdq never does (F19)."""
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+MAX_BLOCKS = 5_000  # R15.1: a longer file is edited in Source (each block is rendered on its own)
 
 
 def _image_base(doc_path: str) -> str:
@@ -614,6 +628,32 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                        "longer be able to open it.")
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
                 "sha256": sha, "editable": why is None, "read_only_reason": why, "save_warning": warning}
+
+    @app.post("/api/blocks")
+    def blocks(req: BlocksRequest) -> dict[str, object]:
+        """R15.1: the block surface of one file's text: mdq's outline, each block with its own lines rendered (and
+        sanitised) as HTML. Nothing is compiled or evaluated: variables show as written. A text mdq cannot outline
+        answers no blocks and the problem (the page then edits it in Source)."""
+        found, problem = outline(req.text)
+        if problem is None and len(found) > MAX_BLOCKS:
+            problem = Diagnostic("MDQ_READER_TOO_MANY_BLOCKS", f"more than {MAX_BLOCKS} blocks",
+                                 path=req.path, hint="Edit it in Source.")
+        if problem is not None:
+            return {"path": req.path, "blocks": [], "problem": asdict(problem)}
+        lines = req.text.split("\n")
+        rich = req.mode == "rich"
+        answer = []
+        for i, b in enumerate(found):
+            own = "\n".join(line.removesuffix("\r") for line in lines[b.start_line - 1:b.end_line])
+            # front matter is shown as its source; a container frames its children (rendered one by one)
+            html = None if b.kind in ("front_matter", "container") else render(own, document=req.path, rich=rich)
+            answer.append({"id": i, "kind": b.kind, "start_line": b.start_line, "end_line": b.end_line,
+                           "start": b.start, "end": b.end, "parent": b.parent, "name": b.name,
+                           # R15.5: spaces before the first line (a nested list item is drawn indented)
+                           "indent": len(own) - len(own.lstrip(" ")),
+                           "attrs": [list(a) for a in b.attrs],
+                           "source": own if b.kind == "front_matter" else None, "html": html})
+        return {"path": req.path, "blocks": answer, "problem": None}
 
     def _version_answer(v: Version) -> dict[str, object]:
         return {**asdict(v), "label": v.label}

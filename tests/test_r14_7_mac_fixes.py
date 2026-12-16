@@ -50,6 +50,8 @@ def test_a_slow_save_is_not_reported_as_changed_on_disk(serve, open_page, projec
     p.route("**/api/file?**", slow)
     p.route("**/api/render", slow)
     expect(p.locator("#mdqr-document h1")).to_contain_text("Harbour cafe")
+    p.get_by_role("button", name="Source").click()  # R15.1: Source unlocked edits the source
+    p.locator("#mdqr-split").click()  # R15.1: the preview beside it (unlocking Rendered did that before)
     p.keyboard.press("e")
     editor = p.locator("#mdqr-editor .cm-content")
     expect(editor).to_be_visible()

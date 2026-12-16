@@ -1,0 +1,1235 @@
+// R15.1 The block surface: an unlocked Rendered or MD native view shows the file being edited as blocks (like a live
+// preview), built from mdq's outline of the editor's text. Each block is rendered on its own by the server (and
+// sanitised there); nothing is compiled, so variables show as written. The editor (CodeMirror) stays the one text
+// model: the surface is redrawn from its text after every change, and block edits (R15.2+) are changes to it.
+// R15.2: a block is selected by a click (or Up/Down); Delete removes it, Cmd+D duplicates it. Each is one editor
+// change, so Cmd+Z undoes it (with typing in Source, in the same history), and drafts, Cmd+S and versions follow.
+// R15.3: Enter, a double click or a click on the selected block types in it: the block shows its own Markdown in a
+// text box (like Obsidian's live preview), with a toolbar and Cmd+B/I/E/K; Enter continues a list or a quote. Each
+// keystroke goes to the editor; Esc, Cmd+Enter or a click elsewhere shows the block rendered again.
+// R15.4: insert a block with the + beside each block (or at the end), or by typing / in an empty one: a menu of
+// Markdown and MDQ blocks. The new block is a text box with the block's Markdown ready to type in; nothing is
+// added to the file until it has text.
+// R15.5: a handle beside each block: drag it to move the block, click it for the block menu (move, duplicate,
+// delete, turn into). Alt+Shift+Up/Down move the selected block; Tab and Shift+Tab nest a list item (also while
+// typing in it); a checklist's boxes are ticked on the blocks.
+// R15.6: a selected table has a table bar (rows, columns, alignment, header, sort); a click picks a cell, a double
+// click (or Enter on a picked cell) types in it, Tab goes on to the next cell.
+// R15.7: "[[" in a text box, or Cmd+K, opens the link menu (the project's documents; a web address); an image dropped
+// or pasted is copied next to the document (never over a file) and linked. Cmd+click follows a link.
+import { blocks, copyFile, tree } from "./api.js";
+import { enhance } from "./rich.js";
+import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
+
+/** The files the surface can show: documents (Markdown). Data files are edited in Source. */
+export function hasBlocks(path) {
+  return /\.(md|mdq|markdown)$/i.test(path || "");
+}
+
+// R15.3: a line that starts a list item or a quote: indent, marker (a number for an ordered item), checkbox
+const CONTINUED = /^(\s*)(?:([-*+])|(\d{1,9})([.)])|(>))(\s+)(\[[ xX]\]\s+)?/;
+
+const TOOLS = [
+  { label: "B", name: "Bold (Cmd+B)", run: (t) => wrap(t, "**") },
+  { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
+  { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
+  { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
+  { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
+  { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
+  { label: "H3", name: "Heading 3", run: (t) => heading(t, 3) },
+  { label: "•", name: "Bulleted list", run: (t) => prefix(t, "- ") },
+  { label: "1.", name: "Numbered list", run: (t) => prefix(t, "1. ") },
+  { label: "☐", name: "Checklist", run: (t) => prefix(t, "- [ ] ") },
+  { label: "❝", name: "Quote", run: (t) => prefix(t, "> ") },
+];
+
+// Cmd (Ctrl) + key in the text box
+const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
+
+/** Put `mark` around the selection (or take it away if it is there already). */
+function wrap(t, mark) {
+  const a = t.selectionStart;
+  const b = t.selectionEnd;
+  const v = t.value;
+  const n = mark.length;
+  if (a >= n && v.slice(a - n, a) === mark && v.slice(b, b + n) === mark) {
+    t.setRangeText(v.slice(a, b), a - n, b + n, "select");
+    return;
+  }
+  t.setRangeText(`${mark}${v.slice(a, b)}${mark}`, a, b, "end");
+  t.setSelectionRange(a + n, b + n);
+}
+
+/** `[selection](url)`, with "url" selected to be typed over. */
+function link(t) {
+  const a = t.selectionStart;
+  const b = t.selectionEnd;
+  const text = t.value.slice(a, b) || "link";
+  t.setRangeText(`[${text}](url)`, a, b, "end");
+  const at = a + text.length + 3;
+  t.setSelectionRange(at, at + 3);
+}
+
+/** The lines the selection touches: [start offset, end offset]. */
+function selectedLines(t) {
+  const v = t.value;
+  const from = v.lastIndexOf("\n", t.selectionStart - 1) + 1;
+  let to = v.indexOf("\n", t.selectionEnd);
+  if (to < 0) to = v.length;
+  return [from, to];
+}
+
+function heading(t, level) {
+  const [from, to] = selectedLines(t);
+  const mark = `${"#".repeat(level)} `;
+  const lines = t.value.slice(from, to).split("\n").map((line) => {
+    const bare = line.replace(/^#{1,6}\s+/, "");
+    return line.startsWith(mark) ? bare : mark + bare;
+  });
+  t.setRangeText(lines.join("\n"), from, to, "end");
+}
+
+function prefix(t, mark) {
+  const [from, to] = selectedLines(t);
+  const lines = t.value.slice(from, to).split("\n");
+  const all = lines.every((line) => line.startsWith(mark));
+  t.setRangeText(lines.map((line, i) => {
+    if (all) return line.slice(mark.length);
+    const bare = line.replace(CONTINUED, "$1");
+    return mark === "1. " ? `${i + 1}. ${bare}` : mark + bare;
+  }).join("\n"), from, to, "end");
+}
+
+/** Enter in a list item or a quote: the next line starts the same way (a number one more, an empty checkbox). On
+ *  an item with nothing after its marker, Enter ends the list instead. False: an ordinary Enter. */
+function continueLine(t) {
+  if (t.selectionStart !== t.selectionEnd) return false;
+  const at = t.selectionStart;
+  const v = t.value;
+  const from = v.lastIndexOf("\n", at - 1) + 1;
+  const line = v.slice(from, at);
+  const m = CONTINUED.exec(line);
+  if (!m) return false;
+  if (line.length === m[0].length && v.slice(at, (v.indexOf("\n", at) + 1 || v.length + 1) - 1).trim() === "") {
+    t.setRangeText(m[1], from, at, "end"); // an empty item: the list ends here
+    return true;
+  }
+  const marker = m[2] ?? (m[3] ? `${int(m[3]) + 1}${m[4]}` : m[5]);
+  t.setRangeText(`\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
+  return true;
+}
+
+// R15.4: what can be inserted. `text` is the block's Markdown; "§" marks where the cursor goes (else at the end).
+const INSERTS = [
+  { label: "Text", keys: "text paragraph p", text: "" },
+  { label: "Heading 1", keys: "h1 heading title", text: "# " },
+  { label: "Heading 2", keys: "h2 heading", text: "## " },
+  { label: "Heading 3", keys: "h3 heading", text: "### " },
+  { label: "Bulleted list", keys: "ul list bullet", text: "- " },
+  { label: "Numbered list", keys: "ol list number", text: "1. " },
+  { label: "Checklist", keys: "todo task check list", text: "- [ ] " },
+  { label: "Quote", keys: "quote blockquote", text: "> " },
+  { label: "Callout", keys: "callout note tip warning", text: "> [!NOTE]\n> " },
+  { label: "Code", keys: "code fence", text: "```\n§\n```" },
+  { label: "Maths", keys: "maths math formula latex", text: "$$\n§\n$$" },
+  { label: "Diagram", keys: "diagram mermaid chart", text: "```mermaid\nflowchart LR\n  A§ --> B\n```" },
+  { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
+  { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
+  { label: "Details", keys: "details fold toggle", text: ":::details {title=\"Details\"}\n§\n:::" },
+  { label: "Columns", keys: "columns layout", text: ":::columns\n::::column\n§\n::::\n::::column\n\n::::\n:::" },
+  { label: "Divider", keys: "divider hr rule line", text: "---" },
+];
+
+function matching(query) {
+  const q = query.trim().toLowerCase();
+  return INSERTS.filter((item) => !q || item.label.toLowerCase().includes(q) || item.keys.split(" ").some((k) => k.startsWith(q)));
+}
+
+/** R15.5: the column a list item's text starts at (where an item nested under it starts), or null. */
+function contentColumn(line) {
+  const m = CONTINUED.exec(line);
+  if (!m || m[5]) return null; // not a list item (a quote)
+  return m[1].length + (m[2] ? 1 : m[3].length + 1) + m[6].length;
+}
+
+function indentOf(line) {
+  return /^ */.exec(line)[0].length;
+}
+
+/** R15.5: the indent a list item `line` gets when nested (dir 1) or taken out (dir -1), from the lines above it
+ *  (nearest first). null: it cannot move that way. */
+function nestedIndent(line, above, dir) {
+  if (contentColumn(line) === null) return null;
+  const now = indentOf(line);
+  if (dir > 0) {
+    const under = above.find((l) => !blank(l));
+    const col = under === undefined ? null : contentColumn(under);
+    return col !== null && col > now ? col : null;
+  }
+  if (now === 0) return null;
+  for (const l of above) {
+    if (blank(l) || contentColumn(l) === null) break;
+    if (indentOf(l) < now) return indentOf(l);
+  }
+  return 0;
+}
+
+/** R15.5: `lines` with block `s`..`e` (1-based, inclusive) moved before line `at` (of the old numbering; lines + 1:
+ *  the end). A block in a run of lines (a list item) moves without blank lines around it into another run; other
+ *  blocks keep one blank line from their neighbours. Returns {lines, start} or null when nothing moves. */
+export function moveLines(lines, s, e, at) {
+  if (at >= s && at <= e + 1) return null;
+  const block = lines.slice(s - 1, e);
+  const tight = (s > 1 && !blank(lines[s - 2])) || (e < lines.length && !blank(lines[e]));
+  let rs = s;
+  let re = e;
+  if (!tight && re < lines.length && blank(lines[re])) re += 1;
+  else if (!tight && rs > 1 && blank(lines[rs - 2])) rs -= 1;
+  const rest = [...lines.slice(0, rs - 1), ...lines.slice(re)];
+  const pos = at > re ? at - (re - rs + 1) : Math.min(at, rs);
+  const before = rest.slice(0, pos - 1);
+  const after = rest.slice(pos - 1);
+  const prev = before.length ? before[before.length - 1] : null;
+  const next = after.length ? after[0] : null;
+  const joins = tight && ((prev !== null && !blank(prev)) || (next !== null && !blank(next)));
+  const lead = !joins && prev !== null && !blank(prev) ? [""] : [];
+  const tail = !joins && next !== null && !blank(next) ? [""] : [];
+  return { lines: [...before, ...lead, ...block, ...tail, ...after], start: before.length + lead.length + 1 };
+}
+
+// R15.5 "Turn into": the block's text as another kind (through a detached text box, as the toolbar does)
+const TURN_INTO = [
+  { label: "Text", run: (t) => t.setRangeText(t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
+    .replace(CONTINUED, "$1")).join("\n"), 0, t.value.length, "end") },
+  { label: "Heading 1", run: (t) => heading(t, 1) },
+  { label: "Heading 2", run: (t) => heading(t, 2) },
+  { label: "Heading 3", run: (t) => heading(t, 3) },
+  { label: "Bulleted list", run: (t) => prefix(t, "- ") },
+  { label: "Numbered list", run: (t) => prefix(t, "1. ") },
+  { label: "Checklist", run: (t) => prefix(t, "- [ ] ") },
+  { label: "Quote", run: (t) => prefix(t, "> ") },
+];
+
+// R15.7 paths, as written in links: relative to the document's folder
+function folderOf(path) {
+  return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+}
+
+/** `to` (root-relative) as written in a link from document `from` ("../notes/a.md"). */
+export function relativePath(from, to) {
+  const base = folderOf(from).split("/").filter(Boolean);
+  const target = to.split("/");
+  let same = 0;
+  while (same < base.length && same < target.length - 1 && base[same] === target[same]) same++;
+  return [...base.slice(same).map(() => ".."), ...target.slice(same)].join("/");
+}
+
+/** A link destination: in <...> when it has spaces or brackets (Markdown would end it there). */
+function destination(path) {
+  return /[\s()<>]/.test(path) ? `<${path.replace(/[<>]/g, "")}>` : path;
+}
+
+const IMAGE_TYPES = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
+  "image/avif": ".avif", "image/svg+xml": ".svg" };
+
+/** The image files among dropped or pasted files, each with a name the reader serves (/doc/ by extension). */
+function imageFiles(list) {
+  return [...(list || [])].filter((f) => f.type in IMAGE_TYPES).map((f) => {
+    const ext = IMAGE_TYPES[f.type];
+    const name = /\.[a-z0-9]{2,5}$/i.test(f.name || "") ? f.name : `${f.name || "Pasted image"}${ext}`;
+    return { file: f, name: name.replace(/[/\\]/g, "-") };
+  });
+}
+
+/** A whole number from its digits (line numbers, list numbers): never a float (test_r4_6). */
+function int(text) {
+  return parseInt(text, 10);
+}
+
+/** R15.2: is `text` a blank line? */
+function blank(text) {
+  return text.trim() === "";
+}
+
+/**
+ * The surface in `host` (an element; its children are replaced). `show(path, text, mode)` resolves to null when the
+ * blocks are shown, or to the reason they are not (the page then shows the editor instead).
+ * R15.2: `editor` is the source editor (static/editor.js) the edits go to; `onChanged()` runs after each block edit,
+ * `onNote(text)` says why an edit was not made.
+ */
+export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {} } = {}) {
+  let request = 0;
+  let selectedLine = null; // the first line of the selected block (kept across redraws)
+  let active = null; // R15.3: the block being typed in: {el, input, start, end}
+  host.tabIndex = 0;
+
+  function fit(input) {
+    input.style.height = "auto"; // CSSOM, which the CSP allows
+    input.style.height = `${input.scrollHeight + 2}px`;
+  }
+
+  /** R15.3: type in block `el`: its Markdown in a text box. Containers are frames: their blocks are typed in. */
+  function openText(el) {
+    if (el.classList.contains("kind-container")) return;
+    if (!writable()) return;
+    closeText({ redraw: false });
+    select(el, { scroll: false });
+    const start = int(el.dataset.start);
+    const end = int(el.dataset.end);
+    const lines = [];
+    for (let n = start; n <= end; n++) lines.push(editor.line(n));
+    openBox(el, { value: lines.join("\n"), start, end });
+  }
+
+  function writable() {
+    if (editor && editor.editable()) return true;
+    onNote("This file is read-only: it cannot be changed here");
+    return false;
+  }
+
+  /** R15.4: a new block after line `after` (0: at the top), typed in from `text` (an INSERTS text). `before`: the
+   *  element it is shown after (null: at the end of the surface). */
+  function openNew(after, before, text) {
+    if (!writable()) return;
+    closeText({ redraw: false });
+    select(null);
+    const el = document.createElement("div");
+    el.className = "mdqr-block new selected";
+    const end = host.querySelector(":scope > .blocks-end");
+    if (before) before.after(el);
+    else if (end) end.before(el);
+    else host.append(el);
+    openBox(el, { value: text, start: null, end: null, after });
+  }
+
+  /** The text box in block `el`: `start`..`end` are its lines, or null for a new block (added after line `after`
+   *  once it has text). "§" in `value` marks the cursor. */
+  function openBox(el, { value, start, end, after = null }) {
+    const caret = value.indexOf("§");
+    const input = document.createElement("textarea");
+    input.className = "block-input";
+    input.value = value.replace("§", "");
+    input.setAttribute("aria-label", "Markdown of this block");
+    const bar = document.createElement("div");
+    bar.className = "block-toolbar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Format");
+    for (const tool of TOOLS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tool.label;
+      button.title = tool.name;
+      button.setAttribute("aria-label", tool.name);
+      button.addEventListener("mousedown", (e) => e.preventDefault()); // the text box keeps the focus
+      button.addEventListener("click", () => {
+        input.focus();
+        if (!tool.run) {
+          linkMenu({ web: true });
+          return;
+        }
+        tool.run(input);
+        typed();
+      });
+      bar.append(button);
+    }
+    el.classList.add("typing");
+    el.replaceChildren(bar, input);
+    active = { el, input, start, end, after };
+    fit(input);
+    input.focus();
+    const at = caret < 0 ? input.value.length : caret;
+    input.setSelectionRange(at, at);
+    if (start === null && input.value) typed(); // a block from the menu: in the file at once
+    input.addEventListener("input", typed);
+    input.addEventListener("keydown", textKey);
+    input.addEventListener("paste", (e) => { // R15.7: an image pasted is copied next to the document and linked
+      const images = imageFiles(e.clipboardData?.files);
+      if (!images.length) return;
+      e.preventDefault();
+      addImages(images).then((text) => {
+        if (!text || active?.input !== input) return;
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        typed();
+      });
+    });
+    input.addEventListener("drop", (e) => {
+      const images = imageFiles(e.dataTransfer?.files);
+      if (!images.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      addImages(images).then((text) => {
+        if (!text || active?.input !== input) return;
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        typed();
+      });
+    });
+    input.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (active?.input === input && !el.contains(document.activeElement)
+          && !(menu && menu.el.contains(document.activeElement))) closeText();
+      }, 0);
+    });
+  }
+
+  /** Each change of the text box goes to the editor (its lines replace the block's lines). */
+  function typed() {
+    if (!active) return;
+    const lines = active.input.value.split("\n");
+    if (active.start === null) { // R15.4: a new block, added to the file with its first text
+      if (active.input.value === "") return;
+      const start = insertAfter(active.after, lines);
+      if (start !== null) {
+        active.start = start;
+        active.end = start + lines.length - 1;
+      }
+    } else if (editor.replaceLines(active.start, active.end, lines, { typing: true })) {
+      active.end = active.start + lines.length - 1;
+    }
+    fit(active.input);
+    liveMenus();
+  }
+
+  /** Put `lines` in the file after line `after`, one blank line from the blocks around them. Returns their first
+   *  line, or null (read-only). An empty file (blank lines only) becomes them. */
+  function insertAfter(after, lines) {
+    const count = editor.lineCount();
+    let empty = true;
+    for (let n = 1; n <= count && empty; n++) empty = blank(editor.line(n));
+    if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing: true }) ? 1 : null;
+    const lead = after >= 1 && !blank(editor.line(after)) ? [""] : [];
+    const tail = after < count && !blank(editor.line(after + 1)) ? [""] : [];
+    const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing: true });
+    return ok ? after + 1 + lead.length : null;
+  }
+
+  /** The last line that is not blank (blocks added at the end go after it; 0 if there is none). */
+  function lastLine() {
+    for (let n = editor.lineCount(); n >= 1; n--) if (!blank(editor.line(n))) return n;
+    return 0;
+  }
+
+  // --- R15.5 move, nest, turn into, tick ---------------------------------------------------------------------
+
+  function allLines() {
+    const lines = [];
+    for (let n = 1; n <= editor.lineCount(); n++) lines.push(editor.line(n));
+    return lines;
+  }
+
+  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). */
+  function moveTo(el, at) {
+    if (!writable()) return;
+    const moved = moveLines(allLines(), int(el.dataset.start), int(el.dataset.end), at);
+    if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
+  }
+
+  function sibling(el, dir) {
+    let other = dir < 0 ? el.previousElementSibling : el.nextElementSibling;
+    while (other && !other.matches("[data-mdq-block]")) other = dir < 0 ? other.previousElementSibling : other.nextElementSibling;
+    return other && !other.classList.contains("kind-front_matter") ? other : null;
+  }
+
+  /** Alt+Shift+Up/Down, the block menu: past the block before or after it (in the same container). */
+  function moveBy(el, dir) {
+    const other = sibling(el, dir);
+    if (other) moveTo(el, dir < 0 ? int(other.dataset.start) : int(other.dataset.end) + 1);
+  }
+
+  /** Tab / Shift+Tab on a list item block: nested under the item above it, or taken out one level. */
+  function nest(el, dir) {
+    if (!writable()) return;
+    const s0 = int(el.dataset.start);
+    const e0 = int(el.dataset.end);
+    const above = [];
+    for (let n = s0 - 1; n >= 1 && above.length < 200; n--) above.push(editor.line(n));
+    const first = editor.line(s0);
+    const indent = nestedIndent(first, above, dir);
+    if (indent === null) return;
+    const delta = indent - indentOf(first);
+    const lines = [];
+    for (let n = s0; n <= e0; n++) {
+      const line = editor.line(n);
+      lines.push(delta > 0 ? " ".repeat(delta) + line : line.slice(Math.min(-delta, indentOf(line))));
+    }
+    edit(s0, e0, lines, s0);
+  }
+
+  /** The block's lines turned into another kind of text block. */
+  function turnInto(el, item) {
+    if (!writable()) return;
+    const s0 = int(el.dataset.start);
+    const e0 = int(el.dataset.end);
+    const lines = [];
+    for (let n = s0; n <= e0; n++) lines.push(editor.line(n));
+    const t = document.createElement("textarea");
+    t.value = lines.join("\n");
+    t.setSelectionRange(0, t.value.length);
+    item.run(t);
+    if (t.value !== lines.join("\n")) edit(s0, e0, t.value.split("\n"), s0);
+  }
+
+  /** A checkbox of block `el` clicked: its `index`-th task line is ticked or unticked. */
+  function tick(el, index) {
+    if (!writable()) return;
+    let seen = 0;
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) {
+      const line = editor.line(n);
+      const m = CONTINUED.exec(line);
+      if (!m || !m[7]) continue;
+      if (seen++ !== index) continue;
+      const at = m[0].length - m[7].length;
+      const box = /^\[([ xX])\]/.exec(line.slice(at));
+      const next = `${line.slice(0, at)}[${box[1] === " " ? "x" : " "}]${line.slice(at + 3)}`;
+      edit(n, n, [next], int(el.dataset.start));
+      return;
+    }
+  }
+
+  function blockMenu(el, anchor) {
+    const items = [
+      { label: "Move up", act: () => moveBy(el, -1) },
+      { label: "Move down", act: () => moveBy(el, 1) },
+      { label: "Duplicate", act: () => duplicate(el) },
+      { label: "Delete", act: () => remove(el) },
+    ];
+    if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
+      && !el.classList.contains("kind-code_fence")) {
+      for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
+    }
+    if (!writable()) return;
+    select(el, { scroll: false });
+    showMenu(anchor, items, (item) => item.act(), { label: "Block menu" });
+  }
+
+  // --- R15.6 tables ----------------------------------------------------------------------------------------
+
+  let cellAt = null; // the picked cell: {line (the table block's first line), row (-1: header), col, typing}
+
+  const TABLE_TOOLS = [
+    { label: "+ Row", name: "Add a row below", op: "addRow" },
+    { label: "− Row", name: "Delete the row", op: "removeRow" },
+    { label: "+ Column", name: "Add a column to the right", op: "addColumn" },
+    { label: "− Column", name: "Delete the column", op: "removeColumn" },
+    { label: "Left", name: "Align the column left", op: "align", arg: "left" },
+    { label: "Centre", name: "Centre the column", op: "align", arg: "center" },
+    { label: "Right", name: "Align the column right", op: "align", arg: "right" },
+    { label: "Header", name: "Header row on or off", op: "header" },
+    { label: "A→Z", name: "Sort by the column, A to Z", op: "sort", arg: 1 },
+    { label: "Z→A", name: "Sort by the column, Z to A", op: "sort", arg: -1 },
+    { label: "Markdown", name: "Type in the table as Markdown", op: null },
+  ];
+
+  function tableOf(el) {
+    const lines = [];
+    for (let n = int(el.dataset.start); n <= int(el.dataset.end); n++) lines.push(editor.line(n));
+    return parseTable(lines);
+  }
+
+  /** Apply a table operation to table block `el` at the picked cell (one undo step; the table is realigned). */
+  function tableOp(el, op, arg, text) {
+    if (!writable()) return;
+    const table = tableOf(el);
+    if (!table) {
+      onNote("This table cannot be changed cell by cell: press Enter to type in it as text");
+      return;
+    }
+    const start = int(el.dataset.start);
+    const at = cellAt && cellAt.line === start ? cellAt : { row: -1, col: 0 };
+    const done = TABLE_OPS[op](table, at, op === "setCell" ? text : arg);
+    if (!done) return;
+    const [next, cell] = done;
+    cellAt = { line: start, row: cell.row, col: cell.col, typing: Boolean(cellAt?.typing && op === "setCell") };
+    edit(start, int(el.dataset.end), formatTable(next), start);
+  }
+
+  function tableBar() {
+    const bar = document.createElement("div");
+    bar.className = "table-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Table");
+    for (const tool of TABLE_TOOLS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tool.label;
+      button.title = tool.name;
+      button.setAttribute("aria-label", tool.name);
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const el = button.closest("[data-mdq-block]");
+        if (tool.op) tableOp(el, tool.op, tool.arg);
+        else openText(el);
+      });
+      bar.append(button);
+    }
+    return bar;
+  }
+
+  function cellElement(el, row, col) {
+    const table = el.querySelector("table");
+    const tr = row < 0 ? table?.tHead?.rows[0] : table?.tBodies[0]?.rows[row];
+    return tr?.cells[col] || null;
+  }
+
+  function pickCell(el, cell) {
+    for (const old of host.querySelectorAll(".cell-current")) old.classList.remove("cell-current");
+    const tr = cell.parentElement;
+    const row = tr.parentElement.tagName === "THEAD" ? -1 : [...tr.parentElement.rows].indexOf(tr);
+    cellAt = { line: int(el.dataset.start), row, col: cell.cellIndex, typing: false };
+    cell.classList.add("cell-current");
+  }
+
+  /** Type in the picked cell: an input with the cell's Markdown. Enter or a click elsewhere keeps it, Esc does
+   *  not, Tab (Shift+Tab) keeps it and goes on to the next (previous) cell. */
+  function typeInCell(el) {
+    if (!writable() || !cellAt) return;
+    const table = tableOf(el);
+    const cell = cellElement(el, cellAt.row, cellAt.col);
+    if (!table || !cell) {
+      onNote("This table cannot be changed cell by cell: press Enter to type in it as text");
+      return;
+    }
+    const text = cellAt.row < 0 ? table.header[cellAt.col] : table.rows[cellAt.row][cellAt.col];
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cell-input";
+    input.value = cellInput(text);
+    input.setAttribute("aria-label", "Cell");
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (keep, move = 0) => {
+      if (done) return;
+      done = true;
+      const at = { ...cellAt };
+      if (move) { // the next cell, row by row (the header first)
+        const cols = table.header.length;
+        let index = (at.row + 1) * cols + at.col + move;
+        index = Math.max(0, Math.min(index, (table.rows.length + 1) * cols - 1));
+        cellAt = { ...at, row: Math.floor(index / cols) - 1, col: index % cols, typing: true };
+      } else {
+        cellAt = { ...at, typing: false };
+      }
+      const typed = cellText(input.value);
+      if (keep && typed !== text) {
+        const target = { ...cellAt };
+        cellAt = at;
+        tableOp(el, "setCell", null, typed);
+        cellAt = { ...target, line: at.line };
+      } else {
+        onChanged(); // redrawn as it was (and the next cell typed in, after Tab)
+      }
+      host.focus();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // not the surface's keys (Delete would remove the table)
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        finish(true, e.shiftKey ? -1 : 1);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
+  /** After a redraw: the picked cell shown again (and typed in, after Tab). */
+  function showCell() {
+    if (!cellAt) return;
+    const el = selected();
+    if (!el || int(el.dataset.start) !== cellAt.line || !el.classList.contains("kind-table")) {
+      cellAt = null;
+      return;
+    }
+    const cell = cellElement(el, cellAt.row, cellAt.col);
+    if (!cell) return;
+    cell.classList.add("cell-current");
+    if (cellAt.typing) typeInCell(el);
+  }
+
+  // --- R15.7 images: copied next to the document (never over a file: "name 2.png"), then linked ----------------
+
+  /** Copy `images` into the document's folder; resolves to their Markdown ("![name](path)", one per line), or "" */
+  async function addImages(images) {
+    const doc = host.dataset.shown || "";
+    if (!writable()) return "";
+    const inPackage = new RegExp("\\.mdq(\\.age)?/", "i"); // a member's path: "<package>/<member>"
+    if (inPackage.test(doc)) {
+      onNote("Images cannot be added inside a package yet: add them to the package's folder first");
+      return "";
+    }
+    const lines = [];
+    for (const { file, name } of images) {
+      try {
+        const copied = await copyFile(folderOf(doc), name, file);
+        const alt = name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "");
+        lines.push(`![${alt}](${destination(relativePath(doc, copied.path))})`);
+        onNote(copied.renamed ? `Image added as ${copied.path} (the name was taken)` : `Image added: ${copied.path}`);
+      } catch (err) {
+        onNote(`Image not added: ${err.message}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  let dragged = null; // the block element being dragged
+
+  /** The handle: click for the block menu, drag to move the block. */
+  function handle() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "block-handle";
+    button.textContent = "⋮⋮";
+    button.title = "Drag to move; click for the block menu";
+    button.setAttribute("aria-label", "Block menu");
+    button.draggable = true;
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const el = button.closest("[data-mdq-block]");
+      if (el) blockMenu(el, el.classList.contains("kind-container") ? el.querySelector(".container-label") : el);
+    });
+    button.addEventListener("dragstart", (e) => {
+      dragged = button.closest("[data-mdq-block]");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragged.textContent.slice(0, 80));
+    });
+    button.addEventListener("dragend", () => {
+      dragged = null;
+      for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    });
+    return button;
+  }
+
+  /** Where a block dragged over `target` goes: before it (upper half) or after it. */
+  function dropSide(target, e) {
+    const box = target.getBoundingClientRect();
+    if (target.classList.contains("kind-front_matter")) return "after";
+    return e.clientY < box.top + box.height / 2 ? "before" : "after";
+  }
+
+  function dropTarget(e) {
+    const target = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
+    if (!dragged || !target || target === dragged || dragged.contains(target)) return null;
+    return target;
+  }
+
+  host.addEventListener("dragover", (e) => {
+    if (!dragged && e.dataTransfer?.types.includes("Files")) { // R15.7: an image from outside
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      return;
+    }
+    const target = dropTarget(e);
+    for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    if (!target) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    target.classList.add(dropSide(target, e) === "before" ? "drop-before" : "drop-after");
+  });
+
+  host.addEventListener("drop", (e) => {
+    if (!dragged && e.dataTransfer?.files?.length) { // R15.7: images dropped on a block go after it (else at the end)
+      e.preventDefault();
+      const images = imageFiles(e.dataTransfer.files);
+      if (!images.length) {
+        onNote("Only images can be dropped here (PNG, JPEG, GIF, WebP, AVIF, SVG)");
+        return;
+      }
+      const block = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
+      const after = block && !block.closest(".typing") ? int(block.dataset.end) : lastLine();
+      addImages(images).then((text) => {
+        if (!text) return;
+        const start = insertAfter(after, text.split("\n"));
+        if (start !== null) {
+          selectedLine = start;
+          onChanged();
+        }
+      });
+      return;
+    }
+    const target = dropTarget(e);
+    if (!target) return;
+    e.preventDefault();
+    const el = dragged;
+    const at = dropSide(target, e) === "before" ? int(target.dataset.start) : int(target.dataset.end) + 1;
+    dragged = null;
+    moveTo(el, at);
+  });
+
+  // --- R15.4 the insert menu: from a + (a new block) or from "/" typed in an empty block (it becomes the choice) --
+
+  let menu = null; // {el, items, index, pick(item), slash}
+
+  function closeMenu() {
+    menu?.el.remove();
+    menu = null;
+  }
+
+  function showMenu(anchor, items, pick, { slash = false, label = "Insert a block" } = {}) {
+    closeMenu();
+    if (!items.length) return;
+    const el = document.createElement("div");
+    el.className = "insert-menu";
+    el.setAttribute("role", "listbox");
+    el.setAttribute("aria-label", label);
+    menu = { el, items, index: 0, pick, slash };
+    items.forEach((item, i) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.textContent = item.label;
+      option.addEventListener("mousedown", (e) => e.preventDefault()); // a text box keeps the focus
+      option.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const chosen = menu;
+        closeMenu();
+        chosen.pick(item);
+      });
+      option.addEventListener("keydown", (e) => menuKey(e));
+      el.append(option);
+      if (i === 0) option.setAttribute("aria-selected", "true");
+    });
+    anchor.after(el);
+    if (!slash) el.firstElementChild.focus();
+    el.scrollIntoView({ block: "nearest" });
+  }
+
+  function moveMenu(step) {
+    const options = [...menu.el.children];
+    options[menu.index].removeAttribute("aria-selected");
+    menu.index = (menu.index + step + options.length) % options.length;
+    options[menu.index].setAttribute("aria-selected", "true");
+    if (!menu.slash) options[menu.index].focus();
+    options[menu.index].scrollIntoView({ block: "nearest" });
+  }
+
+  /** Keys in the menu (or in the text box, while a "/" menu is open). True when the key was the menu's. */
+  function menuKey(e) {
+    if (!menu) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") moveMenu(e.key === "ArrowDown" ? 1 : -1);
+    else if (e.key === "Enter" || (e.key === "Tab" && menu.slash)) {
+      const chosen = menu;
+      closeMenu();
+      chosen.pick(chosen.items[chosen.index]);
+    } else if (e.key === "Escape") {
+      const back = menu.slash ? null : host;
+      closeMenu();
+      back?.focus();
+    } else {
+      return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
+  /** The menus that follow typing: "/" alone (insert), "[[" before the cursor (link). */
+  function liveMenus() {
+    if (!active) return;
+    const t = active.input;
+    const before = t.value.slice(0, t.selectionStart);
+    const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
+    if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
+    else slash();
+  }
+
+  /** R15.7 the link menu: the project's documents (filtered by `query`), and with Cmd+K a web address. A pick
+   *  replaces `from`..cursor (the "[[" typed) or the selection with the link. */
+  let linkRequest = 0;
+  async function linkMenu({ query = "", from = null, web = false } = {}) {
+    if (!active) return;
+    const box = active;
+    const mine = ++linkRequest;
+    let entries = [];
+    try {
+      entries = (await tree()).entries;
+    } catch {
+      entries = [];
+    }
+    if (mine !== linkRequest || active !== box) return;
+    const doc = host.dataset.shown || "";
+    const q = query.toLowerCase();
+    const items = entries.filter((e) => (e.kind === "doc" || e.kind === "package") && e.path !== doc
+      && e.path.toLowerCase().includes(q)).slice(0, 50).map((e) => ({ label: e.path, path: e.path }));
+    if (web) items.unshift({ label: "Web address…", web: true });
+    if (!items.length) {
+      if (menu?.slash) closeMenu();
+      return;
+    }
+    const t = box.input;
+    const start = from ?? t.selectionStart;
+    const end = t.selectionEnd;
+    const label = from === null ? t.value.slice(start, end) : "";
+    showMenu(t, items, (item) => {
+      if (active !== box) return;
+      t.focus();
+      t.setSelectionRange(start, end);
+      if (item.web) {
+        link(t);
+      } else {
+        const rel = relativePath(doc, item.path);
+        t.setRangeText(`[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
+      }
+      typed();
+    }, { slash: true, label: "Link to" });
+  }
+
+  /** "/" typed alone in a text box (maybe with a word after it): the menu, filtered by the word. */
+  function slash() {
+    const m = active && /^\/([\w ]{0,20})$/.exec(active.input.value);
+    if (!m) {
+      if (menu?.slash) closeMenu();
+      return;
+    }
+    const box = active;
+    showMenu(box.input, matching(m[1]), (item) => {
+      if (active !== box) return;
+      const caret = item.text.indexOf("§");
+      box.input.value = item.text.replace("§", "");
+      const at = caret < 0 ? box.input.value.length : caret;
+      box.input.setSelectionRange(at, at);
+      typed();
+      box.input.focus();
+    }, { slash: true });
+  }
+
+  /** The + of a block (or of the end of the surface): the menu, then a new block after it. */
+  function addButton(after) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "block-add";
+    button.textContent = "+";
+    button.title = "Insert a block below";
+    button.setAttribute("aria-label", "Insert a block below");
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const block = button.closest("[data-mdq-block]");
+      const line = after ?? (block ? int(block.dataset.end) : lastLine());
+      if (!writable()) return;
+      showMenu(block || button, INSERTS, (item) => openNew(after === null ? lastLine() : line,
+        block || null, item.text === "---" && line === 0 ? "***" : item.text)); // "---" first would start front matter
+    });
+    return button;
+  }
+
+  function textKey(e) {
+    const t = e.currentTarget;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (menu?.slash && menuKey(e)) return; // R15.4: the "/" menu's keys
+    if (e.key === "Escape" || (mod && e.key === "Enter")) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeText();
+      host.focus();
+      return;
+    }
+    if (mod && !e.altKey && !e.shiftKey && key === "k") {
+      e.preventDefault(); // R15.7: the link menu (a document of the project, or a web address)
+      linkMenu({ web: true });
+      return;
+    }
+    const shortcut = mod && !e.altKey && !e.shiftKey ? SHORTCUTS[key] : undefined;
+    let done = false;
+    if (shortcut) {
+      shortcut(t);
+      done = true;
+    } else if (!mod && !e.altKey && !e.shiftKey && e.key === "Enter") {
+      done = continueLine(t);
+    } else if (!mod && !e.altKey && e.key === "Tab") {
+      done = nestInBox(t, e.shiftKey ? -1 : 1); // R15.5; elsewhere Tab moves the focus as usual
+    }
+    if (done) {
+      e.preventDefault();
+      typed();
+    }
+  }
+
+  /** R15.5: Tab in the text box on a list line: that line nested (or taken out), from the lines above it. */
+  function nestInBox(t, dir) {
+    const v = t.value;
+    const from = v.lastIndexOf("\n", t.selectionStart - 1) + 1;
+    let to = v.indexOf("\n", from);
+    if (to < 0) to = v.length;
+    const line = v.slice(from, to);
+    const above = v.slice(0, Math.max(0, from - 1)).split("\n").reverse().filter(() => from > 0);
+    for (let n = (active?.start ?? 1) - 1; n >= 1 && above.length < 200; n--) above.push(editor.line(n));
+    const indent = nestedIndent(line, above, dir);
+    if (indent === null) return contentColumn(line) !== null; // a list line keeps Tab even when it cannot move
+    const caret = t.selectionStart - from;
+    const now = indentOf(line);
+    t.setRangeText(" ".repeat(indent) + line.slice(now), from, to, "end");
+    const at = from + Math.max(indent, caret + indent - now);
+    t.setSelectionRange(at, at);
+    return true;
+  }
+
+  /** Show the block typed in rendered again (the blocks are redrawn from the editor's text). An emptied block is
+   *  removed. */
+  function closeText({ redraw = true } = {}) {
+    if (!active) return;
+    const { el, input, start, end } = active;
+    active = null;
+    if (menu?.slash) closeMenu();
+    if (start === null) { // a new block never typed in: nothing was added
+      el.remove();
+      if (redraw) onChanged();
+      return;
+    }
+    if (input.value.trim() === "" && editor.lineCount() >= end) {
+      let from = start;
+      let to = end;
+      if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
+      else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
+      editor.replaceLines(from, to, []);
+    }
+    selectedLine = start;
+    if (redraw) onChanged();
+  }
+
+  function all() {
+    return [...host.querySelectorAll("[data-mdq-block]")];
+  }
+
+  function selected() {
+    return host.querySelector("[data-mdq-block].selected");
+  }
+
+  function select(el, { scroll = true } = {}) {
+    for (const old of host.querySelectorAll("[data-mdq-block].selected")) {
+      old.classList.remove("selected");
+      old.removeAttribute("aria-selected");
+    }
+    selectedLine = el ? int(el.dataset.start) : null;
+    if (!el) return;
+    el.classList.add("selected");
+    el.setAttribute("aria-selected", "true");
+    if (scroll) el.scrollIntoView({ block: "nearest" });
+  }
+
+  /** After a redraw: the block at the selected line, or the next one (the one that moved up), or the last. */
+  function reselect() {
+    if (selectedLine === null) return;
+    const blocks = all();
+    const at = blocks.find((b) => int(b.dataset.start) >= selectedLine) || blocks[blocks.length - 1] || null;
+    select(at, { scroll: false });
+  }
+
+  function edit(from, to, lines, line) {
+    if (!editor || !editor.replaceLines(from, to, lines)) {
+      onNote("This file is read-only: it cannot be changed here");
+      return;
+    }
+    selectedLine = line;
+    onChanged();
+  }
+
+  /** Remove the block, with one blank line beside it (so the blocks around it stay one blank line apart). */
+  function remove(el) {
+    let from = int(el.dataset.start);
+    let to = int(el.dataset.end);
+    if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
+    else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
+    edit(from, to, [], from);
+  }
+
+  /** A copy of the block right after it (after a blank line, unless it is in a run of lines like a list). */
+  function duplicate(el) {
+    const from = int(el.dataset.start);
+    const to = int(el.dataset.end);
+    const lines = [];
+    for (let n = from; n <= to; n++) lines.push(editor.line(n));
+    const tight = to < editor.lineCount() && !blank(editor.line(to + 1));
+    edit(to + 1, to, tight ? lines : ["", ...lines], tight ? to + 1 : to + 2);
+  }
+
+  host.addEventListener("click", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (menu && !menu.slash && !(target && menu.el.contains(target))) closeMenu(); // R15.4: a click elsewhere
+    if (active && target && active.el.contains(target)) return; // in the text box or its toolbar
+    if (target?.matches("input.task-list-item-checkbox")) return; // R15.5: ticked (its change event)
+    if (target?.matches("input.cell-input")) return; // R15.6: typing in a cell
+    const cell = target?.closest(".kind-table td, .kind-table th");
+    if (cell && host.contains(cell)) { // R15.6: a click picks the cell
+      const table = cell.closest("[data-mdq-block]");
+      if (!table.classList.contains("selected")) select(table, { scroll: false });
+      pickCell(table, cell);
+      return;
+    }
+    const anchor = target?.closest("a[href]");
+    if (anchor) {
+      e.preventDefault(); // a click selects the block; Cmd+click follows the link (R15.7)
+      if (e.metaKey || e.ctrlKey) {
+        onFollow(anchor);
+        return;
+      }
+    }
+    const el = target?.closest("[data-mdq-block]");
+    if (!el || !host.contains(el)) return;
+    if (el.classList.contains("selected") && !target.closest("a[href]")) openText(el); // R15.3: a second click
+    else select(el, { scroll: false });
+  });
+
+  // A press in the block being typed in, beside its text box (its padding, the toolbar's gaps): the box keeps the
+  // focus, so the block does not close under the second click of a double click.
+  host.addEventListener("mousedown", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (active && target && active.el.contains(target) && target !== active.input && !target.closest("button")) {
+      e.preventDefault();
+      active.input.focus();
+    }
+  });
+
+  host.addEventListener("dblclick", (e) => {
+    const cell = e.target instanceof Element ? e.target.closest(".kind-table td, .kind-table th") : null;
+    if (cell && host.contains(cell) && !e.target.matches("input")) { // R15.6: type in the cell
+      typeInCell(cell.closest("[data-mdq-block]"));
+      return;
+    }
+    const el = e.target instanceof Element ? e.target.closest("[data-mdq-block]") : null;
+    if (el && host.contains(el) && !(active && active.el.contains(el))) openText(el);
+  });
+
+  host.addEventListener("keydown", (e) => {
+    if (active && e.target instanceof Node && active.el.contains(e.target)) return; // typed in the text box
+    const mod = e.metaKey || e.ctrlKey;
+    const el = selected();
+    const blocks = all();
+    if (!mod && !e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const i = blocks.indexOf(el);
+      const next = e.key === "ArrowDown" ? blocks[Math.min(blocks.length - 1, i + 1)] : blocks[Math.max(0, i - 1)];
+      select(next || null);
+    } else if (!mod && e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && el && editor) {
+      e.preventDefault(); // R15.5
+      moveBy(el, e.key === "ArrowUp" ? -1 : 1);
+    } else if (!mod && !e.altKey && e.key === "Tab" && el && editor && contentColumn(editor.line(int(el.dataset.start))) !== null) {
+      e.preventDefault(); // R15.5: nest a list item (Tab elsewhere moves the focus)
+      nest(el, e.shiftKey ? -1 : 1);
+    } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace") && el && editor) {
+      e.preventDefault();
+      remove(el);
+    } else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && el && editor) {
+      e.preventDefault(); // not the browser's bookmark shortcut
+      duplicate(el);
+    } else if (!mod && !e.altKey && e.key === "Enter" && el) {
+      e.preventDefault();
+      if (el.classList.contains("kind-table") && cellAt && cellAt.line === int(el.dataset.start)) typeInCell(el);
+      else openText(el); // R15.3
+    } else if (e.key === "Escape" && el) {
+      e.stopPropagation();
+      select(null);
+    }
+  });
+
+  function blockElement(block) {
+    const el = document.createElement("div");
+    el.className = `mdqr-block kind-${block.kind.replace(/[^a-z_]/g, "")}`;
+    el.dataset.mdqBlock = String(block.id);
+    el.dataset.start = String(block.start_line);
+    el.dataset.end = String(block.end_line);
+    if (block.indent > 0 && block.kind !== "front_matter") { // R15.5: a nested list item, drawn under its parent
+      el.dataset.indent = String(block.indent);
+      el.style.marginLeft = `${Math.min(block.indent, 24) * 0.6}em`; // CSSOM, which the CSP allows
+    }
+    if (block.kind === "front_matter") {
+      const pre = document.createElement("pre");
+      pre.className = "front-matter";
+      pre.textContent = block.source; // text, never HTML
+      el.title = "Front matter (the document's metadata)";
+      el.append(pre);
+    } else if (block.kind === "container") {
+      const label = document.createElement("div");
+      label.className = "container-label";
+      label.textContent = `:::${block.name || ""}`;
+      const body = document.createElement("div");
+      body.className = "container-body";
+      el.append(label, body);
+    } else {
+      el.innerHTML = block.html; // sanitised by the server (nh3); the page's CSP forbids inline scripts besides
+      if (block.kind === "paragraph" && el.firstElementChild?.tagName === "TABLE" && el.children.length === 1) {
+        el.classList.add("kind-table"); // R15.6
+        el.prepend(tableBar());
+      }
+    }
+    if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
+    else if (block.kind === "front_matter") el.append(addButton());
+    else el.append(handle(), addButton());
+    el.querySelectorAll("input.task-list-item-checkbox").forEach((box, i) => { // R15.5: ticked here
+      box.disabled = false;
+      box.setAttribute("aria-label", box.checked ? "Done: untick" : "To do: tick");
+      box.addEventListener("change", () => tick(el, i));
+    });
+    return el;
+  }
+
+  async function show(path, text, mode) {
+    const mine = ++request;
+    if (!hasBlocks(path)) return "only documents are shown as blocks: this file is edited as source";
+    if (active) return null; // R15.3: typing in a block; it is redrawn when the text box closes
+    let answer;
+    try {
+      answer = await blocks(path, text, mode === "plain" ? "plain" : "rich");
+    } catch (err) {
+      if (mine !== request) return undefined;
+      return `cannot show it as blocks: ${err.message}`;
+    }
+    if (mine !== request) return undefined; // a newer text is on its way
+    if (active) return null; // typing started while it was on its way
+    if (answer.problem) return `cannot show it as blocks (${answer.problem.message}): it is edited as source`;
+    const made = new Map();
+    const fragment = document.createDocumentFragment();
+    for (const block of answer.blocks) {
+      const el = blockElement(block);
+      made.set(block.id, el);
+      const parent = block.parent === null ? null : made.get(block.parent);
+      (parent ? parent.querySelector(":scope > .container-body") || parent : fragment).append(el);
+    }
+    if (!answer.blocks.length) {
+      const empty = document.createElement("p");
+      empty.className = "blocks-empty";
+      empty.textContent = "Empty document";
+      fragment.append(empty);
+    }
+    const end = document.createElement("div"); // R15.4: a block at the end of the document
+    end.className = "blocks-end";
+    const add = addButton(null);
+    add.textContent = "+ Add a block";
+    add.title = "Add a block at the end";
+    add.setAttribute("aria-label", "Add a block at the end");
+    end.append(add);
+    fragment.append(end);
+    const scroll = host.scrollTop;
+    closeMenu();
+    host.replaceChildren(fragment);
+    host.scrollTop = scroll;
+    reselect();
+    showCell(); // R15.6
+    delete host.dataset.rich;
+    if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
+    host.dataset.shown = path;
+    return null;
+  }
+
+  return {
+    show,
+    /** R15.2: the selected block's element, or null. */
+    selected,
+    /** Forget the shown blocks (an answer still on its way is dropped). */
+    /** R15.3: is a block being typed in? */
+    typing: () => active !== null,
+    clear() {
+      request++;
+      selectedLine = null;
+      active = null;
+      menu = null;
+      cellAt = null;
+      host.replaceChildren();
+      delete host.dataset.shown;
+    },
+  };
+}

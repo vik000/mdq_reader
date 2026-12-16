@@ -19,6 +19,7 @@ import { initVersions, restoreShown, showCompare, showVersions, when } from "./v
 import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
+import { hasBlocks, initBlocks } from "./blocks.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -37,6 +38,8 @@ const ui = {
   problemCount: document.getElementById("mdqr-problem-count"),
   problemList: document.getElementById("mdqr-problem-list"),
   doc: document.getElementById("mdqr-document"),
+  blocks: document.getElementById("mdqr-blocks"), // R15.1: the block surface (an unlocked rendered view)
+  blocksNote: document.getElementById("mdqr-blocks-note"),
   source: document.getElementById("mdqr-source"),
   sourcePath: document.getElementById("mdqr-source-path"),
   sourceNote: document.getElementById("mdqr-source-note"),
@@ -516,11 +519,10 @@ function closeSource() {
 
 // --- R14.8 the view switch (Rendered | MD native | Source), the edit lock and the split view ----------------------
 // Unlocked = editing (the R13 editor). R14.10: the switch names the main (left) pane; split adds the rendered page
-// on the right (always rendered, never edited). Until the block editor (R15) the rendered page cannot be edited
-// itself, so editing and the split are always on the source: unlocking a rendered view opens the source beside it.
+// on the right (always rendered, never edited). R15.1: unlocked, a rendered view (Rendered or MD native) shows the
+// file as blocks on the left (the block surface); Source shows the editor. Split adds the live result on the right.
 
 let split = sessionStorage.getItem("mdq-reader-split") === "1";
-const RENDERED_NOT_EDITABLE = "Rendered pages become editable with the block editor (R15)";
 
 function setSplit(on) {
   split = on;
@@ -533,6 +535,7 @@ function splitShown() {
 }
 
 function currentViewType() {
+  if (editing && onBlocks) return mode === "plain" ? "plain" : "rendered"; // R15.1
   if (editing || !ui.source.hidden) return "source";
   return mode === "plain" ? "plain" : "rendered";
 }
@@ -544,7 +547,9 @@ function showView() {
   ui.view.dataset.view = view;
   for (const button of ui.viewButtons) button.setAttribute("aria-pressed", String(button.dataset.pick === view));
   ui.lock.setAttribute("aria-pressed", String(editing));
-  ui.lock.title = editing ? `Editing the source. ${RENDERED_NOT_EDITABLE}. Click to lock (E)` : "Locked: click to edit (E)";
+  ui.lock.title = !editing ? "Locked: click to edit (E)"
+    : onBlocks ? "Editing the page as blocks. Click to lock (E)" : "Editing the source. Click to lock (E)";
+  showSurface();
   // R14.11: the button shows the setting, which stays across views (a rendered view is shown alone until R15)
   ui.split.setAttribute("aria-pressed", String(split));
   ui.split.title = split ? "Split on: the rendered page beside the source (2 turns it off)"
@@ -554,13 +559,14 @@ function showView() {
 /** A click on the view switch. */
 async function pickView(view) {
   if (!currentPath) return;
+  if (editing) return pickEditView(view); // R15.1: the left pane changes, editing goes on
   if (view === "source") {
     if (editing) editor.focus(); // the source is shown already (alone or split)
     else if (ui.source.hidden) await openSource(currentPath);
     showView();
     return;
   }
-  // a rendered view alone: it cannot be edited yet (R15), so the editor closes (unsaved text is kept as a draft)
+  // a rendered view (locked): the document, alone (the split has nothing to add beside it)
   const wanted = view === "plain" ? "plain" : "rich";
   closeEdit();
   closeSource();
@@ -571,7 +577,8 @@ async function pickView(view) {
   showView();
 }
 
-/** Split on or off: the rendered page beside the source. From a rendered view, the source opens beside it. */
+/** Split on or off: the live rendered page beside the left pane. Locked, from a rendered view, the source opens
+ *  beside it (a read-only split). */
 async function toggleSplit() {
   if (!currentPath) return;
   setSplit(!split);
@@ -591,6 +598,81 @@ async function toggleSplit() {
 function toggleSource() {
   if (currentViewType() === "source") pickView(mode === "plain" ? "plain" : "rendered");
   else pickView("source");
+}
+
+// --- R15.1 the block surface: an unlocked rendered view shows the file in the editor as blocks ------------------
+
+let onBlocks = false; // editing in a rendered view (Rendered or MD native): the blocks, not the editor, are shown
+let blocksProblem = null; // why the file in the editor is shown as source instead (null: as blocks)
+let blocksTimer = null;
+// R15.2: block edits go to the source editor (made further down: reached through these functions)
+const surface = initBlocks(ui.blocks, {
+  editor: {
+    lineCount: () => editor.lineCount(),
+    line: (n) => editor.line(n),
+    replaceLines: (from, to, lines, options) => editor.replaceLines(from, to, lines, options),
+    editable: () => editor.editable(),
+  },
+  onChanged: () => refreshBlocks(),
+  onNote: (text) => { ui.status.textContent = text; },
+  onFollow: (link) => followLink(link), // R15.7
+});
+
+function blocksShown() {
+  return editing && onBlocks && blocksProblem === null;
+}
+
+/** The edit pane shows the blocks or the editor (a data file, or a text mdq cannot outline: the editor). */
+function showSurface() {
+  const on = blocksShown();
+  ui.blocks.hidden = !on;
+  ui.editHost.hidden = on;
+  ui.edit.dataset.surface = on ? "blocks" : "source";
+  const why = editing && onBlocks ? blocksProblem : null;
+  ui.blocksNote.textContent = why ? `Shown as source: ${why}` : "";
+  ui.blocksNote.hidden = !why;
+}
+
+/** Draw the blocks of the editor's text (now). */
+async function refreshBlocks() {
+  clearTimeout(blocksTimer);
+  if (!editing || !onBlocks) return;
+  const file = editor.file();
+  if (!file) {
+    surface.clear();
+    blocksProblem = "the file cannot be opened";
+    showSurface();
+    return;
+  }
+  const why = await surface.show(file.path, editor.text(), mode);
+  if (why === undefined || !editing || !onBlocks) return; // a newer text, or another view, came first
+  blocksProblem = why;
+  showSurface();
+}
+
+function scheduleBlocks() {
+  clearTimeout(blocksTimer);
+  blocksTimer = setTimeout(refreshBlocks, PREVIEW_DELAY);
+}
+
+/** A click on the view switch while editing: the left pane changes (blocks or the editor), the text stays. */
+async function pickEditView(view) {
+  if (view === "source") {
+    onBlocks = false;
+    showView();
+    editor.focus();
+    return;
+  }
+  const wanted = view === "plain" ? "plain" : "rich";
+  const entering = !onBlocks;
+  onBlocks = true;
+  if (entering) blocksProblem = hasBlocks(editor.file()?.path) ? null : blocksProblem;
+  if (mode !== wanted) {
+    setMode(wanted);
+    if (split) load({ keepScroll: true, live: true });
+  }
+  showView();
+  await refreshBlocks();
 }
 
 // --- R13.1 edit mode: the source in an editor beside the preview ----------------------------------------------
@@ -632,6 +714,7 @@ let offerPending = false; // a kept draft is offered back: do not overwrite it u
 
 function edited() {
   schedulePreview();
+  if (onBlocks) scheduleBlocks(); // R15.1
   showDirty();
   if (!offerPending) {
     clearTimeout(draftTimer);
@@ -740,6 +823,10 @@ async function editFile(path) {
     showDirty();
   }
   showFilePicker();
+  if (editing && onBlocks) {
+    blocksProblem = null; // until the blocks of this file say otherwise
+    await refreshBlocks();
+  }
   return file;
 }
 
@@ -914,9 +1001,11 @@ async function openEdit(path = null, line = null) {
   if (!currentPath) return;
   if (path === null && !ui.source.hidden && shownSource) [path, line] = shownSource; // R13.5: the file in Source
   path ??= currentPath;
-  // R14.8: from Source the editor takes its place; from a rendered view it opens beside it (split)
-  const fromRendered = ui.source.hidden && !split;
-  if (fromRendered) setSplit(true);
+  // R14.8: from Source the editor takes its place. R15.1: a rendered view stays: its blocks become editable (the
+  // split, if on, shows the live result beside them)
+  onBlocks = ui.source.hidden;
+  blocksProblem = onBlocks && !hasBlocks(path) ? "only documents are shown as blocks: this file is edited as source" : null;
+  if (onBlocks) surface.clear();
   closeSource();
   closeSettings();
   closeCompare();
@@ -937,8 +1026,9 @@ async function openEdit(path = null, line = null) {
   }
 }
 
-/** Stop editing. `lock` (the lock, E, the editor's Lock button) keeps the layout: the source shown read-only, alone
- *  or beside the rendered page. Otherwise the editor just closes (another view is about to be shown). */
+/** Stop editing. `lock` (the lock, E, the editor's Lock button) keeps the view: Source shows the source read-only,
+ *  alone or beside the rendered page; a rendered view (R15.1) shows the document. Otherwise the editor just closes
+ *  (another view is about to be shown). */
 function closeEdit({ lock = false } = {}) {
   if (!editing) return;
   const edited = editor.file()?.path || currentPath;
@@ -949,6 +1039,10 @@ function closeEdit({ lock = false } = {}) {
   hideBanner();
   offerPending = false;
   editing = false;
+  const fromBlocks = onBlocks;
+  onBlocks = false;
+  clearTimeout(blocksTimer);
+  surface.clear();
   editor.close();
   if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
   ui.edit.hidden = true;
@@ -956,7 +1050,7 @@ function closeEdit({ lock = false } = {}) {
   document.body.classList.remove("mdqr-editing");
   showDirty();
   showView();
-  if (lock && edited) openSource(edited);
+  if (lock && edited && !fromBlocks) openSource(edited);
   if (hadDraft) ui.status.textContent = "Unsaved edits kept: unlock (E) to get them back";
 }
 
@@ -1166,7 +1260,15 @@ function onDocumentLink(e) {
   if (href.startsWith("#")) return;
   e.preventDefault();
   if (e.type === "auxclick" && e.button !== 1) return;
-  if (href.startsWith("/source/")) {
+  followLink(link);
+}
+
+/** Follow a link of a document (or, R15.7, of a block: Cmd+click). */
+function followLink(link) {
+  const href = link.getAttribute("href");
+  if (href.startsWith("#")) {
+    scrollToAnchor(href.slice(1));
+  } else if (href.startsWith("/source/")) {
     openSource(decodeURIComponent(href.slice(8).split("#")[0]));
   } else if (href.startsWith("/view/")) {
     const hash = href.indexOf("#");
@@ -1279,6 +1381,12 @@ document.addEventListener("keydown", (e) => {
     if (!handled) saveEdit();
     return;
   }
+  const z = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !typing && blocksShown() && (z === "z" || (z === "y" && !e.shiftKey))) {
+    e.preventDefault(); // R15.2: undo and redo on the blocks are the editor's (block edits and typing alike)
+    if (z === "y" || e.shiftKey ? editor.redo() : editor.undo()) refreshBlocks();
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
   if (e.key === "r") {
     e.preventDefault();
@@ -1326,7 +1434,14 @@ initFiles({
   async onCreated(path) {
     await loadTree();
     await openDocument(path);
-    if (!editing) await openEdit();
+    // R15.1: typed into as source, beside its live preview, until the blocks can be typed into (R15.3)
+    if (!editing) {
+      setSplit(true);
+      await openSource(currentPath);
+      await openEdit();
+    } else if (onBlocks) {
+      await pickEditView("source");
+    }
     const lines = (editor.text() || "").split("\n").length;
     editor.goTo(lines, 1);
     editor.focus();

@@ -406,6 +406,27 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                           border-left: 0.25rem solid var(--warn); color: var(--warn); font-size: 0.9em; }
 .document.stale > * { opacity: 0.55; }
 
+/* R15.1 the block surface: an unlocked rendered view shows the file as blocks in the edit pane (the editor hidden) */
+.editor-host[hidden] { display: none; }
+.edit .blocks { flex: 1 1 auto; min-height: 0; overflow: auto; max-width: none; width: 100%; box-sizing: border-box;
+                margin: 0; padding: 1rem 1.5rem 4rem 4rem; } /* R15.4, R15.5: room for the handle and + on the left */
+.edit .blocks[hidden] { display: none; }
+.content.editing:not(.split) > .edit .blocks { padding-left: max(4rem, calc((100% - 48rem) / 2));
+                                               padding-right: max(1.5rem, calc((100% - 48rem) / 2)); }
+.mdqr-block { position: relative; margin: 0 -0.5rem; padding: 0.05rem 0.5rem; border-radius: 6px;
+              border: 1px solid transparent; }
+.mdqr-block:hover { border-color: var(--line); }
+.mdqr-block > :first-child { margin-top: 0.4em; }
+.mdqr-block > :last-child { margin-bottom: 0.4em; }
+.mdqr-block.kind-front_matter pre { margin: 0.4em 0; color: var(--muted); }
+.mdqr-block.kind-container { margin: 0.6em 0; padding: 0.2rem 0.6rem 0.4rem; border: 1px dashed var(--line); }
+.mdqr-block .container-label { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8em;
+                               color: var(--muted); }
+.mdqr-block .container-body > .mdqr-block { margin: 0; }
+.blocks-empty { color: var(--muted); }
+.blocks-note { padding: 0.3rem 0.8rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.9em; }
+.blocks-note[hidden] { display: none; }
+
 /* R14.8: a read-only split: the source's bar stays on one line (Back to document = the split switch) */
 .content.split > .source .source-bar { gap: 0.6rem; }
 .content.split > .source .source-bar .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -426,3 +447,66 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                        border: 1px solid var(--line); border-radius: 6px; background: var(--bg-soft); color: var(--fg);
                        cursor: pointer; }
 .mdqr-uses .use-edit:hover { background: var(--hover); }
+
+/* R15.2: the selected block (click, Up/Down; Delete removes it, Cmd+D duplicates it, Cmd+Z undoes) */
+.edit .blocks:focus { outline: none; }
+.mdqr-block.selected { border-color: var(--accent); }
+.edit .blocks:focus .mdqr-block.selected { box-shadow: 0 0 0 1px var(--accent); }
+
+/* R15.3: typing in a block: its Markdown in a text box, with a format toolbar above it */
+.mdqr-block.typing { border-color: var(--accent); padding-top: 0.3rem; padding-bottom: 0.3rem; }
+.block-input { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0.3rem 0.4rem; resize: none;
+               overflow: hidden; border: 0; outline: none; background: var(--bg); color: var(--fg);
+               font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; line-height: 1.5; }
+.block-toolbar { display: flex; flex-wrap: wrap; gap: 0.15rem; margin-bottom: 0.25rem; }
+.block-toolbar button { min-width: 1.9rem; padding: 0.1rem 0.4rem; font: inherit; font-size: 0.8em;
+                        border: 1px solid var(--line); border-radius: 4px; background: var(--bg-soft);
+                        color: var(--fg); cursor: pointer; }
+.block-toolbar button:hover { border-color: var(--accent); }
+
+/* R15.4: + beside each block (shown on hover), + Add a block at the end, and the insert menu */
+.mdqr-block > .block-add, .container-label > .block-add {
+  position: absolute; left: -1.6rem; top: 0.2rem; width: 1.3rem; height: 1.3rem; padding: 0; line-height: 1;
+  font: inherit; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted);
+  cursor: pointer; opacity: 0; }
+.mdqr-block:hover > .block-add, .mdqr-block:hover > .container-label > .block-add,
+.block-add:focus-visible { opacity: 1; }
+.mdqr-block.typing > .block-add { display: none; }
+.blocks-end { margin-top: 1rem; }
+.blocks-end .block-add { position: static; width: auto; height: auto; opacity: 1; padding: 0.2rem 0.6rem;
+                         font: inherit; font-size: 0.9em; border: 1px dashed var(--line); border-radius: 6px;
+                         background: none; color: var(--muted); cursor: pointer; }
+.blocks-end .block-add:hover { border-color: var(--accent); color: var(--fg); }
+.insert-menu { display: flex; flex-direction: column; max-height: 16rem; overflow: auto; width: 14rem;
+               margin: 0.2rem 0 0.4rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 6px;
+               background: var(--bg); box-shadow: 0 4px 14px var(--seg-shadow); }
+.insert-menu button { text-align: left; font: inherit; font-size: 0.9em; padding: 0.25rem 0.5rem; border: 0;
+                      border-radius: 4px; background: none; color: var(--fg); cursor: pointer; }
+.insert-menu button[aria-selected="true"], .insert-menu button:hover { background: var(--bg-soft); }
+
+/* R15.5: the handle (drag to move, click for the block menu) left of the +, and where a dragged block goes */
+.mdqr-block > .block-handle, .container-label > .block-handle {
+  position: absolute; left: -3rem; top: 0.2rem; width: 1.3rem; height: 1.3rem; padding: 0; line-height: 1;
+  font: inherit; font-size: 0.75em; letter-spacing: -0.2em; border: 0; border-radius: 4px; background: none;
+  color: var(--muted); cursor: grab; opacity: 0; }
+.mdqr-block:hover > .block-handle, .mdqr-block:hover > .container-label > .block-handle,
+.mdqr-block.selected > .block-handle, .block-handle:focus-visible { opacity: 1; }
+.block-handle:hover { background: var(--bg-soft); }
+.mdqr-block.typing > .block-handle { display: none; }
+.mdqr-block.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.mdqr-block.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.mdqr-block .task-list-item-checkbox { cursor: pointer; }
+
+/* R15.6: a selected table has its bar; the picked cell is outlined; a cell is typed in in place */
+/* floating above the table, so picking a cell (which selects the table) does not move the table */
+.mdqr-block .table-bar { position: absolute; z-index: 2; bottom: 100%; left: 0.3rem; display: flex; flex-wrap: wrap;
+                         gap: 0.15rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 6px;
+                         background: var(--bg); box-shadow: 0 2px 8px var(--seg-shadow); }
+.mdqr-block.kind-table:not(.selected) > .table-bar { display: none; }
+.table-bar button { padding: 0.1rem 0.45rem; font: inherit; font-size: 0.8em; border: 1px solid var(--line);
+                    border-radius: 4px; background: var(--bg-soft); color: var(--fg); cursor: pointer; }
+.table-bar button:hover { border-color: var(--accent); }
+.mdqr-block.kind-table td, .mdqr-block.kind-table th { cursor: cell; }
+.mdqr-block .cell-current { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cell-input { width: 100%; min-width: 4rem; box-sizing: border-box; font: inherit; padding: 0.1rem 0.2rem;
+              border: 0; outline: none; background: var(--bg); color: var(--fg); }

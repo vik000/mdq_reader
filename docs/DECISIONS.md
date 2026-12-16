@@ -2134,3 +2134,146 @@ update the roadmap and proceed", 2026-12-16).
 - Existing tests edited on purpose (they asserted the old window title): `test_r1_5_launcher.py`,
   `test_r7_4_desktop.py`, `test_r8_5_reopen.py`, `test_r8_6_gate.py`, `test_r13_3_save.py`,
   `test_r13_5_other_files.py`. New: `test_r14_13_studio_name.py`.
+
+## R15 plan (Block editor)
+- Victor (2026-12-16): every view can be edited when unlocked; the view switch picks the left pane, and the split
+  only adds the live rendered result on the right.
+- The editable Rendered and MD native views are a **block surface**, like Obsidian's live preview: the file's own
+  blocks, from `mdq.outline(text)` (mdq PR 6, E8.1h), each rendered by the reader's renderer from its own source
+  lines and tagged `data-mdq-block`. It is not the compiled document: imports and embeds show as what is written,
+  variables as `{{...}}`, and the split's right pane shows the compiled result live. Mapping the compiled output back
+  to the source would need a source map through every compile stage in mdq; the outline needs none.
+- One copy of the text: the source editor (CodeMirror) stays the model while the block surface is shown. A block
+  change is a CodeMirror change, so undo and redo, drafts, Cmd+S, versions, packages and the live preview all keep
+  working unchanged. Offsets from mdq are code points; the page converts them to the editor's positions.
+- A file whose outline fails (a container syntax error) is edited in Source; the block surface says why.
+- Feature ids from the Roadmap 2 doc's R15 tab (written as R12.x) are renumbered R15.1-R15.8 in the same order.
+- mdq pinned to PR 6's head 48aa9f1 until it merges.
+
+## R15.1 Block surface
+- Unlocked, Rendered and MD native show the file in the editor as blocks (`#mdqr-blocks`, `static/blocks.js`), drawn
+  from `POST /api/blocks {path, text, mode}`: mdq's outline, each block's own lines rendered and sanitised by
+  `render()`. Front matter is shown as text; a container is a frame (`:::name`) holding its children. Nothing is
+  compiled, so `{{...}}` shows as written; the split's right pane shows the compiled result live.
+- The editor stays open (hidden) under the blocks: the switch moves between blocks and editor while editing, and the
+  text, undo history and unsaved marker stay. The blocks are redrawn 300 ms after each change.
+- Shown as source instead (with a note): a data file (only `.md`, `.mdq`, `.markdown` have blocks), a text mdq cannot
+  outline (an unclosed container), or more than 5,000 blocks. Fixing the text brings the blocks back.
+- Locking a rendered view shows the document (no source). Unlocking no longer turns the split on: the split stays the
+  user's setting (R14.11).
+- Not editable yet: typing into blocks comes with R15.2/R15.3. Until then a new document (R13.6) opens in Source,
+  beside its live preview, as before.
+- Sacrifice: list items, quotes and tables come from mdq's outline as paragraphs (one per item), so a list shows as
+  one block per item. Grouping waits for R15.5 (lists) and R15.6 (tables), with mdq's outline as the authority.
+- Tests edited on purpose: the R13/R14 browser tests that unlocked Rendered to type in the source now pick Source and
+  turn the split on first (the state unlocking Rendered used to give): test_r13_1 (5 tests), the editor helpers of
+  test_r13_2, r13_3, r13_4, r13_5, and test_r13_7, r14_4, r14_6, r14_7 sessions. test_r14_11 no longer unlocks again
+  after Rendered (the editor stays open). test_r14_8's `test_unlocking_a_rendered_view_opens_the_split` is skipped as
+  superseded by test_r15_1.
+
+## R15.2 Block edits and undo
+- A block is selected by a click (or Up/Down on the surface; Esc clears). Delete or Backspace removes it, with one
+  blank line beside it, so the blocks around it stay one blank line apart. Cmd+D duplicates it: after a blank line,
+  or right under it when the next line is not blank (a list item stays in its list).
+- Every block edit is one CodeMirror change (`replaceLines` in the bundle, `isolateHistory`), so it is one undo step
+  in the editor's own history: Cmd+Z / Cmd+Shift+Z (or Cmd+Y) on the blocks undo and redo it, and so does Cmd+Z in
+  Source. Unsaved marker, drafts, Cmd+S, versions and the live preview follow as for typing.
+- A read-only file (mixed line endings, a locked package) is not changed: the status bar says so.
+- Links inside blocks are not followed on a click (the click selects the block); R15.7 edits them.
+- The editor bundle was rebuilt from the same lockfile (only `editor-src/editor.js` changed).
+
+## R15.3 Text in place
+- Typing in a block: Enter on the selected block, a double click, or a click on the selected block. The block shows
+  its own Markdown in a text box (like Obsidian's live preview, the block being typed in shows its syntax), with a
+  toolbar: bold, italic, code, link, H1-H3, bulleted, numbered and check lists, quote. Cmd+B, Cmd+I, Cmd+E (code)
+  and Cmd+K (link, "url" selected) in the box. Enter continues a list item or a quote (a number one more, an empty
+  checkbox); Enter on an empty item ends the list.
+- Every change of the box replaces the block's lines in the source editor (`replaceLines(..., {typing: true})`):
+  nearby keystrokes join into one undo step, as in Source. The blocks are not redrawn while typing (the box would be
+  lost); the split's live preview, the unsaved dot and drafts follow every keystroke.
+- Esc, Cmd+Enter or a click elsewhere shows the block rendered again (redrawn from the editor's text: a blank line
+  typed in a paragraph makes two blocks). A block emptied of text is removed with one blank line beside it.
+- Inside the box, Cmd+Z is the text box's own undo; on the blocks it is the editor's.
+- Sacrifice: rich text editing (WYSIWYG, no syntax shown) is not done: the block typed in shows Markdown. A
+  contenteditable mapping rendered HTML back to Markdown would reimplement the renderer in reverse; a block's own
+  Markdown is exact. Arrow keys do not move from one block's box to the next (Esc, then Up/Down).
+- Containers (`:::name`) are frames: their blocks are typed in, not the fence. Front matter is typed in as YAML.
+- A new document (R13.6) still opens in Source beside its live preview: the cursor waits under the title there.
+
+## R15.4 Insert
+- A `+` beside each block (on hover; on a container, beside its `:::name` label) and "+ Add a block" at the end of
+  the surface open the insert menu. Typing `/` alone in a text box opens the same menu, filtered by the word after
+  it (`/tab` → Table); Up/Down, Enter or Tab pick, Esc closes the menu and keeps the text.
+- Menu: Text, Heading 1-3, Bulleted, Numbered and Check lists, Quote, Callout (`> [!NOTE]`), Code, Maths (`$$`),
+  Diagram (mermaid), Calculation (```calc), Table, Details (`:::details`), Columns (`:::columns` with two
+  `::::column`), Divider. Each is the block's Markdown, with the cursor where the text goes.
+- The new block is a text box after the block (or at the end). A chosen block is added to the file at once; plain
+  Text only once it has text, so opening and closing an empty one changes nothing. Blocks stay one blank line apart.
+  An empty file becomes the new block. A Divider at the very top is `***` (`---` there would start front matter).
+- The + is the only gutter control for now; the drag handle and block menu come with R15.5.
+
+## R15.5 Handle and lists
+- A handle (⋮⋮) left of each block's +: drag it onto another block to move the block before (upper half) or after
+  it; click it for the block menu: Move up, Move down, Duplicate, Delete, and Turn into text, heading 1-3, bulleted,
+  numbered or check list, quote (not for containers, code or front matter). Front matter has no handle and nothing
+  is moved above it.
+- Alt+Shift+Up/Down move the selected block past the block before or after it in the same container.
+- A move is one undo step (the file's lines are replaced as a whole). A block in a run of lines (a list item) moves
+  without blank lines into another run, so a list stays tight; other blocks keep one blank line from their
+  neighbours (`moveLines` in blocks.js, tested in the page).
+- Tab / Shift+Tab on a selected list item (and on a list line while typing in it) nest it under the item above it
+  (indented to that item's text) or take it out to its parent's indent. Elsewhere Tab moves the focus as usual.
+- A nested item is drawn indented on the surface (`indent` in /api/blocks; each item is its own block, rendered alone).
+- Checklist boxes are live on the surface: a click ticks or unticks that `[ ]` in the file (no text box opens).
+- A press inside the block being typed in, beside its box, keeps the focus in the box (a double click no longer
+  closes it).
+
+## R15.6 Tables
+- A table block (a block whose rendering is one `<table>`) has a table bar while selected, floating above it so
+  selecting it does not move it: add or delete a row, add or delete a column, align the column left, centre or right
+  (again: back to none), header row on or off, sort by the column A to Z or Z to A, and "Markdown" (type in the whole
+  table as text).
+- A click picks a cell (outlined); a double click, or Enter on a picked cell, types in it (an input with the cell's
+  Markdown). Enter or a click elsewhere keeps it, Esc does not, Tab / Shift+Tab keep it and go on to the next or
+  previous cell (row by row, the header first). A `|` typed in a cell is written `\|` so it stays in its cell.
+- `static/tables.js` holds the table model: rows are split on unescaped `|` as GFM does (only to know where each
+  cell's text is; markdown-it still renders the table). Every change writes the table back aligned (each column
+  padded to its widest cell, at least 3), as one undo step. A table with a row of more cells than the header (whose
+  extra cells GFM drops) is not changed cell by cell: the note says to type in it as Markdown.
+- Sorting uses `Intl.Collator` with numeric order (no float arithmetic): "9" before "10".
+- Header off leaves an empty header row (GFM tables always have one); header on makes the first row the header.
+
+## R15.7 Links and images
+- In a text box, `[[` opens the link menu: the project's documents and packages (from /api/tree), filtered by what
+  follows `[[` (up to 50). A pick writes `[[path]]`, relative to the document's folder (`../notes/a.md`), as MDQ
+  links are written. Cmd+K (and the toolbar's Link) opens the same menu with "Web address…" first, which writes
+  `[text](url)` with "url" selected as before; a document picked with text selected writes `[[path|text]]`.
+- Blocks are not compiled, so `[[...]]` shows as written on the surface; the split's right pane shows the link.
+- An image pasted into a text box, or dropped on it, is copied into the document's folder through `POST /api/files`
+  (R9.5: never over a file, a taken name becomes "name 2.png") and written `![name](path)` (a path with spaces in
+  `<...>`). Dropped on a block, the image becomes a block after it (one blank line around it); dropped elsewhere on
+  the surface, at the end. Only the image types /doc/ serves (PNG, JPEG, GIF, WebP, AVIF, SVG); others are refused
+  with a note. Not inside a package yet (the reader's package writer replaces existing members only, R13.7).
+- A click on a link in a block selects the block; Cmd+click (Ctrl+click) follows it as in the document (another
+  document stays in editing). `followLink` in main.js is shared by the two.
+- test_r15_3's Cmd+K test edited on purpose: Cmd+K now opens the link menu (Enter picks "Web address…").
+
+## R15.8 Gate
+- tests/test_r15_8_gate.py: /api/blocks needs the token and the right Host and writes nothing; the CSP is unchanged;
+  only api.js fetches; blocks.js puts only the server's (sanitised) block HTML into the page; the writers are
+  unchanged; every sample document's blocks carry no script-like tag or on* attribute; and one browser session edits
+  a page block by block (type, insert with /, move, tick, a table cell, the live split, save, undo, lock) and a
+  package member, saved into its package.
+- Needs mdq PR 6 (E8.1h public `mdq.outline`) merged; the reader pins its head 48aa9f1 until then, then re-pins the
+  merge commit and re-syncs the library vectors.
+- Gate fixes: blocks.js builds its package-path regex with `new RegExp(...)` (a `/.../` literal ending in `\//i.test`
+  looked like a network URL to test_r1_4), and reads whole numbers with `parseInt(text, 10)` (test_r4_6 forbids
+  `Number(`).
+- Full run in the container: everything passes in Chromium except test_r10_3_rich_dark's maths colour, which fails
+  here on main too (known, not R15). WebKit runs on Victor's Mac only.
+- mdq PR 6 merged (34bda61): the reader pins it and the library vectors are re-synced (R15 re-pin). The non-browser
+  suite passes; the desktop shell tests in the container only ask for a rebuilt app (the shell changed with the
+  MDQ Studio rename), which the Mac build step does.
+
+### R15 Mac WebKit fix
+- test_r15_3 `test_format_shortcuts` edited on purpose: it pressed End to leave the closing `**`, but in WebKit on macOS End does not move a textarea caret (Mac uses Cmd+Right). The test now sets the caret with setSelectionRange. Not an app bug.

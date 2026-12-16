@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R14 History inside packages built on branch `r14` (R14.0-R14.12: history inside the package, versions from it, share without history, save encrypted packages, encrypted history; then, from Victor's testing, view modes and the files a document reads). Before that: R13 Source editing built on branch `r13` (R13.1-R13.8: editor, live preview, save and drafts, watch files, other files, Files view with New document Cmd+Option+N and New project Cmd+Shift+N, package members); final PR to main awaiting Victor's review and Mac/WebKit run. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R15 Block editor built on branch `r15` (R15.0-R15.8), review pending: the Rendered and MD native views are edited block by block when unlocked, from mdq's outline of the file. Uses mdq PR 6 (public `mdq.outline`, merged as 34bda61). R13 Source editing and R14 History inside packages are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -20,9 +20,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R10 Dark mode | done | none |
 | R11 Workspace layout | done | none |
 | R12 Versions | done | none |
-| R13 Source editing | done on branch `r13`, review pending (final PR to main) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
-| R14 History inside packages | done on branch `r14` (stacked on `r13`), review pending (final PR to main) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
-| R15 Block editor | planned | a public block outline with source spans |
+| R13 Source editing | done (PR 120) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
+| R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
+| R15 Block editor | built on branch `r15`, review pending | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 
 ## R1 features
 
@@ -218,3 +218,19 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.12 mdq re-pinned to master 88993f4 (PR 5 merged) | done | | 0 |
 | R14.13 Rename the app to MDQ Studio (visible names only; ids and data folders kept) | done, review pending | | 0 |
 | **Total** | | | **0** |
+
+## R15 features (Roadmap 2: Block editor)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R15.0 Plan; mdq pinned to E8.1h (public `mdq.outline`) | done | | 0 |
+| R15.1 Block surface: Rendered and MD native, unlocked, show the file block by block, each tagged with its block | done | | 0 |
+| R15.2 Block edits and undo: every change goes through the source editor (Cmd+Z, drafts, Cmd+S, versions) | done | | 0 |
+| R15.3 Text in place: paragraphs, headings, list items and quotes; toolbar, Cmd+B/I/K, Markdown shortcuts | done | | 0 |
+| R15.4 Insert: `+` in the gutter and `/` on an empty line | done | | 0 |
+| R15.5 Handle and lists: drag, block menu, Alt+Shift+Up/Down, Tab nesting, checkboxes | done | | 0 |
+| R15.6 Tables: rows, columns, align, header, sort | done | | 0 |
+| R15.7 Links and images: `[[` and Cmd+K link menu; drop or paste images | done | | 0 |
+| R15.8 Gate | done | | 0 |
+| **Total** | | | **0** |
+

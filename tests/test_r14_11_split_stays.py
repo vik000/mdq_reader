@@ -34,7 +34,8 @@ def test_the_split_comes_back_with_source(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_be_visible()
     p.get_by_role("button", name="Rendered").click()
     p.get_by_role("button", name="Source").click()
-    p.locator("#mdqr-lock").click()
+    # R15.1 (edited on purpose): a rendered view no longer closes the editor (it shows the blocks), so the
+    # editor is back without unlocking again
     expect(p.locator("#mdqr-editor .cm-content")).to_be_visible()
     expect(p.locator("#mdqr-document h1")).to_be_visible()
 

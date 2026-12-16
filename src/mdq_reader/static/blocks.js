@@ -323,14 +323,15 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** R15.4: a new block after line `after` (0: at the top), typed in from `text` (an INSERTS text). `before`: the
    *  element it is shown after (null: at the end of the surface). */
-  function openNew(after, before, text) {
+  function openNew(after, before, text, { into = null } = {}) {
     if (!writable()) return;
     closeText({ redraw: false });
     select(null);
     const el = document.createElement("div");
     el.className = "mdqr-block new selected";
     const end = host.querySelector(":scope > .blocks-end");
-    if (before) before.after(el);
+    if (into) into.before(el); // R16.9: inside a container, before its "+ Add here" (or before its first block)
+    else if (before) before.after(el);
     else if (end) end.before(el);
     else host.append(el);
     openBox(el, { value: deepen(text, colonsInside(el)), start: null, end: null, after }); // R16.3
@@ -1344,6 +1345,28 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return button;
   }
 
+  /** R16.9: a button that adds a block INSIDE container `el`: at its end (`top` false: shown as "+ Add here" at the
+   *  bottom of its body), or at its top (the + beside a column's label). Empty columns are typed in this way. */
+  function insideButton(el, top) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = top ? "block-add" : "block-add inside-add";
+    button.textContent = top ? "+" : "+ Add here";
+    const where = el.dataset.name === "column" ? "this column" : "this box";
+    button.title = top ? `Add a block at the top of ${where}` : `Add a block in ${where}`;
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!writable()) return;
+      const body = el.querySelector(":scope > .container-body");
+      const first = body?.querySelector(":scope > [data-mdq-block]");
+      const after = top ? int(el.dataset.start) : int(el.dataset.end) - 1;
+      const into = top ? first || body?.querySelector(":scope > .container-end") : button.parentElement;
+      showMenu(button, INSERTS, (item) => openNew(after, null, item.text, { into }));
+    });
+    return button;
+  }
+
   function textKey(e) {
     const t = e.currentTarget;
     const mod = e.metaKey || e.ctrlKey;
@@ -1606,7 +1629,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         el.prepend(calloutBar(el.dataset.type));
       }
     }
-    if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
+    if (block.kind === "container") { // R16.9: a column's + adds at its top; other containers' + adds below them
+      el.dataset.name = block.name || "";
+      el.querySelector(".container-label").append(handle(), block.name === "column" ? insideButton(el, true) : addButton());
+    }
     if (block.kind === "container" && block.name === "details") toggleFrame(el, block); // R16.3
     if (block.kind === "container") el.dataset.name = block.name || "";
     if (block.kind === "container" && block.name === "columns") el.querySelector(".container-label").append(columnsBar());
@@ -1645,6 +1671,16 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       made.set(block.id, el);
       const parent = block.parent === null ? null : made.get(block.parent);
       (parent ? parent.querySelector(":scope > .container-body") || parent : fragment).append(el);
+    }
+    for (const el of made.values()) { // R16.9: every container but a columns one can be added to from inside
+      if (!el.classList.contains("kind-container") || el.dataset.name === "columns") continue;
+      const body = el.querySelector(":scope > .container-body");
+      if (!body) continue;
+      const end = document.createElement("div");
+      end.className = "container-end";
+      end.append(insideButton(el, false));
+      body.append(end);
+      if (!body.querySelector(":scope > [data-mdq-block]")) el.classList.add("container-empty");
     }
     if (!answer.blocks.length) {
       const empty = document.createElement("p");

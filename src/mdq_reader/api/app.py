@@ -137,7 +137,7 @@ class RenderRequest(BaseModel):
     # Keep the ```calc blocks' source in the document (calc source toggle, R4.5).
     show_calc: StrictBool = False
     # R12.3: render an older version of the document ("original", "v0001", ...), read-only; None = as it is now.
-    version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")] | None = None
+    version: Annotated[str, StringConstraints(pattern=r"^(project:)?(original|v\d{4})$")] | None = None
     # R13.2: unsaved editor text, {root-relative path: text}, compiled instead of the files on disk (live preview).
     # Nothing is written. Only files of their own under the root (not in a package, not in .mdq-reader/).
     drafts: dict[Annotated[str, StringConstraints(min_length=1, max_length=1024)],
@@ -201,7 +201,9 @@ class LockRequest(BaseModel):
     path: str
 
 
-VersionId = Annotated[str, StringConstraints(pattern=r"^(current|original|v\d{4})$")]
+# R14: a package member's versions are in the package; "project:<id>" names a whole-package version saved in the
+# project folder (R12/R13, before the package kept its own history)
+VersionId = Annotated[str, StringConstraints(pattern=r"^(current|(project:)?(original|v\d{4}))$")]
 
 
 class CompareRequest(BaseModel):
@@ -220,7 +222,7 @@ class RestoreRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str
-    version: Annotated[str, StringConstraints(pattern=r"^(original|v\d{4})$")]
+    version: Annotated[str, StringConstraints(pattern=r"^(project:)?(original|v\d{4})$")]
     base: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]  # the file's hash as the page last saw it
 
 
@@ -446,10 +448,27 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # R12.3: an older version, read-only: the bytes come from the version store (checked against their
             # hash), the rest of the project as it is now.
             file = _versioned_file(path)
+            asked = store.locate((req.path or "").rstrip("/"))
+            # the package's own path (not one of its members) shows a whole-package version (R12)
+            whole = asked.package is not None and asked.member == ""
+            inside = None if whole else _member_of(path)
             try:
-                old = versions.read(file, req.version)
-                shown_version = _version_answer(next(v for v in versions.history(file).versions
-                                                     if v.id == req.version))
+                if inside is not None and not req.version.startswith("project:"):
+                    # R14.2: the member as it was, in the package as it is now
+                    member_old, shown_version = _member_version(*inside, req.version)
+                    current = versions.current(inside[0])
+                    try:
+                        old = rewrite(current, {inside[1]: member_old})
+                    except PackageWriteError as e:
+                        raise VersionError(e.code, str(e), status=409) from None
+                elif inside is not None or whole or not req.version.startswith("project:"):
+                    vid = req.version.removeprefix("project:")
+                    old = versions.read(file, vid)
+                    v = next(v for v in versions.history(file).versions if v.id == vid)
+                    shown_version = _version_answer(v) if inside is None else {
+                        **_version_answer(v), "id": req.version, "label": _project_label(v)}
+                else:
+                    raise VersionError("MDQ_READER_NO_VERSION", "not a version of this file", status=404)
             except VersionError as e:
                 return {"path": path, "html": "", "version": None, "diagnostics": [asdict(Diagnostic(
                     e.code, str(e), path=file, hint="The document as it is now is not affected."))]}
@@ -605,26 +624,116 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         where = store.locate(path)
         return where.package if where.package is not None else path
 
+    def _member_of(path: str) -> tuple[str, str] | None:
+        """R14: (package, member) if `path` is a member of a package (its history is inside the package). The
+        package's own path still means the whole package (its versions in the project folder, R12)."""
+        where = store.locate(path)
+        if where.package is None or not where.member or where.member.startswith(READER_DIR):
+            return None
+        return where.package, where.member
+
+    def _member_history(package: str, member: str) -> tuple[Package, list[package_history.Entry]]:
+        """The opened package and the history of `member` inside it (VersionError if it cannot be read)."""
+        opened = store.open(package)
+        if isinstance(opened, Diagnostic):
+            raise VersionError("MDQ_READER_BAD_PACKAGE", opened.message, status=409)
+        return opened, package_history.load(opened.read, member)
+
+    def _project_label(v: Version) -> str:
+        return f"Package {v.label.lower()} (project folder)"
+
+    def _member_version(package: str, member: str, vid: str) -> tuple[bytes, dict[str, object]]:
+        """R14.2: the bytes of version `vid` of a package member and its answer (id, label, ...): "current", one of
+        its versions inside the package, or "project:<id>", the member in a whole-package version kept in the
+        project folder."""
+        opened, entries = _member_history(package, member)
+        if vid == "current":
+            data = opened.read(member)
+            if data is None:
+                raise VersionError("MDQ_READER_NOT_FOUND", f"no member {member} in the package", status=404)
+            return data, {"id": "current", "label": "Current"}
+        if vid.startswith("project:"):
+            whole = versions.read(package, vid[len("project:"):])
+            v = next(v for v in versions.history(package).versions if v.id == vid[len("project:"):])
+            cred = store.credential(package)
+            old = open_package(package, whole, passphrase=cred.passphrase if cred else None,
+                               identities=cred.identities if cred else ())
+            data = old.read(member) if isinstance(old, Package) else None
+            if data is None:
+                raise VersionError("MDQ_READER_NO_VERSION", f"{member} is not in that version of the package",
+                                   status=404)
+            return data, {**_version_answer(v), "id": vid, "label": _project_label(v)}
+        data = package_history.read(entries, vid, member)
+        return data, _version_answer(next(e.version for e in entries if e.version.id == vid))
+
     @app.get("/api/versions")
     def list_versions(path: str) -> JSONResponse:
         """R12.3: the versions of the file `path` (a document, or anything in a package) is saved in. Newest first,
         the Original last. `current`: the file as it is now (its hash is what a restore saves against)."""
+        inside = _member_of(path)
+        if inside is not None:
+            return _list_member_versions(path, *inside)
         file = _versioned_file(path)
         try:
             h = versions.history(file)
         except VersionError as e:
             return _version_error(e)
         return JSONResponse({
-            "path": path, "file": file, "package": file != path,
+            "path": path, "file": file, "package": store.locate(file).package == file,
             "current": None if h.current is None else {"sha256": h.current, "size": h.size},
             "changed_outside": h.changed_outside, "problem": h.problem,
             "versions": [_version_answer(v) for v in reversed(h.versions)],
+        })
+
+    def _list_member_versions(path: str, package: str, member: str) -> JSONResponse:
+        """R14.2: the versions of a package member, from the package's own history (newest first, the Original last),
+        then the whole-package versions the project folder kept before (`folder`). `current.sha256` is the
+        PACKAGE's hash, which a restore saves against."""
+        try:
+            sha = versions.fingerprint(package)
+            opened = store.open(package)
+            if isinstance(opened, Diagnostic) or sha is None:
+                why = opened.message if isinstance(opened, Diagnostic) else "the package cannot be read"
+                return JSONResponse({"error": {"code": "MDQ_READER_BAD_PACKAGE", "message": why}}, status_code=409)
+            data = opened.read(member)
+            problem = None
+            try:
+                entries = package_history.load(opened.read, member)
+            except VersionError as e:
+                entries, problem = [], str(e)
+            folder = versions.history(package)
+        except VersionError as e:
+            return _version_error(e)
+        last = entries[-1].version.sha256 if entries else None
+        return JSONResponse({
+            "path": path, "file": member, "package": True, "package_file": package, "history": "package",
+            "encrypted": opened.encrypted,
+            "current": None if data is None else {"sha256": sha, "size": len(data)},
+            "changed_outside": data is not None and last is not None and last != sha256(data),
+            "problem": problem or folder.problem,
+            "versions": [_version_answer(e.version) for e in reversed(entries)],
+            "folder": [{**_version_answer(v), "id": f"project:{v.id}", "label": _project_label(v)}
+                       for v in reversed(folder.versions)],
         })
 
     @app.post("/api/versions/restore")
     def restore(req: RestoreRequest) -> JSONResponse:
         """R12.5: save version `version` (the Original included) as a new version of the file `path` is saved in.
         Like any save: 409 if the file changed on disk since the page listed it; the Original is never touched."""
+        inside = _member_of(req.path)
+        if inside is not None:
+            # R14.2: the member's text from that version, saved like any edit (recorded in the package's history)
+            try:
+                data, answer = _member_version(*inside, req.version)
+                label = str(answer["label"])
+                note = "restored from the original" if label == "Original" else f"restored from {label[0].lower()}{label[1:]}"
+                sha, version = _save_member(f"{inside[0]}/{inside[1]}", data, req.base, note)
+            except VersionError as e:
+                return _version_error(e)
+            store.forget(inside[0])
+            return JSONResponse({"path": req.path, "file": inside[1], "sha256": sha, "version": _version_answer(version)})
+        if req.version.startswith("project:"):
+            return _version_error(VersionError("MDQ_READER_NO_VERSION", "not a version of this file", status=404))
         file = _versioned_file(req.path)
         try:
             version = versions.restore(file, req.version, base=req.base)
@@ -637,6 +746,22 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     @app.post("/api/versions/compare")
     def compare(req: CompareRequest) -> JSONResponse:
         """R12.4: what changed from version `a` to version `b`. Reads only; writes nothing."""
+        inside = _member_of(req.path)
+        if inside is not None:
+            # R14.2: a package member's versions, as one text each
+            try:
+                (old_m, a), (new_m, b) = (_member_version(*inside, vid) for vid in (req.a, req.b))
+            except VersionError as e:
+                return _version_error(e)
+            member = inside[1]
+            diffs, truncated = diff_files({member: old_m}, {member: new_m},
+                                          lambda name: name.lower().endswith(TEXT_SUFFIXES))
+            return JSONResponse({
+                "path": req.path, "file": member, "a": {"id": a["id"], "label": a["label"]},
+                "b": {"id": b["id"], "label": b["label"]}, "identical": not diffs, "truncated": truncated,
+                "files": [asdict(d) for d in diffs]})
+        if "project:" in req.a + req.b:
+            return _version_error(VersionError("MDQ_READER_NO_VERSION", "not a version of this file", status=404))
         file = _versioned_file(req.path)
         try:
             history = versions.history(file)

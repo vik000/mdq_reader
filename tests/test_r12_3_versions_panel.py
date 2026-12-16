@@ -108,9 +108,12 @@ def test_a_package_document_lists_the_package_versions(tmp_path):
     store.save("report.mdq", (tmp_path / "other.mdq").read_bytes(), base=None, note="replaced")
     c = client(tmp_path, None)
     now = c.post("/api/render", json={"path": "report.mdq"}).json()
-    data = c.get("/api/versions", params={"path": now["path"]}).json()
+    data = c.get("/api/versions", params={"path": "report.mdq"}).json()  # R14: the package itself, whole
     assert data["file"] == "report.mdq" and data["package"] is True
     assert [v["id"] for v in data["versions"]] == ["v0001", "original"]
+    # R14.2: a member lists its own history, then the whole-package versions of the project folder
+    member = c.get("/api/versions", params={"path": now["path"]}).json()
+    assert member["versions"] == [] and [v["id"] for v in member["folder"]] == ["project:v0001", "project:original"]
     old = c.post("/api/render", json={"path": "report.mdq", "version": "original"}).json()
     assert old["version"]["id"] == "original" and old["html"] and old["html"] != now["html"]
 

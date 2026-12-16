@@ -2023,3 +2023,16 @@ update the roadmap and proceed", 2026-12-16).
   An encrypted package is copied encrypted to the same key (R14.4); locked: 423. mdq must open the copy.
 - The Versions tab of a package member has a "Share without history" button; the copy's name is shown and the
   Explorer is refreshed. Built after R14.4 (see R14.4).
+
+## R14.5 Encrypt the history of a plain package
+- `POST /api/packages/history/encrypt {path, passphrase, base}` moves every `.mdq-reader/history/*.json` member
+  into one member `.mdq-reader/history.age`: an age file (passphrase, work factor 18) holding
+  `{"version": 1, "histories": {member: <that member's history JSON as text>}}`. One member, so a save decrypts
+  and encrypts once.
+- `POST /api/packages/history/unlock {path, passphrase}`: kept in server memory only if it opens the history.
+  `/api/lock` forgets it too. Never written, logged or sent back; a 422 never echoes it.
+- With a sealed, locked history: the Versions tab asks for the passphrase; a save answers 423
+  `MDQ_READER_HISTORY_LOCKED` (the document itself stays readable and renderable).
+- Only for plain packages: a `.mdq.age` package's history is already inside its encryption (400).
+- No way back to a plain history yet (Share without history gives a copy without any history). Open question.
+- The page asks for the passphrase twice and says that losing it loses the history, not the document.

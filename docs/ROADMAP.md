@@ -208,6 +208,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.2 Versions tab, compare and restore from the package's own history | done | | 0 |
 | R14.3 Share without history: a clean copy beside the package | done | | 0 |
 | R14.4 Save encrypted packages: encrypted again with the key you unlocked them with | done | | 0 |
-| R14.5 Encrypt the history of a plain package (its own passphrase) | planned | | 1 |
+| R14.5 Encrypt the history of a plain package (its own passphrase) | done | | 0 |
 | R14.6 Gate: full suite, security review, docs | planned | | 0.5 |
-| **Total** | | | **1.5** |
+| **Total** | | | **0.5** |

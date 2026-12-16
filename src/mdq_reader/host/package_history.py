@@ -15,6 +15,10 @@ version is a diff (`diff`) that turns the NEXT version back into it. Every rebui
 SHA-256, so a damaged history is reported and never shown. One member per edited member, not one per version: mdq
 refuses a package with more than 1,000 members.
 
+R14.5: the history of a plain package can be sealed: every history member is moved into ONE encrypted member,
+`.mdq-reader/history.age`, an age file (passphrase) holding `{"version": 1, "histories": {member: <the member's
+history JSON as text>}}`. The document stays readable by anyone; the history needs its passphrase.
+
 This module works on bytes in memory and never writes a file: the caller puts the members it returns into the
 package (host/package_writer.py), has mdq check the result and saves it (api/app.py).
 
@@ -27,6 +31,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from mdq_reader.host.mdq_adapter import age_decrypt, age_encrypt  # mdq's own age code, through the adapter
 from mdq_reader.host.versions import (
     CHECKPOINT,
     ORIGINAL,
@@ -39,9 +44,11 @@ from mdq_reader.host.versions import (
     sha256,
 )
 
-__all__ = ["HISTORY_DIR", "MAX_HISTORY_BYTES", "Entry", "history_member", "load", "read", "record", "versions"]
+__all__ = ["HISTORY_DIR", "MAX_HISTORY_BYTES", "SEALED", "Entry", "history_member", "load", "open_sealed", "read",
+           "record", "seal", "versions"]
 
 HISTORY_DIR = ".mdq-reader/history/"
+SEALED = ".mdq-reader/history.age"  # R14.5: the whole history, encrypted with its own passphrase
 MAX_HISTORY_BYTES = 16 * 1024 * 1024  # mdq's own limit for one member
 _EXTRA = frozenset({"text", "diff"})
 
@@ -173,3 +180,28 @@ def record(entries: list[Entry], member: str, current: bytes, new: bytes, note: 
     elif out[-1].version.sha256 != sha256(current):
         add(current, "changed outside the reader")
     return out, add(new, note)
+
+
+# --- R14.5 a sealed (encrypted) history ---------------------------------------------------------------------------
+
+def seal(histories: Mapping[str, bytes], passphrase: str) -> bytes:
+    """The `.mdq-reader/history.age` member holding `histories` ({member: history member bytes})."""
+    body = {"version": 1, "histories": {m: raw.decode("utf-8") for m, raw in sorted(histories.items())}}
+    return age_encrypt(json.dumps(body, ensure_ascii=False).encode("utf-8"), passphrase=passphrase)
+
+
+def open_sealed(data: bytes, passphrase: str) -> dict[str, bytes]:
+    """The histories in a sealed history member. KeyRejected if the passphrase does not open it; VersionError if it
+    opens but is damaged."""
+    plain = age_decrypt(data, passphrase=passphrase)
+    try:
+        if len(plain) > MAX_HISTORY_BYTES * 4:
+            raise ValueError("too big")
+        body = json.loads(plain.decode("utf-8"), parse_float=Decimal)
+        if not isinstance(body, dict) or set(body) != {"version", "histories"} or body["version"] != 1 \
+                or not isinstance(body["histories"], dict) \
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in body["histories"].items()):
+            raise ValueError("not a sealed history")
+    except (UnicodeDecodeError, ValueError) as e:
+        raise _damaged("this package", e) from None
+    return {m: v.encode("utf-8") for m, v in body["histories"].items()}

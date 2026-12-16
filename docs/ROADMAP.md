@@ -240,7 +240,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R16.0 Plan | done | | 0 |
-| R16.1 Callouts: a whole callout is one block; its bar picks the type, or turns it into a quote or a toggle | planned | | 1 |
+| R16.1 Callouts: a whole callout is one block; its bar picks the type, or turns it into a quote or a toggle | done | | 0 |
 | R16.2 Highlight: `==` in the text box's toolbar and Cmd+Shift+H, on and off; refused across a link or code span | planned | | 1 |
 | R16.3 Toggles: `/toggle`; the title is typed in place on the frame; open or closed is never written | planned | | 1 |
 | R16.4 Columns: `/columns` with 2 to 4; the columns bar adds, removes, swaps and unwraps; blocks drag between columns | planned | | 1 |

@@ -2536,3 +2536,25 @@ update the roadmap and proceed", 2026-12-16).
 - The page reads the bibliography once per document and front matter (a cache keyed by both): typing elsewhere does
   not ask again. A bibliography file changed on disk is read again when the document is opened again.
 - No bibliography: the status bar says how to declare one (`bibliography: refs.bib` in the front matter).
+
+## R17.6 Embeds and table of contents
+- `/embed` (the Embed item writes `![[`) and `![[` typed in a text box open the document menu (R15.7's, named "Embed"),
+  then a menu of the chosen document's headings ("Whole document" first, indented by level). The pick writes
+  `![[path#Heading]]`, the path relative to the document as links are, the heading by its visible text (MDQ spec
+  3.1: what mdq matches; a slug does not match).
+- `POST /api/embed {path, heading?}`: the document's headings (level, visible text, portable anchor, line) and the
+  section's exact source and HTML. The section is sliced from the file (`render/sections.py`, from mdq's outline:
+  a heading up to the next heading of the same or a higher level; without a heading, the file without its front
+  matter). Tested against mdq: the section is the one `![[...]]` compiles to. Read-only; a missing heading or file
+  answers the problem.
+- `/api/blocks`: a paragraph that is only `![[target]]` is an `embed` block (an embed inside a sentence stays text);
+  one that is only `[[toc]]` is a `toc` block.
+- An embed's card shows the embedded section rendered (maths typeset; diagrams stay source there, so the surface's
+  own diagrams keep their pictures), with Open (the document, at the heading), Change heading (a menu; rewrites the
+  line, one change) and Unembed (replaces the line with the section's exact text, one change). A missing document or
+  heading shows on the card in red and in the problems list (mdq's own error).
+- Sacrifice: Unembed copies the text as the other file has it. Its relative links and images, `{{variables}}` and
+  footnote ids are the other document's: when it comes from another folder the status bar says its links are still
+  relative to that folder. Rewriting them would be mdq's job (spec 3, import rebasing); not done here.
+- The table of contents card lists this file's headings as the surface has them (indented by level). The compiled
+  document's TOC also lists imported headings (mdq); the split shows that one.

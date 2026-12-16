@@ -37,13 +37,16 @@
 // R17.5: "[@" in a text box, or /cite, opens the citation picker over the document's bibliography (searched by
 // author, title, year or key) with a locator field; a citation on the surface shows its entry, or that its key is
 // not in the bibliography.
-import { bibliography, blocks, copyFile, tree } from "./api.js";
+// R17.6: /embed (or "![[" typed) picks a document, then a heading, and writes ![[doc#Heading]]; an embed is a
+// read-only card (Open, Change heading, Unembed: the exact text copied in). /toc writes [[toc]], a card listing the
+// document's headings.
+import { bibliography, blocks, copyFile, embedded, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
   unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
-import { enhance } from "./rich.js";
+import { enhance, typesetMaths } from "./rich.js";
 import { initSide, sideKind } from "./side.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
@@ -281,6 +284,8 @@ const INSERTS = [
   { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
   { label: "Citation", keys: "cite citation reference bibliography source", text: "[@§]" }, // R17.5
+  { label: "Embed", keys: "embed transclude include section", text: "![[§" }, // R17.6: then the document menu
+  { label: "Table of contents", keys: "toc contents table index", text: "[[toc]]" },
 ];
 
 // R17.2: maths templates, put at the cursor of the side editor ("§": where the cursor goes)
@@ -356,6 +361,32 @@ export function citation(key, locator = "") {
 /** How an entry is listed: "Knuth 1984 · Literate Programming". */
 export function citeLabel(e) {
   return `${e.label || e.key} ${e.year || "n.d."}${e.title ? ` · ${e.title}` : ""}`;
+}
+
+// --- R17.6 embeds ------------------------------------------------------------------------------------------------
+
+/** The root-relative path of `target` (as written in document `from`: relative to its folder), or null when it
+ *  leaves the project. */
+export function resolvePath(from, target) {
+  const parts = folderOf(from) ? folderOf(from).split("/") : [];
+  for (const part of target.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (!parts.length) return null;
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.join("/") || null;
+}
+
+/** `doc.md#Heading` as written in an embed: {file, heading (null: the whole document)}. */
+export function embedTarget(target) {
+  const at = target.indexOf("#");
+  const file = (at < 0 ? target : target.slice(0, at)).split("|")[0].trim();
+  const heading = at < 0 ? null : target.slice(at + 1).split("|")[0].trim() || null;
+  return { file, heading };
 }
 
 function matching(query) {
@@ -698,6 +729,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
   }
 
+  let pendingPath = null; // R17.6: the document whose blocks are being drawn
   let quiet = false; // R17.4: a change made with others in one step (addFootnote)
 
   /** Each change of the text box goes to the editor (its lines replace the block's lines). */
@@ -1052,7 +1084,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     ];
     if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
       && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")
-      && !el.classList.contains("kind-footnote")) { // R16.1: its own bar
+      && !el.classList.contains("kind-footnote") && !el.classList.contains("kind-embed") && !el.classList.contains("kind-toc")) { // R16.1: its own bar
       for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
     }
     // R16.7: the layout tools in the menu too (the bars only show on hover)
@@ -1805,18 +1837,22 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const start = from ?? t.selectionStart;
     const end = t.selectionEnd;
     const label = from === null ? t.value.slice(start, end) : "";
+    const embed = from !== null && from > 0 && t.value[from - 1] === "!"; // R17.6: "![[": a document, then a heading
     showMenu(t, items, (item) => {
       if (active !== box) return;
       t.focus();
       t.setSelectionRange(start, end);
       if (item.web) {
         link(t);
+      } else if (embed) {
+        headingMenu(box, item.path, relativePath(doc, item.path), start, t.selectionEnd);
+        return;
       } else {
         const rel = relativePath(doc, item.path);
         rangeText(t, `[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
       }
       typed();
-    }, { slash: true, label: "Link to" });
+    }, { slash: true, label: embed ? "Embed" : "Link to" });
   }
 
   /** R17.2: "$$" typed alone in a text box: the box goes and a display formula is made in the side editor. */
@@ -1827,6 +1863,130 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const after = closeText();
     openSide(null, { kind: "maths", info: "", body: "" }, { after });
     return true;
+  }
+
+  /** R17.6: the headings of document `path` (and "Whole document"); a pick writes `[[rel#Heading]]` over
+   *  `from`..`to` (after the "!" typed). */
+  async function headingMenu(box, path, rel, from, to) {
+    let answer;
+    try {
+      answer = await embedded(path);
+    } catch (err) {
+      onNote(`Cannot read ${path}: ${err.message}`);
+      return;
+    }
+    if (active !== box) return;
+    const items = [{ label: "Whole document", heading: null },
+      ...answer.headings.map((h) => ({ label: `${"  ".repeat(h.level - 1)}${h.title}`, heading: h.title }))];
+    const t = box.input;
+    showMenu(t, items, (item) => {
+      if (active !== box) return;
+      t.focus();
+      let end = Math.max(to, t.selectionEnd);
+      if (t.value.slice(end, end + 2) === "]]") end += 2;
+      rangeText(t, `[[${rel}${item.heading ? `#${item.heading}` : ""}]]`, from, end, "end");
+      typed();
+    }, { slash: true, label: "Embed which part" });
+  }
+
+  /** R17.6: an embed's card: what it shows (read-only, from the embedded document), Open, Change heading and
+   *  Unembed. Filled when the embedded text arrives. */
+  function embedCard(el, target) {
+    const { file, heading } = embedTarget(target);
+    const doc = host.dataset.shown || pendingPath || "";
+    const path = resolvePath(doc, file);
+    const card = document.createElement("div");
+    card.className = "embed-card";
+    const head = document.createElement("div");
+    head.className = "embed-head";
+    const what = document.createElement("span");
+    what.className = "embed-title";
+    what.textContent = `Embedded: ${file}${heading ? ` › ${heading}` : ""}`;
+    head.append(what);
+    const body = document.createElement("div");
+    body.className = "embed-body";
+    body.textContent = "Loading…";
+    card.append(head, body);
+    el.append(card);
+    let answer = null;
+    const button = (label, name, act) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        act(b);
+      });
+      b.addEventListener("dblclick", (e) => e.stopPropagation());
+      head.append(b);
+      return b;
+    };
+    button("Open", "Open the embedded document", () => {
+      if (!path) return;
+      const anchor = document.createElement("a");
+      const slug = answer?.headings.find((h) => h.title === heading)?.anchor;
+      anchor.setAttribute("href", `/view/${encodeURIComponent(path)}${slug ? `#${slug}` : ""}`);
+      onFollow(anchor);
+    });
+    button("Change heading", "Embed another heading of this document", (b) => {
+      if (!answer || !writable()) return;
+      const items = [{ label: "Whole document", heading: null },
+        ...answer.headings.map((h) => ({ label: `${"  ".repeat(h.level - 1)}${h.title}`, heading: h.title }))];
+      select(el, { scroll: false });
+      showMenu(b, items, (item) => {
+        edit(int(el.dataset.start), int(el.dataset.end), [`![[${file}${item.heading ? `#${item.heading}` : ""}]]`],
+          int(el.dataset.start));
+      }, { label: "Embed which part" });
+    });
+    button("Unembed", "Put the embedded text here instead (a copy)", () => {
+      if (!answer || answer.text === null || !writable()) return;
+      edit(int(el.dataset.start), int(el.dataset.end), answer.text.split("\n"), int(el.dataset.start));
+      onNote(folderOf(path || "") === folderOf(doc) ? `Copied in from ${path}`
+        : `Copied in from ${path}: its links and images are still written relative to ${folderOf(path || "") || "the project's folder"}`);
+    });
+    if (!path) {
+      body.textContent = `${file} is outside the project`;
+      card.classList.add("missing");
+      return;
+    }
+    embedded(path, heading).then((got) => {
+      answer = got;
+      if (got.problem || got.html === null) {
+        body.textContent = got.problem ? got.problem.message : "Nothing to show";
+        card.classList.add("missing");
+        return;
+      }
+      body.innerHTML = got.html; // rendered and sanitised by the server, as every block
+      typesetMaths(body);
+    }).catch((err) => {
+      body.textContent = `Cannot show it: ${err.message}`;
+      card.classList.add("missing");
+    });
+  }
+
+  /** R17.6: a [[toc]] block lists the headings of this file (the document adds imported ones when it is compiled). */
+  function fillTocs() {
+    const tocs = host.querySelectorAll(".kind-toc .toc-list");
+    if (!tocs.length) return;
+    const heads = [...host.querySelectorAll(".kind-heading")].map((el) => el.querySelector("h1, h2, h3, h4, h5, h6"))
+      .filter(Boolean);
+    for (const list of tocs) {
+      list.replaceChildren();
+      for (const h of heads) {
+        const li = document.createElement("li");
+        li.textContent = h.textContent.trim();
+        li.dataset.level = h.tagName.slice(1);
+        li.style.marginLeft = `${(parseInt(h.tagName.slice(1), 10) - 1) * 1.1}em`; // CSSOM, which the CSP allows
+        list.append(li);
+      }
+      if (!heads.length) {
+        const li = document.createElement("li");
+        li.textContent = "No headings yet";
+        list.append(li);
+      }
+    }
   }
 
   /** R17.5 the citation picker: the document's bibliography filtered by what follows "[@" (`query`; after a comma,
@@ -2289,6 +2449,17 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       const body = document.createElement("div");
       body.className = "container-body";
       el.append(label, body);
+    } else if (block.kind === "embed") { // R17.6
+      embedCard(el, block.name || "");
+    } else if (block.kind === "toc") {
+      const card = document.createElement("div");
+      card.className = "toc-card";
+      const title = document.createElement("strong");
+      title.textContent = "Table of contents";
+      const list = document.createElement("ul");
+      list.className = "toc-list";
+      card.append(title, list);
+      el.append(card);
     } else if (block.kind === "footnote") { // R17.4: footnote notes, each with its id
       for (const note of block.notes || []) {
         const row = document.createElement("div");
@@ -2360,6 +2531,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null; // R16.5: as above
     if (answer.problem) return `cannot show it as blocks (${answer.problem.message}): it is edited as source`;
     const made = new Map();
+    pendingPath = path; // R17.6: embeds resolve their targets from the document being drawn
     const fragment = document.createDocumentFragment();
     for (const block of answer.blocks) {
       const el = blockElement(block);
@@ -2399,6 +2571,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     reselect();
     showCell(); // R15.6
     typeInFramed(); // R16.10
+    fillTocs(); // R17.6
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;

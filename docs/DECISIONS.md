@@ -2394,3 +2394,11 @@ update the roadmap and proceed", 2026-12-16).
   never as HTML. The copied link is text. Clipboard: navigator.clipboard, else a hidden textarea's copy; nothing is
   read from the clipboard by these tools.
 - Container run in Chromium only (WebKit runs on Victor's Mac).
+
+## R16.7 Finding the layout tools (Victor's Mac run, 2026-12-16)
+- Victor: "the shortcut doesn't seem to work, and I don't see a way to break into columns". The bars only show on
+  hover, so the block menu (⋮⋮) now has them too: on a heading, Section in 2 columns / in one column, Move section
+  up / down, Collapse section into a toggle, Copy link to section; on any other block (not a column), Put in 2
+  columns (the block in the first column, the second empty).
+- Cmd+Shift+H also matches by key position (`KeyH`), and on a selected block (not typing) it says how to highlight:
+  it works on words selected in a block's text box.

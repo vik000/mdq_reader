@@ -1914,8 +1914,8 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   decides): the reader rewrites the ZIP with Python's `zipfile` (`host/package_writer.py`, no mdq import) and lets
   mdq judge the result: the new bytes must open with mdq (`open_package`) and the member must read back as
   written, or nothing is saved (`MDQ_READER_BAD_PACKAGE`). The package is then saved whole through the version
-  store (R12), so its original and every version stay. Alternative: a writer in the mdq library (ZIP + age);
-  open question until Victor picks.
+  store (R12), so its original and every version stay. Decided by Victor (2026-12-16): keep this reader-side
+  writer (not a writer in the mdq library).
 - A member is saved with `PUT /api/file?path=<package>/<member>`; `base` is the PACKAGE's hash (what
   `/api/source` now answers for a member). 409 if the package changed. Only existing members are replaced: a
   save never adds, renames or removes one. Other members keep name, order, compression, date and attributes
@@ -1937,7 +1937,6 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   adapter imports mdq; saving still goes only through the version store (new files: drops and New document); a
   save keeps every byte (CRLF, UTF-8).
 - Open questions:
-  - Package writer: reader-side `zipfile` (built) or a writer in the mdq library (decision card to Victor).
   - Encrypted packages stay read-only.
   - `/api/fingerprints` answers hidden files under the root too (mdq reads sidecars like `.mdq.yaml`, which must
     be watched); never `.mdq-reader/`, never outside the root. It only gives hashes.

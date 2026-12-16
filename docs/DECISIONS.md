@@ -1950,3 +1950,29 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   folder is not secret: anyone who unzips the package sees it (only encryption hides it).
 - Placed right after R13 as R14. The Block editor moves from R14 to R15, the slot New documents left when it moved
   into R13, so R16 onwards keep their numbers.
+
+## R14 plan (2026-12-16)
+Victor: a `.mdq` package keeps its own history inside it; "share without history"; encrypted history ("excellent,
+update the roadmap and proceed", 2026-12-16).
+- **Format.** One JSON member per edited member: `.mdq-reader/history/<member>.json` =
+  `{"version": 1, "member": "<name>", "entries": [{id, at, size, sha256, note, stored, text | diff}]}`. Same rules
+  as R12.8: the original, the latest and every 20th version whole (`text`), the others a diff from the next
+  version (`diff`, R12.8's diff object). Every rebuilt version is checked against its SHA-256. One member per file,
+  not one per version, because mdq refuses a package with more than 1,000 members (its zip limits).
+- **On by default** for packages: Victor asked for history in the package. Plain files keep R12's history in the
+  project's `.mdq-reader/versions/`. The project folder still keeps the package's original once (the R12
+  guarantee: the reader never loses what it found), but no longer a whole copy per save.
+- Only text members are recorded (the editor only edits UTF-8 text).
+- **Privacy.** Anyone who unzips a plain package can read the history, deleted text included. Two ways out: Share
+  without history (R14.3) and an encrypted history (R14.5). The page says so in the Versions tab.
+- **Encryption** through mdq's own age code (public API since mdq E8.1g), never a second age library.
+  - R14.4: an encrypted package (`.mdq.age`) is saved by decrypting, rewriting and encrypting again to the same
+    key the user unlocked it with (a passphrase, or the recipients of the identities given). Its history is inside
+    the encryption. Drafts of its members are kept in memory only, never on disk.
+  - R14.5: a plain package's history can be sealed: all history becomes one member `.mdq-reader/history.age`
+    with its own passphrase. Losing it loses the history, not the document. The key is kept in memory only (like
+    R6.4). With a sealed, locked history a save is refused until the history is unlocked.
+- mdq zip limits (1,000 members, 16 MiB a member, 64 MiB in all, compression ratio 100) apply to the history too:
+  a history member that would compress more than 50 times is stored uncompressed, and a save mdq would not open is
+  refused with the reason.
+

@@ -251,3 +251,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16.9 Every column takes text: "+ Add here" inside each column and box; a column's + adds at its top | done | | 4 |
 | R16.10 A double-clicked word is selected for ==; a new toggle or columns is drawn at once, cursor inside | done | | 4 |
 | R16.11 Spaces at the ends of a selection stay outside ==, **, * and ` | done | | 2 |
+| R16.12 Cmd+Z in a block's text box undoes ==, bold and the other tools at once | done | | 2 |

@@ -2435,3 +2435,13 @@ update the roadmap and proceed", 2026-12-16).
 - Victor's Mac: a double click selects a word with the space after it, so == wrote `==an encrypted ==package`, which is
   not a highlight (a closing mark must touch its text) and nothing was highlighted. Highlight rendering itself was
   never lost. The spaces at the ends of a selection now stay outside == and outside the **, * and ` shortcuts.
+
+## R16.12 Cmd+Z in a block's text box
+
+- Victor's Mac: Cmd+Z right after == did nothing until the block was left. The text box's tools (==, Cmd+B/I/E/K,
+  link, headings, lists, Enter continuing a list, pasted images) changed the text with `setRangeText`, which is not in
+  a text box's undo history. They now go through `rangeText()`, which types the change (`execCommand("insertText")`),
+  so the text box's own Cmd+Z and Cmd+Shift+Z undo and redo it at once; `setRangeText` stays as the fallback. A
+  highlight types only the part that changed.
+- The WebKitGTK MiniBrowser in the container undoes nothing with Ctrl+Z, not even plain typing (no undo key binding
+  there), so the check is Chromium's test plus Victor's Mac.

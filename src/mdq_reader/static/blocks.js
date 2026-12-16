@@ -58,6 +58,35 @@ const TOOLS = [
   { label: "❝", name: "Quote", run: (t) => prefix(t, "> ") },
 ];
 
+/** R16.12: `t.setRangeText(text, from, to, mode)` as a typed change, so the text box's own Cmd+Z undoes it (a
+ *  setRangeText is not in a text box's undo history: Cmd+Z after == or Cmd+B did nothing). Falls back to setRangeText
+ *  where the browser cannot type it (the text box is not focused). */
+function rangeText(t, text, from = t.selectionStart, to = t.selectionEnd, mode = "preserve") {
+  const before = t.value;
+  const [a, b] = [t.selectionStart, t.selectionEnd];
+  let typed = false;
+  if (t.getRootNode().activeElement === t) {
+    t.setSelectionRange(from, to);
+    typed = document.execCommand(text === "" ? "delete" : "insertText", false, text)
+      && t.value === before.slice(0, from) + text + before.slice(to);
+    if (!typed && t.value !== before) { // a half-typed change is never left behind
+      t.value = before;
+    }
+  }
+  if (!typed) {
+    t.setSelectionRange(a, b);
+    t.setRangeText(text, from, to, mode);
+    return;
+  }
+  if (mode === "select") t.setSelectionRange(from, from + text.length);
+  else if (mode === "start") t.setSelectionRange(from, from);
+  else if (mode === "end") t.setSelectionRange(from + text.length, from + text.length);
+  else { // preserve: as setRangeText moves a selection around the changed text
+    const shift = (x) => (x <= from ? x : x >= to ? x + text.length - (to - from) : from);
+    t.setSelectionRange(shift(a), shift(b));
+  }
+}
+
 // Cmd (Ctrl) + key in the text box
 const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
 
@@ -70,10 +99,10 @@ function wrap(t, mark) {
   while (b > a && /\s/.test(v[b - 1])) b--;
   const n = mark.length;
   if (a >= n && v.slice(a - n, a) === mark && v.slice(b, b + n) === mark) {
-    t.setRangeText(v.slice(a, b), a - n, b + n, "select");
+    rangeText(t, v.slice(a, b), a - n, b + n, "select");
     return;
   }
-  t.setRangeText(`${mark}${v.slice(a, b)}${mark}`, a, b, "end");
+  rangeText(t, `${mark}${v.slice(a, b)}${mark}`, a, b, "end");
   t.setSelectionRange(a + n, b + n);
 }
 
@@ -118,7 +147,7 @@ function highlight(t) {
   if (t.selectionStart === t.selectionEnd) { // R16.10: no selection: the word at the caret (or "==|==" between words)
     const [a, b] = wordAt(t.value, t.selectionStart);
     if (a === b) {
-      t.setRangeText("====", a, a, "end");
+      rangeText(t, "====", a, a, "end");
       t.setSelectionRange(a + 2, a + 2);
       return null;
     }
@@ -126,7 +155,12 @@ function highlight(t) {
   }
   const done = toggleHighlight(t.value, t.selectionStart, t.selectionEnd);
   if (done.error) return done.error;
-  t.setRangeText(done.text, 0, t.value.length, "end");
+  const v = t.value; // only the part that changed is typed (one small undo step)
+  let p = 0;
+  while (p < v.length && p < done.text.length && v[p] === done.text[p]) p++;
+  let q = 0;
+  while (q < v.length - p && q < done.text.length - p && v[v.length - 1 - q] === done.text[done.text.length - 1 - q]) q++;
+  rangeText(t, done.text.slice(p, done.text.length - q), p, v.length - q, "end");
   t.setSelectionRange(done.a, done.b);
   return null;
 }
@@ -136,7 +170,7 @@ function link(t) {
   const a = t.selectionStart;
   const b = t.selectionEnd;
   const text = t.value.slice(a, b) || "link";
-  t.setRangeText(`[${text}](url)`, a, b, "end");
+  rangeText(t, `[${text}](url)`, a, b, "end");
   const at = a + text.length + 3;
   t.setSelectionRange(at, at + 3);
 }
@@ -157,14 +191,14 @@ function heading(t, level) {
     const bare = line.replace(/^#{1,6}\s+/, "");
     return line.startsWith(mark) ? bare : mark + bare;
   });
-  t.setRangeText(lines.join("\n"), from, to, "end");
+  rangeText(t, lines.join("\n"), from, to, "end");
 }
 
 function prefix(t, mark) {
   const [from, to] = selectedLines(t);
   const lines = t.value.slice(from, to).split("\n");
   const all = lines.every((line) => line.startsWith(mark));
-  t.setRangeText(lines.map((line, i) => {
+  rangeText(t, lines.map((line, i) => {
     if (all) return line.slice(mark.length);
     const bare = line.replace(CONTINUED, "$1");
     return mark === "1. " ? `${i + 1}. ${bare}` : mark + bare;
@@ -182,11 +216,11 @@ function continueLine(t) {
   const m = CONTINUED.exec(line);
   if (!m) return false;
   if (line.length === m[0].length && v.slice(at, (v.indexOf("\n", at) + 1 || v.length + 1) - 1).trim() === "") {
-    t.setRangeText(m[1], from, at, "end"); // an empty item: the list ends here
+    rangeText(t, m[1], from, at, "end"); // an empty item: the list ends here
     return true;
   }
   const marker = m[2] ?? (m[3] ? `${int(m[3]) + 1}${m[4]}` : m[5]);
-  t.setRangeText(`\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
+  rangeText(t, `\n${m[1]}${marker}${m[6]}${m[7] ? "[ ] " : ""}`, at, at, "end");
   return true;
 }
 
@@ -275,7 +309,7 @@ export function moveLines(lines, s, e, at) {
 
 // R15.5 "Turn into": the block's text as another kind (through a detached text box, as the toolbar does)
 const TURN_INTO = [
-  { label: "Text", run: (t) => t.setRangeText(t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
+  { label: "Text", run: (t) => rangeText(t, t.value.split("\n").map((l) => l.replace(/^#{1,6}\s+/, "")
     .replace(CONTINUED, "$1")).join("\n"), 0, t.value.length, "end") },
   { label: "Heading 1", run: (t) => heading(t, 1) },
   { label: "Heading 2", run: (t) => heading(t, 2) },
@@ -470,7 +504,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.preventDefault();
       addImages(images).then((text) => {
         if (!text || active?.input !== input) return;
-        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        rangeText(input, text, input.selectionStart, input.selectionEnd, "end");
         typed();
       });
     });
@@ -481,7 +515,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.stopPropagation();
       addImages(images).then((text) => {
         if (!text || active?.input !== input) return;
-        input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+        rangeText(input, text, input.selectionStart, input.selectionEnd, "end");
         typed();
       });
     });
@@ -1381,7 +1415,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         link(t);
       } else {
         const rel = relativePath(doc, item.path);
-        t.setRangeText(`[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
+        rangeText(t, `[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
       }
       typed();
     }, { slash: true, label: "Link to" });
@@ -1502,7 +1536,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (indent === null) return contentColumn(line) !== null; // a list line keeps Tab even when it cannot move
     const caret = t.selectionStart - from;
     const now = indentOf(line);
-    t.setRangeText(" ".repeat(indent) + line.slice(now), from, to, "end");
+    rangeText(t, " ".repeat(indent) + line.slice(now), from, to, "end");
     const at = from + Math.max(indent, caret + indent - now);
     t.setSelectionRange(at, at);
     return true;

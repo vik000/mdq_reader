@@ -2338,3 +2338,22 @@ update the roadmap and proceed", 2026-12-16).
   so the file stays valid; and no blank line is added next to a fence line.
 - Fix found on the way: the second click of a double click that opens a block's text box lands where the format
   toolbar appears; it no longer presses that toolbar button (it turned a list item into a quote).
+
+## R16.4 Columns
+- The insert menu has Columns (2), (3) and (4) (`/columns` lists the three): `:::columns` with that many
+  `::::column`, the cursor in the first; the others are empty (`::::column` then `::::`, which mdq accepts).
+- On the surface, columns sit side by side (a gap that leaves room for each column's handle and +). The columns bar
+  (on its `:::columns` label): + Column (at the end), One column (unwrap). Each column's bar: + Left, + Right, ← and
+  → (swap with the neighbour), Remove. A container's bar shows while its label is hovered or it is selected, so a
+  column's bar and its columns' bar do not show together while the pointer is over the blocks.
+- A fifth column is refused ("At most 4 columns"); the last column is not removed ("unwrap the columns instead").
+- One column: each column's blocks one after the other, one blank line between columns, no fences; anything between
+  the columns but outside them stays where it was. Inner fences keep their length (longer than needed is valid).
+- Drag: a block dropped over a container's own body (an empty column, or below its last block) goes into it, before
+  its close fence. A container moved deeper (a toggle into a column) gets fences long enough for where it lands; its
+  fences come from the outline (the moved container and every container in it), never from matching `:::` text.
+- Blank lines beside fences: none is added between a block and a fence when blocks are inserted or moved, and a fence
+  next to a block does not make it part of a "run" (a list), so a block moved out of a column leaves no blank line
+  behind.
+- Test note: the drag of a toggle by its handle uses `force=True` in Chromium (Playwright reported the handle as
+  covered by itself after the earlier insert; elementFromPoint gives the handle).

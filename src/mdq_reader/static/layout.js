@@ -147,3 +147,83 @@ export function toggleToCallout(lines, title, hasContainers = false) {
   const quoted = [...lead, ...body].map((line) => (line.trim() === "" ? ">" : `> ${line}`));
   return [`> [!${named || "NOTE"}]`, ...quoted];
 }
+
+// --- R16.4 columns ----------------------------------------------------------------------------------------------
+
+export const MAX_COLUMNS = 4;
+
+/** The colons of a fence line (0 when it is not one). */
+export function colonsOf(line) {
+  const m = FENCE.exec(line ?? "");
+  return m ? m[1].length : 0;
+}
+
+/** `lines` with the fence lines at `fences` (indexes, from the outline) `extra` colons longer. */
+export function lengthen(lines, fences, extra) {
+  if (extra <= 0) return lines;
+  const at = new Set(fences);
+  return lines.map((line, i) => (at.has(i) ? ":".repeat(extra) + line : line));
+}
+
+/** `:::columns` with `count` empty columns (the insert menu's text; "§" in the first). */
+export function columnsText(count) {
+  const columns = [];
+  for (let i = 0; i < count; i++) columns.push("::::column", ...(i === 0 ? ["§"] : []), "::::"); // others empty
+  return [":::columns", ...columns, ":::"].join("\n");
+}
+
+function columnFence(lines, cols) {
+  return ":".repeat(colonsOf(lines[cols[0][0]]) || colonsOf(lines[0]) + 1);
+}
+
+/** The columns container `lines` (its first and last lines are its fences; `cols` are its columns' [first, last]
+ *  line indexes) with a new empty column before (side -1) or after (side 1) column `index`. */
+export function addColumn(lines, cols, index, side) {
+  if (cols.length >= MAX_COLUMNS) return { error: `At most ${MAX_COLUMNS} columns` };
+  const fence = columnFence(lines, cols);
+  const empty = [`${fence}column`, fence];
+  const at = cols.length === 0 ? lines.length - 1 : side < 0 ? cols[index][0] : cols[index][1] + 1;
+  return [...lines.slice(0, at), ...empty, ...lines.slice(at)];
+}
+
+/** Without column `index` (and what is in it). The last column is not removed: unwrap the columns instead. */
+export function removeColumn(lines, cols, index) {
+  if (cols.length <= 1) return { error: "This is the only column: unwrap the columns instead" };
+  const [s, e] = cols[index];
+  return [...lines.slice(0, s), ...lines.slice(e + 1)];
+}
+
+/** Column `index` swapped with the one before (dir -1) or after (dir 1) it. */
+export function swapColumn(lines, cols, index, dir) {
+  const other = index + dir;
+  if (other < 0 || other >= cols.length) return { error: "There is no column on that side" };
+  const [a, b] = dir < 0 ? [cols[other], cols[index]] : [cols[index], cols[other]];
+  return [...lines.slice(0, a[0]), ...lines.slice(b[0], b[1] + 1), ...lines.slice(a[1] + 1, b[0]),
+    ...lines.slice(a[0], a[1] + 1), ...lines.slice(b[1] + 1)];
+}
+
+/** Back to one column: the columns' blocks one after the other (one blank line between columns), no fences. Lines
+ *  between the columns (anything not in a column) are kept where they are. */
+export function unwrapColumns(lines, cols) {
+  const chunks = [];
+  let at = 1;
+  const trimmed = (part) => {
+    const body = [...part];
+    while (body.length && body[0].trim() === "") body.shift();
+    while (body.length && body[body.length - 1].trim() === "") body.pop();
+    return body;
+  };
+  for (const [s, e] of cols) {
+    chunks.push(trimmed(lines.slice(at, s)));
+    const body = unwrap(lines.slice(s, e + 1));
+    chunks.push(Array.isArray(body) ? body : []);
+    at = e + 1;
+  }
+  chunks.push(trimmed(lines.slice(at, lines.length - 1)));
+  const out = [];
+  for (const chunk of chunks.filter((c) => c.length)) {
+    if (out.length) out.push("");
+    out.push(...chunk);
+  }
+  return out;
+}

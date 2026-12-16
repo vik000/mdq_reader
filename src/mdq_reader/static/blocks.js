@@ -21,10 +21,12 @@
 // type or turns it into a quote or a toggle. R16.2 Highlight (==) in the text box's toolbar and Cmd+Shift+H.
 // R16.3: a toggle (`:::details`) has its title typed in place on its frame, a button that opens or closes it (view
 // state only, never written) and a bar (callout, remove). Blocks inserted in a container get longer fences.
+// R16.4: /columns inserts 2 to 4 columns; the columns bar adds a column or goes back to one column, each column's bar
+// adds a column beside it, moves it left or right or removes it. Blocks drag between columns (into an empty one too).
 import { blocks, copyFile, tree } from "./api.js";
 import {
-  CALLOUT_TYPES, calloutToQuote, calloutToToggle, deepen, setCalloutType, setTitle, toggleHighlight, toggleToCallout,
-  typeLabel, unwrap,
+  CALLOUT_TYPES, addColumn, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen, removeColumn,
+  setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel, unwrap, unwrapColumns,
 } from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
@@ -154,7 +156,9 @@ const INSERTS = [
   { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
   { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
   { label: "Toggle (details)", keys: "toggle details fold", text: ":::details {title=\"Details\"}\n§\n:::" },
-  { label: "Columns", keys: "columns layout", text: ":::columns\n::::column\n§\n::::\n::::column\n\n::::\n:::" },
+  { label: "Columns (2)", keys: "columns layout two 2", text: columnsText(2) }, // R16.4
+  { label: "Columns (3)", keys: "columns layout three 3", text: columnsText(3) },
+  { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
 ];
 
@@ -198,7 +202,9 @@ function nestedIndent(line, above, dir) {
 export function moveLines(lines, s, e, at) {
   if (at >= s && at <= e + 1) return null;
   const block = lines.slice(s - 1, e);
-  const tight = (s > 1 && !blank(lines[s - 2])) || (e < lines.length && !blank(lines[e]));
+  // R16.4: a fence beside the block is not a neighbour (a block first or last in a column is not in a run)
+  const solid = (line) => !blank(line) && !fence(line);
+  const tight = (s > 1 && solid(lines[s - 2])) || (e < lines.length && solid(lines[e]));
   let rs = s;
   let re = e;
   if (!tight && re < lines.length && blank(lines[re])) re += 1;
@@ -209,9 +215,10 @@ export function moveLines(lines, s, e, at) {
   const after = rest.slice(pos - 1);
   const prev = before.length ? before[before.length - 1] : null;
   const next = after.length ? after[0] : null;
-  const joins = tight && ((prev !== null && !blank(prev)) || (next !== null && !blank(next)));
-  const lead = !joins && prev !== null && !blank(prev) ? [""] : [];
-  const tail = !joins && next !== null && !blank(next) ? [""] : [];
+  const joins = tight && ((prev !== null && solid(prev)) || (next !== null && solid(next)));
+  // R16.4: no blank line is needed beside a container's fence
+  const lead = !joins && prev !== null && !blank(prev) && !fence(prev) ? [""] : [];
+  const tail = !joins && next !== null && !blank(next) && !fence(next) ? [""] : [];
   return { lines: [...before, ...lead, ...block, ...tail, ...after], start: before.length + lead.length + 1 };
 }
 
@@ -446,10 +453,16 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     return lines;
   }
 
-  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). */
-  function moveTo(el, at) {
+  /** Move block `el` before line `at` (one undo step: the file's lines are replaced as a whole). R16.4: `colons`,
+   *  the colons a container needs where it goes: a container moved deeper gets longer fences. */
+  function moveTo(el, at, colons = null) {
     if (!writable()) return;
-    const moved = moveLines(allLines(), int(el.dataset.start), int(el.dataset.end), at);
+    let lines = allLines();
+    const start = int(el.dataset.start);
+    const fences = [el, ...el.querySelectorAll(".kind-container")].filter((c) => c.classList.contains("kind-container"))
+      .flatMap((c) => [int(c.dataset.start) - 1, int(c.dataset.end) - 1]);
+    if (colons !== null && fences.length) lines = lengthen(lines, fences, colons - colonsOf(editor.line(start)));
+    const moved = moveLines(lines, start, int(el.dataset.end), at);
     if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
   }
 
@@ -656,6 +669,38 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     ]));
   }
 
+  /** R16.4: a columns container's columns: [first, last] line indexes in its own lines. */
+  function columnsOf(columns) {
+    const base = int(columns.dataset.start);
+    return [...columns.querySelectorAll(":scope > .container-body > .kind-container")]
+      .map((c) => [int(c.dataset.start) - base, int(c.dataset.end) - base]);
+  }
+
+  /** R16.4: change the columns container around column `el` (its parent) with `op(lines, cols, index)`. */
+  function columnsEdit(el, op) {
+    const columns = el.dataset.name === "columns" ? el : el.parentElement?.closest(".kind-container");
+    if (!columns || !host.contains(columns)) return;
+    const index = [...columns.querySelectorAll(":scope > .container-body > .kind-container")].indexOf(el);
+    layoutEdit(columns, op(linesOf(columns), columnsOf(columns), index));
+  }
+
+  function columnsBar() {
+    return layoutBar("columns-bar", "Columns", [
+      { label: "+ Column", name: "Add a column at the end", run: (el) => columnsEdit(el, (l, c) => addColumn(l, c, c.length - 1, 1)) },
+      { label: "One column", name: "Back to one column", run: (el) => columnsEdit(el, unwrapColumns) },
+    ]);
+  }
+
+  function columnBar() {
+    return layoutBar("column-bar", "Column", [
+      { label: "+ Left", name: "Add a column to the left", run: (el) => columnsEdit(el, (l, c, i) => addColumn(l, c, i, -1)) },
+      { label: "+ Right", name: "Add a column to the right", run: (el) => columnsEdit(el, (l, c, i) => addColumn(l, c, i, 1)) },
+      { label: "←", name: "Move the column left", run: (el) => columnsEdit(el, (l, c, i) => swapColumn(l, c, i, -1)) },
+      { label: "→", name: "Move the column right", run: (el) => columnsEdit(el, (l, c, i) => swapColumn(l, c, i, 1)) },
+      { label: "Remove", name: "Remove the column", run: (el) => columnsEdit(el, removeColumn) },
+    ]);
+  }
+
   // --- R15.6 tables ----------------------------------------------------------------------------------------
 
   let cellAt = null; // the picked cell: {line (the table block's first line), row (-1: header), col, typing}
@@ -854,15 +899,20 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
     button.addEventListener("dragend", () => {
       dragged = null;
-      for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+      for (const el of host.querySelectorAll(".drop-before, .drop-after, .drop-inside")) {
+        el.classList.remove("drop-before", "drop-after", "drop-inside");
+      }
     });
     return button;
   }
 
-  /** Where a block dragged over `target` goes: before it (upper half) or after it. */
+  /** Where a block dragged over `target` goes: before it (upper half) or after it; R16.4: into a container when it
+   *  is over the container's own body (an empty column, or below its last block). */
   function dropSide(target, e) {
     const box = target.getBoundingClientRect();
     if (target.classList.contains("kind-front_matter")) return "after";
+    if (target.classList.contains("kind-container") && e.target instanceof Element
+      && e.target.closest(".container-body") && e.target.closest("[data-mdq-block]") === target) return "inside";
     return e.clientY < box.top + box.height / 2 ? "before" : "after";
   }
 
@@ -879,11 +929,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       return;
     }
     const target = dropTarget(e);
-    for (const el of host.querySelectorAll(".drop-before, .drop-after")) el.classList.remove("drop-before", "drop-after");
+    for (const el of host.querySelectorAll(".drop-before, .drop-after, .drop-inside")) {
+      el.classList.remove("drop-before", "drop-after", "drop-inside");
+    }
     if (!target) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    target.classList.add(dropSide(target, e) === "before" ? "drop-before" : "drop-after");
+    target.classList.add(`drop-${dropSide(target, e)}`);
   });
 
   host.addEventListener("drop", (e) => {
@@ -910,9 +962,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (!target) return;
     e.preventDefault();
     const el = dragged;
-    const at = dropSide(target, e) === "before" ? int(target.dataset.start) : int(target.dataset.end) + 1;
+    const side = dropSide(target, e);
+    // R16.4: into a container, before its close fence; its blocks need one colon more than its fence
+    const at = side === "before" ? int(target.dataset.start) : side === "inside" ? int(target.dataset.end)
+      : int(target.dataset.end) + 1;
+    const colons = side === "inside" ? colonsOf(editor.line(int(target.dataset.start))) + 1 : colonsInside(target);
     dragged = null;
-    moveTo(el, at);
+    for (const old of host.querySelectorAll(".drop-inside")) old.classList.remove("drop-inside");
+    moveTo(el, at, colons);
   });
 
   // --- R15.4 the insert menu: from a + (a new block) or from "/" typed in an empty block (it becomes the choice) --
@@ -1328,6 +1385,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     }
     if (block.kind === "container") el.querySelector(".container-label").append(handle(), addButton());
     if (block.kind === "container" && block.name === "details") toggleFrame(el, block); // R16.3
+    if (block.kind === "container") el.dataset.name = block.name || "";
+    if (block.kind === "container" && block.name === "columns") el.querySelector(".container-label").append(columnsBar());
+    if (block.kind === "container" && block.name === "column") el.querySelector(".container-label").append(columnBar());
     else if (block.kind === "front_matter") el.append(addButton());
     else el.append(handle(), addButton());
     el.querySelectorAll("input.task-list-item-checkbox").forEach((box, i) => { // R15.5: ticked here

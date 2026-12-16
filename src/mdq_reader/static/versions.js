@@ -1,10 +1,12 @@
 // R12.3: the Versions tab of the right pane. Lists the versions of the file the shown document is saved in (the
 // document itself, or the whole package it is in): Current first, then older versions newest first, the Original
 // last. Clicking one shows it rendered, read-only (main.js renders it and shows the banner).
-import { compareVersions, restoreVersion, versions as fetchVersions } from "./api.js";
+import {
+  compareVersions, encryptHistory, restoreVersion, sharePackage, unlockHistory, versions as fetchVersions,
+} from "./api.js";
 
 let panel = null;
-let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {} };
+let hooks = { onView: () => {}, onCompare: () => {}, onRestored: () => {}, onShared: () => {} };
 let listed = null; // the last answer of versions(): its current hash is what a restore saves against
 let shownPath = null; // the document whose versions are listed
 let request = 0;
@@ -75,11 +77,27 @@ export async function showVersions(path, viewing = null) {
   if (mine !== request) return;
   const head = document.createElement("p");
   head.className = "note";
-  head.textContent = data.package
-    ? `Versions of the package ${data.file}: a package is saved whole.`
-    : `Versions of ${data.file}.`;
+  if (data.history === "package") {
+    // R14.2: a member of a package: its history is kept inside the package itself
+    head.textContent = `Versions of ${data.file}, kept inside ${data.package_file}.`;
+  } else {
+    head.textContent = data.package
+      ? `Versions of the package ${data.file}: a package is saved whole.`
+      : `Versions of ${data.file}.`;
+  }
   const parts = [head];
-  if (data.problem) parts.push(note(data.problem, "note bad"));
+  if (data.history === "package" && data.sealed) {
+    // R14.5: the history is encrypted with its own passphrase
+    parts.push(note("The history is encrypted with its own passphrase. The document itself is not.", "note privacy"));
+    if (data.history_locked) parts.push(historyKeyForm(path, null));
+  } else if (data.history === "package" && !data.encrypted && data.versions.length) {
+    parts.push(note("Anyone who unzips the package can read this history, deleted text included.", "note privacy"));
+  }
+  if (data.history === "package" && data.current) {
+    parts.push(shareButton(path, data.package_file));
+    if (!data.encrypted && !data.sealed && data.versions.length) parts.push(encryptButton(path, data.current.sha256));
+  }
+  if (data.problem && !data.history_locked) parts.push(note(data.problem, "note bad"));
   const list = document.createElement("ul");
   list.className = "versions";
   if (data.current) {
@@ -91,7 +109,21 @@ export async function showVersions(path, viewing = null) {
     list.append(row(v.id, v.label, details, viewing === v.id));
   }
   parts.push(list);
-  if (data.versions.length) {
+  const folder = data.folder || [];
+  if (folder.length) {
+    // R14.2: whole-package versions the project folder kept (before the package kept its own history)
+    const title = document.createElement("h3");
+    title.className = "versions-folder";
+    title.textContent = "Saved in the project folder";
+    const older = document.createElement("ul");
+    older.className = "versions folder";
+    for (const v of folder) {
+      const details = [when(v.at), size(v.size), v.note].filter(Boolean).join(" · ");
+      older.append(row(v.id, v.label, details, viewing === v.id));
+    }
+    parts.push(title, older);
+  }
+  if (data.versions.length || folder.length) {
     const compare = document.createElement("button");
     compare.type = "button";
     compare.className = "compare-picked";
@@ -105,8 +137,10 @@ export async function showVersions(path, viewing = null) {
     parts.push(compare);
   }
   if (!data.versions.length && !data.problem) {
-    parts.push(note("No older versions yet. The reader keeps the original the first time this file changes, "
-      + "and every save after that."));
+    parts.push(note(data.history === "package"
+      ? "No versions yet. The first save keeps the original inside the package, and every save after that."
+      : "No older versions yet. The reader keeps the original the first time this file changes, "
+        + "and every save after that."));
   }
   panel.replaceChildren(...parts);
   panel.dataset.file = data.file;
@@ -161,6 +195,94 @@ export async function showCompare({ body, title, note: noteEl }, path, a, b) {
     pre.append(fragment);
     body.append(pre);
   }
+}
+
+// --- R14.3 share without history: a clean copy beside the package ------------------------------------------
+
+function shareButton(path, packageFile) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "share";
+  button.textContent = "Share without history";
+  button.title = `Save a copy of ${packageFile} without its history, beside it (nothing is overwritten)`;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    panel.querySelector("p.shared")?.remove();
+    let message;
+    try {
+      const result = await sharePackage(path);
+      message = note(`Saved a copy without history: ${result.path}`, "note shared");
+      hooks.onShared(result.path);
+    } catch (err) {
+      message = note(`No copy made: ${err.message}`, "note bad shared");
+    }
+    button.disabled = false;
+    button.after(message);
+  });
+  return button;
+}
+
+// --- R14.5 an encrypted history: its own passphrase, asked in the panel (no browser dialog) -------------------
+
+function passwordInput(label, cls) {
+  const input = document.createElement("input");
+  input.type = "password";
+  input.className = cls;
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", label);
+  input.placeholder = label;
+  return input;
+}
+
+/** A form for the history's passphrase: to unlock it (`base` null) or to encrypt it (typed twice). */
+function historyKeyForm(path, base) {
+  const form = document.createElement("form");
+  form.className = "history-key";
+  const first = passwordInput(base ? "New history passphrase" : "History passphrase", "passphrase");
+  const again = base ? passwordInput("Same passphrase again", "again") : null;
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.textContent = base ? "Encrypt history" : "Unlock history";
+  const out = document.createElement("p");
+  out.className = "note history-key-note";
+  out.setAttribute("role", "status");
+  if (base) out.textContent = "If you lose this passphrase, the history is lost. The document is not.";
+  form.append(...[first, again, submit, out].filter(Boolean));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const passphrase = first.value;
+    first.value = "";
+    if (again) {
+      const repeated = again.value;
+      again.value = "";
+      if (!passphrase || passphrase !== repeated) {
+        out.textContent = "The two passphrases are not the same.";
+        return;
+      }
+    }
+    submit.disabled = true;
+    try {
+      if (base) await encryptHistory(path, passphrase, base);
+      else await unlockHistory(path, passphrase);
+      await showVersions(path);
+      if (base) panel.prepend(note("History encrypted.", "note"));
+    } catch (err) {
+      submit.disabled = false;
+      out.textContent = base ? `Not encrypted: ${err.message}` : `Not unlocked: ${err.message}`;
+    }
+  });
+  setTimeout(() => first.focus());
+  return form;
+}
+
+function encryptButton(path, base) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "encrypt-history";
+  button.textContent = "Encrypt history…";
+  button.title = "Encrypt this package's history with its own passphrase (the document stays readable)";
+  button.addEventListener("click", () => button.replaceWith(historyKeyForm(path, base)));
+  return button;
 }
 
 // --- R12.5 restore: an older version written back as a new one, after a confirmation -------------------------
@@ -225,7 +347,7 @@ export function listedPath() {
   return shownPath;
 }
 
-export function initVersions(element, { onView, onCompare, onRestored }) {
+export function initVersions(element, { onView, onCompare, onRestored, onShared = () => {} }) {
   panel = element;
-  hooks = { onView, onCompare, onRestored };
+  hooks = { onView, onCompare, onRestored, onShared };
 }

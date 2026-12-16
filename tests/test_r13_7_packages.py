@@ -88,9 +88,12 @@ def test_a_member_is_saved_in_its_package_as_a_new_version(project):
     assert r.json()["sha256"] == sha(saved) and r.json()["version"]["label"] == "Version 1"
     assert zipfile.ZipFile(io.BytesIO(saved)).read("document.md").decode() == text
     assert "Written by Ana Lima" in c.post("/api/render", json={"path": "report.mdq"}).json()["html"]
+    # R14: the project folder keeps only the package's original; the versions are inside the package
     index = json.loads((project / ".mdq-reader/versions/report.mdq/index.json").read_text())
-    assert [e["note"] for e in index["entries"]] == ["before the first change", "a typo"]
+    assert [e["note"] for e in index["entries"]] == ["before the first change"]
     assert (project / ".mdq-reader/versions/report.mdq/original").read_bytes() == REPORT.read_bytes()
+    inside = json.loads(zipfile.ZipFile(io.BytesIO(saved)).read(".mdq-reader/history/document.md.json"))
+    assert [e["note"] for e in inside["entries"]] == ["before the first change", "a typo"]
 
 
 def test_a_data_member_is_saved_too(project):
@@ -123,15 +126,15 @@ def test_a_new_member_is_not_added(project):
 
 
 def test_an_encrypted_package_stays_read_only(tmp_path):
+    # R14.4 (edited on purpose): read-only while it is LOCKED; once unlocked it is saved (test_r14_4_*)
     shutil.copy(SAMPLES / "10-packages" / "secret.mdq.age", tmp_path / "secret.mdq.age")
     c = client(tmp_path, None)
-    assert c.post("/api/unlock", json={"path": "secret.mdq.age", "passphrase": "harbour cafe"}).json()["unlocked"]
-    doc = c.post("/api/render", json={"path": "secret.mdq.age"}).json()["path"]
+    doc = "secret.mdq.age/document.md"
     src = c.post("/api/source", json={"path": doc}).json()
-    assert src["text"] and src["editable"] is False and "encrypted" in src["read_only_reason"]
+    assert src.get("editable") is not True
     before = (tmp_path / "secret.mdq.age").read_bytes()
     r = put(c, doc, b"# x\n", sha(before))
-    assert r.status_code == 403 and "encrypted" in r.json()["error"]["message"]
+    assert r.status_code == 423 and "unlock" in r.json()["error"]["message"]
     assert (tmp_path / "secret.mdq.age").read_bytes() == before
 
 

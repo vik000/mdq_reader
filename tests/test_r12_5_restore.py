@@ -83,7 +83,8 @@ def test_restore_a_package_whole(tmp_path):
     VersionStore(tmp_path, lambda: "2026-12-15T10:00:00Z").save("report.mdq", other, base=None)
     c = client(tmp_path, None)
     shown = c.post("/api/render", json={"path": "report.mdq"}).json()["path"]
-    r = c.post("/api/versions/restore", json={"path": shown, "version": "original", "base": sha(other)})
+    # R14: the package's own path restores it whole (a member's path restores that member)
+    r = c.post("/api/versions/restore", json={"path": "report.mdq", "version": "original", "base": sha(other)})
     assert r.status_code == 200 and r.json()["file"] == "report.mdq"
     assert (tmp_path / "report.mdq").read_bytes() == original
     assert c.post("/api/render", json={"path": "report.mdq"}).json()["path"] != shown  # the old package again

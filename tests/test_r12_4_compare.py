@@ -96,10 +96,10 @@ def test_a_package_is_compared_member_by_member(tmp_path):
     names = {f["name"] for f in r["files"]}
     assert "manifest.yaml" in names and r["file"] == "report.mdq"
     assert all(f["status"] in ("changed", "added", "removed", "binary") for f in r["files"])
-    # the document path inside the package compares the same package
-    inside = c.post("/api/versions/compare", json={"path": "report.mdq/manifest.yaml", "a": "original",
+    # R14.2: a member's path compares that member alone, here from the project folder's whole-package version
+    inside = c.post("/api/versions/compare", json={"path": "report.mdq/manifest.yaml", "a": "project:original",
                                                      "b": "current"}).json()
-    assert inside["files"] == r["files"]
+    assert [f for f in r["files"] if f["name"] == "manifest.yaml"] == inside["files"]
 
 
 def test_a_locked_encrypted_package_cannot_be_compared(tmp_path):

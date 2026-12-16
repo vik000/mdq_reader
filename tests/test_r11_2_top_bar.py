@@ -18,40 +18,35 @@ def test_the_bar_holds_only_the_new_controls():
     html = (STATIC / "index.html").read_text()
     bar = html[html.index('<header class="bar">'): html.index("</header>")]
     ids = re.findall(r'<button id="([^"]+)"', bar)
-    assert ids == ["mdqr-view", "mdqr-calc", "mdqr-reload", "mdqr-data-toggle"]
+    # R14.8: the looping view button became a segmented switch (id mdqr-view on its group) with a lock and a split
+    assert 'id="mdqr-view" class="segmented"' in bar
+    assert ids == ["mdqr-lock", "mdqr-split", "mdqr-calc", "mdqr-reload", "mdqr-data-toggle"]
     assert "Settings" not in bar
     for icon in ("mdqr-reload", "mdqr-data-toggle"):  # icons need a name for screen readers
         assert re.search(rf'id="{icon}" class="icon" type="button"[^>]* aria-label="[^"]+"', bar)
 
 
 @pytest.mark.browser
-def test_the_switcher_loops_through_the_views(serve, open_page):
+def test_the_switcher_picks_the_views(serve, open_page):
+    # R14.8: the looping button became a segmented switch: Rendered | MD native | Source (was Plain)
     w = open_page(serve(RICH, "index.mdq"))
     p = w.page
-    view, label = p.locator("#mdqr-view"), p.locator("#mdqr-view-label")
+    view = p.locator("#mdqr-view")
     expect(view).to_have_attribute("data-view", "rendered")
-    expect(label).to_have_text("Rendered")
     expect(p.locator("img.mdq-diagram").first).to_be_visible()
 
-    view.click()
+    view.get_by_role("button", name="MD native").click()
     expect(view).to_have_attribute("data-view", "plain")
-    expect(label).to_have_text("Plain")
     expect(p.locator("#mdqr-document pre.mdq-mermaid")).to_have_count(0)  # fallbacks: no diagram source as figure
     expect(p.locator("#mdqr-document img.mdq-diagram")).to_have_count(0)
 
-    view.click()
+    view.get_by_role("button", name="Source").click()
     expect(view).to_have_attribute("data-view", "source")
     expect(p.locator("#mdqr-source")).to_be_visible()
     expect(p.locator("#mdqr-source-text")).to_contain_text("[!NOTE]")
 
-    view.click()  # R13.1: then Edit, the source beside the rendered preview
-    expect(view).to_have_attribute("data-view", "edit")
-    expect(p.locator("#mdqr-edit")).to_be_visible()
-    expect(p.locator("img.mdq-diagram").first).to_be_visible()
-
-    view.click()  # back to the start: rendered, not plain
+    view.get_by_role("button", name="Rendered").click()
     expect(view).to_have_attribute("data-view", "rendered")
-    expect(p.locator("#mdqr-edit")).to_be_hidden()
     expect(p.locator("#mdqr-source")).to_be_hidden()
     expect(p.locator("img.mdq-diagram").first).to_be_visible()
 

@@ -32,7 +32,15 @@ def find_app() -> Path | None:
     # The most recently built one: a debug build left over from an older epic must not hide a newer release build
     # (`cargo tauri build`), or the tests check old behaviour (seen on Victor's Mac in R9).
     built = [exe for exe in (TAURI / "target" / p / EXE for p in ("debug", "release")) if exe.is_file()]
-    return max(built, key=lambda exe: exe.stat().st_mtime, default=None)
+    exe = max(built, key=lambda exe: exe.stat().st_mtime, default=None)
+    # R14.7: an app built before the shell's source last changed (a `git pull` without `cargo tauri build`) runs
+    # old code: a check flag it does not know opens a dialog and the test hangs. Say so instead (Victor's Mac, R14).
+    sources = [f for f in (TAURI / "src").rglob("*.rs")] + [TAURI / "Cargo.toml", TAURI / "tauri.conf.json"]
+    newest = max((f.stat().st_mtime for f in sources if f.is_file()), default=0)
+    if exe is not None and exe.stat().st_mtime < newest:
+        pytest.fail(f"{exe} is older than the shell's source: rebuild it first (uv run python "
+                    "scripts/build_sidecar.py; cd desktop/src-tauri && cargo tauri build)", pytrace=False)
+    return exe
 
 
 @pytest.fixture(scope="module")

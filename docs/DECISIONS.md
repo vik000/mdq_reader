@@ -1950,3 +1950,164 @@ undo, multi-select. The Roadmap 2 doc still numbers dark mode as R9; later epics
   folder is not secret: anyone who unzips the package sees it (only encryption hides it).
 - Placed right after R13 as R14. The Block editor moves from R14 to R15, the slot New documents left when it moved
   into R13, so R16 onwards keep their numbers.
+
+## R14 plan (2026-12-16)
+Victor: a `.mdq` package keeps its own history inside it; "share without history"; encrypted history ("excellent,
+update the roadmap and proceed", 2026-12-16).
+- **Format.** One JSON member per edited member: `.mdq-reader/history/<member>.json` =
+  `{"version": 1, "member": "<name>", "entries": [{id, at, size, sha256, note, stored, text | diff}]}`. Same rules
+  as R12.8: the original, the latest and every 20th version whole (`text`), the others a diff from the next
+  version (`diff`, R12.8's diff object). Every rebuilt version is checked against its SHA-256. One member per file,
+  not one per version, because mdq refuses a package with more than 1,000 members (its zip limits).
+- **On by default** for packages: Victor asked for history in the package. Plain files keep R12's history in the
+  project's `.mdq-reader/versions/`. The project folder still keeps the package's original once (the R12
+  guarantee: the reader never loses what it found), but no longer a whole copy per save.
+- Only text members are recorded (the editor only edits UTF-8 text).
+- **Privacy.** Anyone who unzips a plain package can read the history, deleted text included. Two ways out: Share
+  without history (R14.3) and an encrypted history (R14.5). The page says so in the Versions tab.
+- **Encryption** through mdq's own age code (public API since mdq E8.1g), never a second age library.
+  - R14.4: an encrypted package (`.mdq.age`) is saved by decrypting, rewriting and encrypting again to the same
+    key the user unlocked it with (a passphrase, or the recipients of the identities given). Its history is inside
+    the encryption. Drafts of its members are kept in memory only, never on disk.
+  - R14.5: a plain package's history can be sealed: all history becomes one member `.mdq-reader/history.age`
+    with its own passphrase. Losing it loses the history, not the document. The key is kept in memory only (like
+    R6.4). With a sealed, locked history a save is refused until the history is unlocked.
+- mdq zip limits (1,000 members, 16 MiB a member, 64 MiB in all, compression ratio 100) apply to the history too:
+  a history member that would compress more than 50 times is stored uncompressed, and a save mdq would not open is
+  refused with the reason.
+
+## R14.1 History inside the package
+- `host/package_history.py` (pure, in memory): record / read / parse / dump of `.mdq-reader/history/<member>.json`.
+  Entry checks shared with R12 (`versions.check_entries`, `versions.next_id`).
+- `package_writer.rewrite(data, changes)`: replaces members, and adds or removes members only under `.mdq-reader/`.
+  `replace_member` is now a call to it. A new reader member that would compress more than 50 times is stored.
+- `VersionStore.write`: writes a package without a new project version; the first change still keeps the
+  package's original in `.mdq-reader/versions/<package>/` (R12 guarantee).
+- A member save answers the package's new hash (`sha256`) and the MEMBER's new version (`version`).
+- The Package section no longer lists `.mdq-reader/` members; a whole-package compare ignores them.
+- Test edited on purpose: `test_r13_7_packages.py` (project versions of a package: the original only; the saves
+  are inside the package).
+
+## R14.2 Versions from the package
+- `/api/versions` for a package member answers `history: "package"`, the member's versions from the package, and
+  `folder`: the whole-package versions the project folder kept (ids `project:<id>`, labels "Package version N
+  (project folder)"). `current.sha256` is the package's hash (what a restore sends back).
+- View, compare and restore take those ids. Viewing an in-package version compiles the package as it is now with
+  that member's old text; a `project:` version compiles that whole old package (as R12 did). Compare shows the
+  member's text only. Restore saves the member's old text like an edit, so it is recorded in the package history.
+- The package's own path (`report.mdq`) still means the whole package (R12 versions, compare, restore).
+- The Versions tab says where the history is kept and that anyone who unzips the package can read it.
+- Tests edited on purpose: `test_r12_3_versions_panel.py`, `test_r12_4_compare.py`, `test_r12_5_restore.py`
+  (whole-package versions are now asked for with the package's own path; a member's path is the member).
+
+## R14.4 Save encrypted packages
+- Built before R14.3, so that Share without history handles encrypted packages too.
+- An unlocked `.mdq.age` member is editable. The save decrypts with the key the user gave (memory only, R6.4),
+  rewrites the archive (member + history), encrypts again and has mdq open the result with that key before it is
+  written. Passphrase: the same passphrase (scrypt work factor 18). Identities: the recipients of the identities
+  given (`mdq.recipient_of`). age files do not say who else they were encrypted to, so a package encrypted to
+  several people is saved for the user's identity only: the editor says so before the first save. Open question
+  for Victor: let the user add recipients (age1...) to keep the others.
+- Locked: read-only; a save answers 423 `MDQ_READER_LOCKED`.
+- The project folder's original of an encrypted package is the encrypted file as found (no plaintext on disk).
+- Drafts of its members are kept in server memory only (`DraftStore`), never in `.mdq-reader/drafts/`.
+- Encryption and decryption go through the adapter (`age_encrypt`, `age_decrypt`, `age_recipients`), which calls
+  mdq's public API (E8.1g).
+- `/api/versions` for a member of a locked or broken package answers its problem (200), not a 409.
+- Tests edited on purpose: `test_r13_7_packages.py` (encrypted: read-only only while locked, 423),
+  `test_r13_8_gate.py` (the project folder keeps the package's original only).
+
+## R14.3 Share without history
+- `POST /api/packages/share {path}`: a copy of the package without `.mdq-reader/` members, beside it, named
+  "<name> (shared).mdq" (or `.mdq.age`); a number is added if taken (the R9.5 copy rule: never overwrite).
+  An encrypted package is copied encrypted to the same key (R14.4); locked: 423. mdq must open the copy.
+- The Versions tab of a package member has a "Share without history" button; the copy's name is shown and the
+  Explorer is refreshed. Built after R14.4 (see R14.4).
+
+## R14.5 Encrypt the history of a plain package
+- `POST /api/packages/history/encrypt {path, passphrase, base}` moves every `.mdq-reader/history/*.json` member
+  into one member `.mdq-reader/history.age`: an age file (passphrase, work factor 18) holding
+  `{"version": 1, "histories": {member: <that member's history JSON as text>}}`. One member, so a save decrypts
+  and encrypts once.
+- `POST /api/packages/history/unlock {path, passphrase}`: kept in server memory only if it opens the history.
+  `/api/lock` forgets it too. Never written, logged or sent back; a 422 never echoes it.
+- With a sealed, locked history: the Versions tab asks for the passphrase; a save answers 423
+  `MDQ_READER_HISTORY_LOCKED` (the document itself stays readable and renderable).
+- Only for plain packages: a `.mdq.age` package's history is already inside its encryption (400).
+- No way back to a plain history yet (Share without history gives a copy without any history). Open question.
+- The page asks for the passphrase twice and says that losing it loses the history, not the document.
+
+## R14.6 Gate
+- Full suite on Linux (Chromium; desktop shell under Xvfb), two halves: 834 + 723 passed. One failure,
+  `test_r10_3_rich_dark.py::test_maths_takes_the_text_colour[chromium]`, fails the same way on `r13` in this
+  container (not caused by R14). WebKit is not available here: Victor's Mac run.
+- `tests/fixtures/r4/library-vectors.json` re-synced from the new mdq pin (b8feb70).
+- Checked (`test_r14_6_gate.py`): token and Host check on the new routes; CSP unchanged; only the adapter imports
+  mdq and no other age library is used; the set of writing modules is unchanged; no plaintext of an encrypted
+  package (member text, drafts, shared copy) and no passphrase is ever written to disk; mdq opens a package with a
+  history and with an encrypted history.
+- Open questions:
+  - Identity-encrypted packages are saved for the user's identity only (age does not record other recipients).
+    Add recipients (age1...) on save?
+  - An encrypted history cannot be turned back into a plain one (only Share without history).
+  - mdq PR 5 (E8.1g) must merge; then re-pin to its merge commit and re-run `scripts/sync_library_vectors.py`.
+
+## R14.7 Fixes from Victor's Mac run
+- An encrypted package's save (decrypt, check, encrypt, check: seconds) outlasted a watch round, so the page's
+  own save was reported as "changed on disk" and the document reloaded. `watch.js` gains `hold()`: the save holds
+  the watcher until the preview after it has re-read the files (a package is watched under its own path, which
+  `expect(member)` did not cover). Reproduced in Chromium by slowing the save and preview answers.
+- The desktop tests timed out on the Mac because the app had been built before the pull (the R14 instructions
+  said pytest before `cargo tauri build`): the old app did not know `--new-document-check`, treated it as a file
+  to open and showed a dialog. `find_app` now fails at once with "rebuild it first" when the app is older than
+  the shell's source. Test edited on purpose: `test_r7_3_shell.py` (find_app).
+- Desktop tests on Linux with a fresh build: 123 passed.
+
+## R14.8 View modes
+- Victor (2026-12-16, after testing R14): keep "Plain" but call it **MD native** (how an ordinary Markdown app shows
+  the file: mdq's plain-Markdown fallbacks, R3.1). The view button becomes a segmented switch in the middle of the
+  top bar (styled after his picture: a track with a white, shadowed thumb that slides to the view shown). Its
+  colours are theme tokens (`--seg-track`, `--seg-thumb`, `--seg-shadow`, light and dark).
+- Edit is no longer a view: an **edit lock** (padlock, E) beside the switch makes the shown source editable, and a
+  **split** button (2) shows the source on the left and the rendered page on the right. Only the left side is ever
+  editable; the right side is always rendered, as the switch says (Rendered or MD native).
+- Until the block editor (R15) a rendered page cannot be edited itself, so unlocking a rendered view opens the
+  split (the lock's tooltip says why), and Source + split off while editing shows the editor alone.
+- Locking keeps the layout (the source stays, read-only); before, Done went back to the rendered page. Leaving the
+  source (Back to document, Esc, Settings, a version, Compare) ends a read-only split; switching documents keeps it.
+- The editor's live preview may now be MD native too (it was forced to Rendered).
+- Placed inside R14 (like R12.7-R12.12) so later epics keep their numbers.
+- Tests edited on purpose: `test_r11_2_top_bar.py` (the bar's buttons; the loop test became a pick test),
+  `test_r13_1_edit_mode.py` (markup icon, the loop through Edit became the lock, Done -> Lock keeps the source).
+
+## R14.9 Files it reads
+- Victor (2026-12-16): the Data tab should show the files a document inserts, to edit each. The sample he tried
+  (`report.mdq`) only links its sections, so nothing was inserted; `02-team-handbook` and the recipe in
+  `11-package-shelf` embed files.
+- The list is what mdq really read while compiling (the adapter's recorder notes the paths that were found), not
+  a second parse of the document. In a package, mdq's PackageFS must stay a PackageFS (mdq reads the manifest
+  through it), so a shallow copy of it reads through the recorder; the package itself is still watched as one
+  file. When compiling stops early (an input missing) the list is empty.
+- Kinds come from the file name: document, data, picture, metadata (`*.meta.yaml`), settings (`.mdq.yaml`), file.
+  Documents first, settings last. Names are shown from the document's folder; the whole path is the tooltip.
+- A click shows the file's source (the editor while editing); Edit opens it in the editor (when it can be edited
+  here: R13.5's rule).
+
+## R14.10 Split from Source
+- Victor (2026-12-16, Mac): "Source doesn't allow split pane". In R14.8 the switch named the right (rendered) side
+  while split, so picking Source ended the split. Now the switch names the main (left) pane and split only adds or
+  hides the rendered page beside it: Source + split = source | rendered, editable when unlocked.
+- Until R15 the left pane while split is always the source, so the switch shows Source there. Picking Rendered or
+  MD native shows that view alone; while editing it closes the editor (unsaved text kept as a draft, as Lock does).
+  The rendered side keeps the last rendered kind (Rendered or MD native).
+- Split off now keeps the source (before: the rendered page).
+- Victor decided the same day: keep the epic order (R15 Block editor next); variable editing stays in R19 and
+  sources with Test in R18.
+- Tests edited on purpose: `test_r14_8_view_modes.py` (unlocking a rendered view; split off keeps the source).
+
+## R14.11 The split stays on
+- Victor (2026-12-16, Mac, on R14.10): "when I click on source, the split pane disappears". Picking Rendered had
+  ended the split, so Source came back alone. The split is now a setting that stays across views and documents;
+  only its button (2) changes it, and the button shows the setting. Leaving Source no longer touches it.
+- His model (for R15): the switch picks the left pane's view, editable when unlocked, for any view; split adds the
+  live rendered result on the right. Until R15 a rendered view is shown alone (the split shows with the source).

@@ -30,6 +30,7 @@
 // live preview; Done writes the block as one change, Esc writes nothing. A new one from the menu is added on Done.
 // R17.2: maths templates in the side editor; "$$" typed alone in a text box makes a display formula; "$x$" in the
 // toolbar wraps the selection as inline maths.
+// R17.3: /diagram offers flowchart, sequence and state templates; the side editor's buttons start again from one.
 import { blocks, copyFile, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
@@ -242,6 +243,14 @@ function continueLine(t) {
 }
 
 // R15.4: what can be inserted. `text` is the block's Markdown; "§" marks where the cursor goes (else at the end).
+// R17.3: Mermaid templates (/diagram, and the side editor's buttons): small, valid, and plain (no click handlers,
+// links or styling, which the reader's Mermaid set-up would refuse anyway)
+export const DIAGRAMS = {
+  flowchart: "flowchart LR\n  start([Start]) --> check{Ready?}\n  check -- yes --> done[Done]\n  check -- no --> fix[Fix it]\n  fix --> check",
+  sequence: "sequenceDiagram\n  participant A as Alice\n  participant B as Bob\n  A->>B: Hello\n  B-->>A: Hi",
+  state: "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Review\n  Review --> Draft: changes\n  Review --> Done\n  Done --> [*]",
+};
+
 const INSERTS = [
   { label: "Text", keys: "text paragraph p", text: "" },
   { label: "Heading 1", keys: "h1 heading title", text: "# " },
@@ -254,7 +263,9 @@ const INSERTS = [
   { label: "Callout", keys: "callout note tip warning", text: "> [!NOTE]\n> " },
   { label: "Code", keys: "code fence", text: "```\n§\n```" },
   { label: "Maths", keys: "maths math formula latex", text: "$$\n§\n$$" },
-  { label: "Diagram", keys: "diagram mermaid chart", text: "```mermaid\nflowchart LR\n  A§ --> B\n```" },
+  { label: "Diagram: flowchart", keys: "diagram mermaid chart flowchart flow", text: "```mermaid\n§" + DIAGRAMS.flowchart + "\n```" }, // R17.3
+  { label: "Diagram: sequence", keys: "diagram mermaid sequence", text: "```mermaid\n§" + DIAGRAMS.sequence + "\n```" },
+  { label: "Diagram: state", keys: "diagram mermaid state", text: "```mermaid\n§" + DIAGRAMS.state + "\n```" },
   { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
   { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
   { label: "Toggle (details)", keys: "toggle details fold", text: ":::details {title=\"Details\"}\n§\n:::" },
@@ -473,6 +484,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */
   function templatesFor(shape) {
     if (shape.kind === "maths") return MATHS_TEMPLATES;
+    if (shape.kind === "diagram") { // R17.3: a template replaces the source
+      return Object.entries(DIAGRAMS).map(([name, text]) => ({ label: name[0].toUpperCase() + name.slice(1),
+        title: `Start again from a ${name} diagram`, text, replace: true }));
+    }
     return [];
   }
 

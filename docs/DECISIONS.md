@@ -2491,3 +2491,15 @@ update the roadmap and proceed", 2026-12-16).
   document does) and Done still writes it: the source is the user's, and the document shows the same error.
 - `$x$` in a text box's toolbar wraps the selection as inline maths (or puts `$x$` with the x selected). Inline maths
   stays in the text box (no side editor): it is a few characters inside a sentence.
+
+## R17.3 Diagrams
+- The insert menu's one "Diagram" became three: "Diagram: flowchart", "Diagram: sequence", "Diagram: state" (all found
+  by `/diagram`). Each opens the side editor on a small, valid Mermaid template with no click handlers, links or
+  styles. The side editor's buttons (Flowchart, Sequence, State) start again from a template (they replace the
+  source, as typing would: the text area's Cmd+Z brings the old one back).
+- The preview is the document's Mermaid set-up (R3.6 / R4.9 / R10.3): `securityLevel: "strict"`, a diagram's
+  `%%{init}%%` cannot change security, theme or styling, the picture is an `<img>` from a blob: URL. Tested with click
+  callbacks, `javascript:` links, HTML labels, a `loose` init directive and remote image URLs: no dialog, no script,
+  no SVG, link or frame in the page, no request off the page's server.
+- A diagram that does not parse shows Mermaid's first lines of error; the last good picture stays, dimmed. Done still
+  writes it as typed (the document then shows its source with the error, as before).

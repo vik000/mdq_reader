@@ -86,7 +86,7 @@ ENTRIES = [
 @pytest.mark.browser
 def test_search_and_citation_text(serve, open_page, project):
     p = open_page(serve(project, "index.md")).page
-    keys = lambda q: [e["key"] for e in js(p, "citeMatches", ENTRIES, q)]  # noqa: E731
+    keys = lambda q: [e["key"] for e in js(p, "citeMatches", ENTRIES, q)]
     assert keys("") == ["knuth84", "gang"]
     assert keys("helm") == ["gang"]  # any author
     assert keys("1984") == ["knuth84"]

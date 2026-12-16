@@ -108,8 +108,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   done.textContent = "Done";
   done.title = "Write this block into the document (Cmd+Enter)";
   foot.append(hint, cancel, done);
-  panel.append(head, body, error, foot);
-  parent.append(panel);
+  panel.append(head, body, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
 
   let current = null; // {kind, info, onDone(lines) -> string|null, onClose()}
   let timer = null;
@@ -185,6 +184,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     drawn++;
     release();
     panel.hidden = true;
+    panel.remove();
     preview.replaceChildren();
     tools.replaceChildren();
     delete panel.dataset.kind;
@@ -282,6 +282,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
       error.hidden = true;
       preview.classList.remove("stale");
       preview.replaceChildren();
+      parent.append(panel);
       panel.hidden = false;
       input.focus();
       const caret = input.value.length;

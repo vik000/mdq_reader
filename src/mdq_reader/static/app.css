@@ -592,3 +592,25 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .side-foot { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; }
 .side-hint { margin-right: auto; color: var(--muted); font-size: 0.8em; }
 .mdqr-block.side-editing { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* R17.4: footnote numbers, notes, the note popover and the offer to delete a note */
+.fn-ref { color: var(--accent); cursor: pointer; padding: 0 0.1em; font-weight: 600; }
+.fn-ref:hover, .fn-ref:focus { text-decoration: underline; }
+.kind-footnote { font-size: 0.9em; }
+.fn-note { display: flex; gap: 0.5rem; align-items: baseline; }
+.fn-label { color: var(--muted); min-width: 1.6em; font-weight: 600; }
+.fn-label::after { content: "."; }
+.fn-text > :first-child { margin-top: 0; }
+.fn-text > :last-child { margin-bottom: 0; }
+.fn-popover { position: fixed; z-index: 35; width: 320px; display: flex; flex-direction: column; gap: 0.35rem;
+              padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+              color: var(--fg); box-shadow: 0 4px 14px var(--seg-shadow); font-size: 0.9em; }
+.fn-popover p { margin: 0; }
+.fn-input { font: inherit; resize: vertical; padding: 0.3rem; border: 1px solid var(--line); border-radius: 4px;
+            background: var(--bg); color: var(--fg); }
+.fn-buttons, .fn-offer { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.fn-buttons button, .fn-offer button { font: inherit; font-size: 0.9em; padding: 0.1rem 0.5rem;
+                                       border: 1px solid var(--line); border-radius: 4px; background: var(--bg-soft);
+                                       color: var(--fg); cursor: pointer; }
+.fn-offer { margin: 0.3rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px;
+            font-size: 0.9em; }

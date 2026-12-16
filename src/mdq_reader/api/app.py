@@ -332,6 +332,33 @@ USER_AGENT = f"mdq-reader/{__version__}"
 
 
 # R16.1 callouts: a quote whose first line is `> [!TYPE]` alone (GitHub's alerts, spec 7)
+# R17.4: a footnote definition line, `[^id]: text` (CommonMark's link-label rules are wider; this is what the reader
+# offers and what mdq's own footnote ids look like: no spaces or brackets)
+_NOTE = re.compile(r" {0,3}\[\^([^\]\s]{1,100})\]:[ \t]?(.*)$")
+
+
+def _notes(own: str, first_line: int, path: str, rich: bool) -> list[dict[str, object]] | None:
+    """R17.4: a paragraph that starts with a footnote definition: each definition in it (consecutive definitions are
+    one paragraph in the outline) with its id, its lines and its text rendered. None when it is not one."""
+    lines = own.split("\n")
+    if not _NOTE.match(lines[0]):
+        return None
+    notes: list[dict[str, object]] = []
+    body: list[str] = []
+    for i, line in enumerate(lines):
+        m = _NOTE.match(line)
+        if m:
+            if notes:
+                notes[-1]["html"] = render("\n".join(body), document=path, rich=rich)
+            notes.append({"id": m.group(1), "start_line": first_line + i, "end_line": first_line + i, "html": ""})
+            body = [m.group(2)]
+        else:
+            notes[-1]["end_line"] = first_line + i
+            body.append(line[4:] if line.startswith("    ") else line.lstrip(" \t"))
+    notes[-1]["html"] = render("\n".join(body), document=path, rich=rich)
+    return notes
+
+
 _CALLOUT = re.compile(r" {0,3}> ?\[!(note|tip|important|warning|caution)\][ \t]*\r?$", re.IGNORECASE)
 _QUOTED = re.compile(r" {0,3}>")
 
@@ -700,13 +727,17 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # front matter is shown as its source; a container frames its children (rendered one by one)
             html = None if b.kind in ("front_matter", "container") else render(own, document=req.path, rich=rich)
             kind, name = ("callout", callouts.kind[i]) if i in callouts.end else (b.kind, b.name)
+            notes = _notes(own, b.start_line, req.path, rich) if b.kind == "paragraph" and i not in callouts.end else None
+            if notes is not None:  # R17.4: footnote definitions, shown as notes
+                kind, name, html = "footnote", str(notes[0]["id"]), None
             answer.append({"id": i, "kind": kind, "start_line": b.start_line, "end_line": end_line,
                            "start": b.start, "end": found[callouts.last.get(i, i)].end, "parent": b.parent,
                            "name": name,
                            # R15.5: spaces before the first line (a nested list item is drawn indented)
                            "indent": len(own) - len(own.lstrip(" ")),
                            "attrs": [list(a) for a in b.attrs],
-                           "source": own if b.kind == "front_matter" else None, "html": html})
+                           "source": own if b.kind == "front_matter" else None, "html": html,
+                           "notes": notes})
         return {"path": req.path, "blocks": answer, "problem": None}
 
     def _version_answer(v: Version) -> dict[str, object]:

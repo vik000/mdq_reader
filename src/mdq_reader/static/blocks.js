@@ -23,10 +23,14 @@
 // state only, never written) and a bar (callout, remove). Blocks inserted in a container get longer fences.
 // R16.4: /columns inserts 2 to 4 columns; the columns bar adds a column or goes back to one column, each column's bar
 // adds a column beside it, moves it left or right or removes it. Blocks drag between columns (into an empty one too).
+// R16.5: hovering a heading shows its section (it and the blocks up to the next heading of its level or higher); the
+// heading's bar splits the section into columns or back, moves it up or down, collapses it into a toggle or copies a
+// link to it. The page bar (top of the surface) lays the whole body out in 1, 2 or 3 columns.
 import { blocks, copyFile, tree } from "./api.js";
 import {
-  CALLOUT_TYPES, addColumn, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen, removeColumn,
-  setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel, unwrap, unwrapColumns,
+  CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
+  removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
+  unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
 import { enhance } from "./rich.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
@@ -650,8 +654,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       e.stopPropagation(); // not the surface's keys (Delete would remove the toggle)
       if (e.key === "Enter") {
         e.preventDefault();
+        host.focus(); // first, so the surface is redrawn with the new title
         keep();
-        host.focus();
       } else if (e.key === "Escape") {
         e.preventDefault();
         input.value = kept;
@@ -699,6 +703,203 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       { label: "→", name: "Move the column right", run: (el) => columnsEdit(el, (l, c, i) => swapColumn(l, c, i, 1)) },
       { label: "Remove", name: "Remove the column", run: (el) => columnsEdit(el, removeColumn) },
     ]);
+  }
+
+  // --- R16.5 sections and the page -----------------------------------------------------------------------------
+
+  /** The blocks beside `el` (in the same container, or at the top), in order. */
+  function siblings(el) {
+    const parent = el.parentElement;
+    return parent ? [...parent.querySelectorAll(":scope > [data-mdq-block]")] : [];
+  }
+
+  /** A heading block's level (1-6), or 0 for any other block. */
+  function levelOf(el) {
+    if (!el?.classList.contains("kind-heading")) return 0;
+    const h = el.querySelector("h1, h2, h3, h4, h5, h6");
+    return h ? int(h.tagName.slice(1)) : 0;
+  }
+
+  /** A heading's section: the heading and the blocks after it, up to the next heading of its level or higher, among
+   *  the blocks of its container. */
+  function sectionOf(heading) {
+    const all = siblings(heading);
+    const level = levelOf(heading);
+    const i = all.indexOf(heading);
+    let j = i + 1;
+    while (j < all.length && !(levelOf(all[j]) && levelOf(all[j]) <= level)) j++;
+    return all.slice(i, j);
+  }
+
+  function showSection(heading, on) {
+    for (const old of host.querySelectorAll(".in-section")) old.classList.remove("in-section", "section-first", "section-last");
+    if (!on) return;
+    const blocks = sectionOf(heading);
+    blocks.forEach((b) => b.classList.add("in-section"));
+    blocks[0].classList.add("section-first");
+    blocks[blocks.length - 1].classList.add("section-last");
+  }
+
+  /** The file's lines with every container among `blocks` (and in them) made deep enough to sit at `need` colons:
+   *  the same number of lines, so the blocks' line numbers stay. */
+  function deepened(blocks, need) {
+    let lines = allLines();
+    for (const b of blocks) {
+      if (!b.classList.contains("kind-container")) continue;
+      const fences = [b, ...b.querySelectorAll(".kind-container")].flatMap((c) => [int(c.dataset.start) - 1, int(c.dataset.end) - 1]);
+      lines = lengthen(lines, fences, need - colonsOf(lines[int(b.dataset.start) - 1]));
+    }
+    return lines;
+  }
+
+  /** The units (blocks that go together) of `blocks`, from `lines`. */
+  function unitsFrom(lines, blocks) {
+    return unitsOf(lines, blocks.map((b) => [int(b.dataset.start) - 1, int(b.dataset.end) - 1]));
+  }
+
+  /** The blocks a layout spreads: `blocks`, or, when they are one columns container, the blocks in its columns. */
+  function spread(blocks) {
+    if (blocks.length === 1 && blocks[0].dataset.name === "columns") {
+      return [...blocks[0].querySelectorAll(":scope > .container-body > .kind-container")]
+        .flatMap((c) => [...c.querySelectorAll(":scope > .container-body > [data-mdq-block]")]);
+    }
+    return blocks;
+  }
+
+  /** Lay `blocks` (beside one another, in container `inside`'s colons) out in `count` columns, replacing their lines. */
+  function layOut(blocks, count, colons, { onlyColumns = false } = {}) {
+    if (!writable()) return;
+    if (!blocks.length) {
+      onNote("There are no blocks to lay out here");
+      return;
+    }
+    if (onlyColumns && !(blocks.length === 1 && blocks[0].dataset.name === "columns")) {
+      onNote("This is one column already");
+      return;
+    }
+    const units = spread(blocks);
+    const lines = deepened(units, count > 1 ? colons + 2 : colons);
+    const from = int(blocks[0].dataset.start);
+    const to = int(blocks[blocks.length - 1].dataset.end);
+    edit(from, to, arrange(unitsFrom(lines, units), count, colons), from);
+  }
+
+  /** Move the section of `heading` past the section before (dir -1) or after (dir 1) it, of the same level. */
+  function moveSection(heading, dir) {
+    if (!writable()) return;
+    const level = levelOf(heading);
+    const section = sectionOf(heading);
+    const all = siblings(heading);
+    const s = int(heading.dataset.start);
+    const e = int(section[section.length - 1].dataset.end);
+    let at = null;
+    if (dir < 0) {
+      for (let i = all.indexOf(heading) - 1; i >= 0 && at === null; i--) {
+        const l = levelOf(all[i]);
+        if (l && l < level) break;
+        if (l === level) at = int(all[i].dataset.start);
+      }
+    } else {
+      const next = all[all.indexOf(section[section.length - 1]) + 1];
+      if (next && levelOf(next) === level) {
+        const after = sectionOf(next);
+        at = int(after[after.length - 1].dataset.end) + 1;
+      }
+    }
+    if (at === null) {
+      onNote(dir < 0 ? "There is no section of this level above it" : "There is no section of this level below it");
+      return;
+    }
+    const moved = moveLines(allLines(), s, e, at);
+    if (moved) edit(1, editor.lineCount(), moved.lines, moved.start);
+  }
+
+  /** The section of `heading` as a toggle titled with the heading's text. */
+  function sectionToggle(heading) {
+    if (!writable()) return;
+    const section = sectionOf(heading);
+    const body = section.slice(1);
+    const colons = colonsInside(heading);
+    const title = heading.querySelector("h1, h2, h3, h4, h5, h6")?.textContent.trim() || "Details";
+    const lines = deepened(body, colons + 1);
+    const from = int(heading.dataset.start);
+    edit(from, int(section[section.length - 1].dataset.end), sectionToToggle(title, unitsFrom(lines, body), colons), from);
+  }
+
+  /** Copy a link to the heading (`[[path#id]]`, the path from the project's folder) to the clipboard. */
+  async function copyLink(heading) {
+    const id = heading.querySelector("[id]")?.id;
+    if (!id) {
+      onNote("This heading has no anchor to link to");
+      return;
+    }
+    const text = `[[${host.dataset.shown || ""}#${id}]]`;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("aria-hidden", "true");
+      area.className = "copy-area";
+      document.body.append(area);
+      area.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+      area.remove();
+      host.focus();
+    }
+    onNote(copied ? `Link copied: ${text}` : `Copy this link: ${text}`);
+  }
+
+  function sectionBar() {
+    return layoutBar("section-bar", "Section", [
+      { label: "2 columns", name: "Split the section into two columns",
+        run: (el) => layOut(sectionOf(el).slice(1), 2, colonsInside(el)) },
+      { label: "One column", name: "Section back to one column",
+        run: (el) => layOut(sectionOf(el).slice(1), 1, colonsInside(el), { onlyColumns: true }) },
+      { label: "↑", name: "Move the section up", run: (el) => moveSection(el, -1) },
+      { label: "↓", name: "Move the section down", run: (el) => moveSection(el, 1) },
+      { label: "Toggle", name: "Collapse the section into a toggle", run: (el) => sectionToggle(el) },
+      { label: "Link", name: "Copy a link to the section", run: (el) => copyLink(el) },
+    ]);
+  }
+
+  /** The page's body: its top-level blocks after the front matter and a first-level heading at the top. */
+  function bodyBlocks() {
+    const top = [...host.querySelectorAll(":scope > [data-mdq-block]")];
+    let i = 0;
+    if (top[i]?.classList.contains("kind-front_matter")) i++;
+    if (levelOf(top[i]) === 1) i++;
+    return top.slice(i);
+  }
+
+  /** The page bar: the whole body in 1, 2 or 3 columns. */
+  function pageBar() {
+    const bar = document.createElement("div");
+    bar.className = "page-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Page layout");
+    const label = document.createElement("span");
+    label.textContent = "Page:";
+    bar.append(label);
+    for (const count of [1, 2, 3]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = count === 1 ? "1 column" : `${count} columns`;
+      button.setAttribute("aria-label", `The page in ${button.textContent}`);
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const body = bodyBlocks();
+        layOut(body, count, 3, { onlyColumns: count === 1 });
+      });
+      bar.append(button);
+    }
+    return bar;
   }
 
   // --- R15.6 tables ----------------------------------------------------------------------------------------
@@ -801,6 +1002,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const finish = (keep, move = 0) => {
       if (done) return;
       done = true;
+      input.classList.remove("cell-input"); // R16.5: no longer typed in: the surface may be redrawn
       const at = { ...cellAt };
       if (move) { // the next cell, row by row (the header first)
         const cols = table.header.length;
@@ -1378,6 +1580,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         el.classList.add("kind-table"); // R15.6
         el.prepend(tableBar());
       }
+      if (block.kind === "heading") { // R16.5: the section bar, and its section shown while hovered
+        el.prepend(sectionBar());
+        el.addEventListener("mouseenter", () => showSection(el, true));
+        el.addEventListener("mouseleave", () => showSection(el, false));
+      }
       if (block.kind === "callout") { // R16.1
         el.dataset.type = block.name || "NOTE";
         el.prepend(calloutBar(el.dataset.type));
@@ -1402,6 +1609,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const mine = ++request;
     if (!hasBlocks(path)) return "only documents are shown as blocks: this file is edited as source";
     if (active) return null; // R15.3: typing in a block; it is redrawn when the text box closes
+    // R16.5: typing in a table cell or a toggle's title: redrawn when it is kept (a redraw would drop the field)
+    if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null;
     let answer;
     try {
       answer = await blocks(path, text, mode === "plain" ? "plain" : "rich");
@@ -1411,6 +1620,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     }
     if (mine !== request) return undefined; // a newer text is on its way
     if (active) return null; // typing started while it was on its way
+    if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null; // R16.5: as above
     if (answer.problem) return `cannot show it as blocks (${answer.problem.message}): it is edited as source`;
     const made = new Map();
     const fragment = document.createDocumentFragment();
@@ -1426,6 +1636,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       empty.textContent = "Empty document";
       fragment.append(empty);
     }
+    if (answer.blocks.length) fragment.prepend(pageBar()); // R16.5
     const end = document.createElement("div"); // R15.4: a block at the end of the document
     end.className = "blocks-end";
     const add = addButton(null);

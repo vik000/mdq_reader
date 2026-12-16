@@ -227,3 +227,46 @@ export function unwrapColumns(lines, cols) {
   }
   return out;
 }
+
+// --- R16.5 sections and the page --------------------------------------------------------------------------------
+
+/** Blocks ([first, last] line indexes in `lines`, in order) as units that move together: a block that starts right
+ *  after the one before it (no blank line between: list items of one list) joins it. Each unit is its lines. */
+export function unitsOf(lines, ranges) {
+  const units = [];
+  let last = null;
+  for (const [s, e] of ranges) {
+    if (last !== null && s === last + 1 && units.length) units[units.length - 1].push(...lines.slice(s, e + 1));
+    else units.push(lines.slice(s, e + 1));
+    last = e;
+  }
+  return units;
+}
+
+/** Units laid out in `count` columns (`colons` for `:::columns`, one more for each column), each column getting
+ *  about the same number of lines, cut between units; or, for one column, one after the other. One blank line
+ *  between units. */
+export function arrange(units, count, colons = 3) {
+  const joined = (group) => group.flatMap((unit, i) => (i ? ["", ...unit] : unit));
+  if (count <= 1) return joined(units);
+  const total = units.reduce((n, unit) => n + unit.length, 0) || 1;
+  const groups = Array.from({ length: count }, () => []);
+  let before = 0;
+  let group = 0;
+  for (const unit of units) {
+    const want = Math.min(count - 1, Math.floor((before * count) / total)); // where the unit starts
+    group = Math.max(group, want);
+    groups[group].push(unit);
+    before += unit.length;
+  }
+  const outer = ":".repeat(colons);
+  const inner = ":".repeat(colons + 1);
+  return [`${outer}columns`, ...groups.flatMap((g) => [`${inner}column`, ...joined(g), inner]), outer];
+}
+
+/** A section (`lines`: its heading's lines, then its blocks) collapsed into a toggle titled `title`: the heading goes
+ *  (the toggle's title says it), the blocks go inside. `body`: the blocks as units. */
+export function sectionToToggle(title, body, colons = 3) {
+  const fence = ":".repeat(colons);
+  return [`${fence}details {title="${escapeTitle(title)}"}`, ...arrange(body, 1), fence];
+}

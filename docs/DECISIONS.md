@@ -1987,3 +1987,15 @@ update the roadmap and proceed", 2026-12-16).
 - The Package section no longer lists `.mdq-reader/` members; a whole-package compare ignores them.
 - Test edited on purpose: `test_r13_7_packages.py` (project versions of a package: the original only; the saves
   are inside the package).
+
+## R14.2 Versions from the package
+- `/api/versions` for a package member answers `history: "package"`, the member's versions from the package, and
+  `folder`: the whole-package versions the project folder kept (ids `project:<id>`, labels "Package version N
+  (project folder)"). `current.sha256` is the package's hash (what a restore sends back).
+- View, compare and restore take those ids. Viewing an in-package version compiles the package as it is now with
+  that member's old text; a `project:` version compiles that whole old package (as R12 did). Compare shows the
+  member's text only. Restore saves the member's old text like an edit, so it is recorded in the package history.
+- The package's own path (`report.mdq`) still means the whole package (R12 versions, compare, restore).
+- The Versions tab says where the history is kept and that anyone who unzips the package can read it.
+- Tests edited on purpose: `test_r12_3_versions_panel.py`, `test_r12_4_compare.py`, `test_r12_5_restore.py`
+  (whole-package versions are now asked for with the package's own path; a member's path is the member).

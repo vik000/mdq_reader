@@ -75,10 +75,18 @@ export async function showVersions(path, viewing = null) {
   if (mine !== request) return;
   const head = document.createElement("p");
   head.className = "note";
-  head.textContent = data.package
-    ? `Versions of the package ${data.file}: a package is saved whole.`
-    : `Versions of ${data.file}.`;
+  if (data.history === "package") {
+    // R14.2: a member of a package: its history is kept inside the package itself
+    head.textContent = `Versions of ${data.file}, kept inside ${data.package_file}.`;
+  } else {
+    head.textContent = data.package
+      ? `Versions of the package ${data.file}: a package is saved whole.`
+      : `Versions of ${data.file}.`;
+  }
   const parts = [head];
+  if (data.history === "package" && !data.encrypted && data.versions.length) {
+    parts.push(note("Anyone who unzips the package can read this history, deleted text included.", "note privacy"));
+  }
   if (data.problem) parts.push(note(data.problem, "note bad"));
   const list = document.createElement("ul");
   list.className = "versions";
@@ -91,7 +99,21 @@ export async function showVersions(path, viewing = null) {
     list.append(row(v.id, v.label, details, viewing === v.id));
   }
   parts.push(list);
-  if (data.versions.length) {
+  const folder = data.folder || [];
+  if (folder.length) {
+    // R14.2: whole-package versions the project folder kept (before the package kept its own history)
+    const title = document.createElement("h3");
+    title.className = "versions-folder";
+    title.textContent = "Saved in the project folder";
+    const older = document.createElement("ul");
+    older.className = "versions folder";
+    for (const v of folder) {
+      const details = [when(v.at), size(v.size), v.note].filter(Boolean).join(" · ");
+      older.append(row(v.id, v.label, details, viewing === v.id));
+    }
+    parts.push(title, older);
+  }
+  if (data.versions.length || folder.length) {
     const compare = document.createElement("button");
     compare.type = "button";
     compare.className = "compare-picked";
@@ -105,8 +127,10 @@ export async function showVersions(path, viewing = null) {
     parts.push(compare);
   }
   if (!data.versions.length && !data.problem) {
-    parts.push(note("No older versions yet. The reader keeps the original the first time this file changes, "
-      + "and every save after that."));
+    parts.push(note(data.history === "package"
+      ? "No versions yet. The first save keeps the original inside the package, and every save after that."
+      : "No older versions yet. The reader keeps the original the first time this file changes, "
+        + "and every save after that."));
   }
   panel.replaceChildren(...parts);
   panel.dataset.file = data.file;

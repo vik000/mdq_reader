@@ -2271,3 +2271,6 @@ update the roadmap and proceed", 2026-12-16).
   `Number(`).
 - Full run in the container: everything passes in Chromium except test_r10_3_rich_dark's maths colour, which fails
   here on main too (known, not R15). WebKit runs on Victor's Mac only.
+- mdq PR 6 merged (34bda61): the reader pins it and the library vectors are re-synced (R15 re-pin). The non-browser
+  suite passes; the desktop shell tests in the container only ask for a rebuilt app (the shell changed with the
+  MDQ Studio rename), which the Mac build step does.

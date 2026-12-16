@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R15 Block editor built on branch `r15` (R15.0-R15.8), review pending: the Rendered and MD native views are edited block by block when unlocked, from mdq's outline of the file. Needs mdq PR 6 (public `mdq.outline`). R13 Source editing and R14 History inside packages are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
+**Last update:** 2026-12-16. R15 Block editor built on branch `r15` (R15.0-R15.8), review pending: the Rendered and MD native views are edited block by block when unlocked, from mdq's outline of the file. Uses mdq PR 6 (public `mdq.outline`, merged as 34bda61). R13 Source editing and R14 History inside packages are on main. The Roadmap 2 doc and the build tracker use this numbering (R8-R30).
 
 ## Milestones
 
@@ -22,7 +22,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R12 Versions | done | none |
 | R13 Source editing | done (PR 120) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
-| R15 Block editor | built on branch `r15`, review pending | public `mdq.outline()` (mdq PR 6, E8.1h) |
+| R15 Block editor | built on branch `r15`, review pending | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 
 ## R1 features
 

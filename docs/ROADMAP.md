@@ -248,3 +248,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16.6 Gate | done | | 0 |
 | R16.7 Finding the layout tools: the block menu has the section and column tools; Cmd+Shift+H explained on a block | done | | 0 |
 | R16.8 A cut-off answer (WebKit reload) is an error, never null | done | | 0 |
+| R16.9 Every column takes text: "+ Add here" inside each column and box; a column's + adds at its top | done | | 4 |

@@ -2409,3 +2409,11 @@ update the roadmap and proceed", 2026-12-16).
   body could not be read, `api.js` turned that into `null`, and `versions.js` read `data.history` on it.
 - `api.js` now throws `ApiError` `MDQ_READER_NO_ANSWER` ("The answer was cut off: reload to try again.") when a
   successful answer (not 204) has no readable body. Every caller already handles `ApiError`, so no caller sees null.
+
+## R16.9 Every column takes text
+
+- Victor's Mac: after adding columns only the first one could be typed in (it starts with a block); an empty column
+  had no way in, and the + beside a column's label added a block after the column, outside the columns.
+- Every container but a `columns` one now ends with "+ Add here" (shown while the container is hovered, always when
+  it is empty): the new block goes at the end of the container's body. A column's label + now adds at the column's
+  top. Other containers' label + still adds below them.

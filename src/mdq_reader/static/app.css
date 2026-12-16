@@ -553,3 +553,13 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                    background: var(--bg-soft); color: var(--fg); cursor: pointer; }
 .page-bar button:hover { border-color: var(--accent); }
 .copy-area { position: fixed; left: -9999px; top: 0; }
+
+/* R16.9: "+ Add here" at the bottom of a container's body (a column, a toggle, ...): always shown in an empty one,
+   otherwise while the container is hovered */
+.container-end { margin-top: 0.3rem; }
+.container-end .block-add.inside-add { position: static; width: auto; height: auto; padding: 0.1rem 0.5rem;
+  font-size: 0.85rem; border: 1px dashed var(--line); background: transparent; color: var(--muted); opacity: 0; }
+.mdqr-block.kind-container:hover > .container-body > .container-end .inside-add,
+.mdqr-block.container-empty > .container-body > .container-end .inside-add,
+.container-end .inside-add:focus-visible { opacity: 1; }
+.container-end .inside-add:hover { border-color: var(--accent); color: var(--fg); }

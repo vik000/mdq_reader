@@ -26,6 +26,8 @@
 // R16.5: hovering a heading shows its section (it and the blocks up to the next heading of its level or higher); the
 // heading's bar splits the section into columns or back, moves it up or down, collapses it into a toggle or copies a
 // link to it. The page bar (top of the surface) lays the whole body out in 1, 2 or 3 columns.
+// R17.1: code, maths and diagram blocks open in the side editor (static/side.js) instead of a text box: source and a
+// live preview; Done writes the block as one change, Esc writes nothing. A new one from the menu is added on Done.
 import { blocks, copyFile, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
@@ -33,6 +35,7 @@ import {
   unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
 import { enhance } from "./rich.js";
+import { initSide, sideKind } from "./side.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
 /** The files the surface can show: documents (Markdown). Data files are edited in Source. */
@@ -378,6 +381,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
   let typeInside = null; // R16.10: the first line of a toggle or columns just inserted: typed in once it is drawn
   host.tabIndex = 0;
+  const side = initSide(host.parentElement || document.body, { onNote }); // R17.1
 
   function fit(input) {
     input.style.height = "auto"; // CSSOM, which the CSP allows
@@ -395,9 +399,53 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const end = int(el.dataset.end);
     const lines = [];
     for (let n = start; n <= end; n++) lines.push(editor.line(n));
+    const shape = sideKind(lines); // R17.1: code, maths and diagrams are edited in the side editor
+    if (shape) {
+      openSide(el, shape, { start, end, before: lines });
+      return;
+    }
     openBox(el, { value: lines.join("\n"), start, end });
     const at = shown ? placeOf(active.input.value, shown.words, shown.n) : -1;
     if (at >= 0) active.input.setSelectionRange(at, at + shown.words.length);
+  }
+
+  /** R17.1: edit a code-like block in the side editor. `el`, `start`..`end`, `before` (its lines when opened): an
+   *  existing block; or `after` (a line): a new block, added after that line when the editor is done. */
+  function openSide(el, shape, { start = null, end = null, before = null, after = null, templates } = {}) {
+    if (!writable()) return;
+    if (el) select(el, { scroll: false });
+    for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
+    el?.classList.add("side-editing");
+    side.open(shape, {
+      templates: templates ?? templatesFor(shape),
+      onDone(lines) {
+        if (!writable()) return "This file is read-only: it cannot be changed here";
+        if (start === null) {
+          let place = Math.min(after ?? lastLine(), editor.lineCount());
+          while (place > 0 && blank(editor.line(place))) place -= 1; // after the text, not after blank lines
+          const at = insertAfter(place, lines, { typing: false });
+          if (at === null) return "This file is read-only: it cannot be changed here";
+          selectedLine = at;
+          onChanged();
+          return null;
+        }
+        const now = [];
+        for (let n = start; n <= end; n++) now.push(editor.line(n));
+        if (now.join("\n") !== before.join("\n")) {
+          return "The block changed in the meantime: nothing was written. Copy your text, then open the block again";
+        }
+        edit(start, end, lines, start);
+        return null;
+      },
+      onClose() {
+        for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
+      },
+    });
+  }
+
+  /** Buttons above the side editor's source (R17.2 maths, R17.3 diagrams add theirs). */
+  function templatesFor() {
+    return [];
   }
 
   function writable() {
@@ -410,6 +458,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
    *  element it is shown after (null: at the end of the surface). */
   function openNew(after, before, text, { into = null } = {}) {
     if (!writable()) return;
+    const shape = sideKind(text.replace("§", "").split("\n")); // R17.1: added when the side editor is done
+    if (shape) {
+      closeText();
+      openSide(null, shape, { after });
+      return;
+    }
     closeText({ redraw: false });
     select(null);
     const el = document.createElement("div");
@@ -547,15 +601,15 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** Put `lines` in the file after line `after`, one blank line from the blocks around them. Returns their first
    *  line, or null (read-only). An empty file (blank lines only) becomes them. */
-  function insertAfter(after, lines) {
+  function insertAfter(after, lines, { typing = true } = {}) {
     const count = editor.lineCount();
     let empty = true;
     for (let n = 1; n <= count && empty; n++) empty = blank(editor.line(n));
-    if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing: true }) ? 1 : null;
+    if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing }) ? 1 : null;
     // R16.3: no blank line is needed beside a container's fence
     const lead = after >= 1 && !blank(editor.line(after)) && !fence(editor.line(after)) ? [""] : [];
     const tail = after < count && !blank(editor.line(after + 1)) && !fence(editor.line(after + 1)) ? [""] : [];
-    const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing: true });
+    const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing });
     return ok ? after + 1 + lead.length : null;
   }
 
@@ -1431,6 +1485,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const box = active;
     showMenu(box.input, matching(m[1]), (item) => {
       if (active !== box) return;
+      const shape = sideKind(item.text.replace("§", "").split("\n"));
+      if (shape) { // R17.1: the "/..." typed goes, the block is made in the side editor
+        box.input.value = "";
+        typed();
+        const after = closeText();
+        openSide(null, shape, { after });
+        return;
+      }
       const text = deepen(item.text, colonsInside(box.el)); // R16.3: inside a container, longer fences
       const caret = text.indexOf("§");
       box.input.value = text.replace("§", "");
@@ -1543,26 +1605,29 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   }
 
   /** Show the block typed in rendered again (the blocks are redrawn from the editor's text). An emptied block is
-   *  removed. */
+   *  removed. Returns the line a block put in its place would go after (R17.1), or null. */
   function closeText({ redraw = true } = {}) {
-    if (!active) return;
-    const { el, input, start, end } = active;
+    if (!active) return null;
+    const { el, input, start, end, after } = active;
     active = null;
     if (menu?.slash) closeMenu();
     if (start === null) { // a new block never typed in: nothing was added
       el.remove();
       if (redraw) onChanged();
-      return;
+      return after;
     }
+    let place = end;
     if (input.value.trim() === "" && editor.lineCount() >= end) {
       let from = start;
       let to = end;
       if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
       else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
       editor.replaceLines(from, to, []);
+      place = from - 1;
     }
     selectedLine = start;
     if (redraw) onChanged();
+    return place;
   }
 
   function all() {
@@ -1835,6 +1900,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     typing: () => active !== null,
     clear() {
       request++;
+      side.close(); // R17.1
       selectedLine = null;
       active = null;
       menu = null;

@@ -70,7 +70,7 @@ def test_unsaved_edits_of_each_file_stay_and_are_all_previewed(serve, open_page,
     type_at_end_of_first_line(p, " two")
     expect(p.locator("#mdqr-document h1")).to_have_text("On disk two")
     expect(p.locator("#mdqr-document")).to_contain_text("Part on disk. One")  # both unsaved edits
-    expect(p).to_have_title("● index.md · mdq-reader")
+    expect(p).to_have_title("● index.md · MDQ Studio")
     picker.select_option("part.md")
     expect(editor(p)).to_have_text("Part on disk. One")  # back to it, no question asked
     expect(p.locator("#mdqr-edit-banner")).to_be_hidden()

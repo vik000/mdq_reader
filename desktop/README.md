@@ -1,11 +1,14 @@
-# MDQ Reader desktop app (R7)
+# MDQ Studio desktop app (R7)
+
+(Called MDQ Reader before R14.13. Only the visible name changed: the identifier `dev.mdq.reader`, the
+settings folder and the `.mdq-reader/` project folders are the same.)
 
 A thin native shell, made with [Tauri 2](https://v2.tauri.app/), around the same reader page you use in the
 browser. The page and its Python server are not rewritten: the app starts the server as a child process (the
 "sidecar") and shows its page in a native window.
 
 ```
-┌──────────── MDQ Reader.app ─────────────┐
+┌──────────── MDQ Studio.app ─────────────┐
 │  Rust shell (desktop/src-tauri)         │   start window, Open dialogs, one window per document
 │    │ starts, reads ONE stdout line,     │
 │    │ closes stdin to stop               │
@@ -30,7 +33,7 @@ uv sync
 uv run python scripts/build_sidecar.py --check      # the Python backend, ~15 s; prints its self-test
 cd desktop/src-tauri
 cargo tauri build                                   # ~3-5 min the first time
-open "target/release/bundle/macos/MDQ Reader.app"
+open "target/release/bundle/macos/MDQ Studio.app"
 ```
 
 `cargo tauri build` makes only the `.app` (`bundle.targets` in `src-tauri/tauri.conf.json`). The app is not

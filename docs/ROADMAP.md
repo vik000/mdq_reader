@@ -216,6 +216,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14.10 Split from Source: the switch names the main (left) pane; split adds the rendered page beside it | done | | 0 |
 | R14.11 The split stays on across views; only its button turns it off | done | | 0 |
 | R14.12 mdq re-pinned to master 88993f4 (PR 5 merged) | done | | 0 |
+| R14.13 Rename the app to MDQ Studio (visible names only; ids and data folders kept) | done, review pending | | 0 |
 | **Total** | | | **0** |
 
 ## R15 features (Roadmap 2: Block editor)

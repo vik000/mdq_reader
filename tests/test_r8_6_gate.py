@@ -101,10 +101,10 @@ wait_title() {{
 }}
 "{app}" "{wiki}" &
 APP=$!
-wait_title "index.mdq · mdq-reader"
+wait_title "index.mdq · MDQ Studio"
 "{app}" "{loose}"
 echo "SECOND EXIT $?"
-wait_title "README.md · mdq-reader"
+wait_title "README.md · MDQ Studio"
 echo "APPS $(pgrep -c -s 0 -x mdq-reader-app)"
 sleep 1
 kill $APP
@@ -112,8 +112,8 @@ wait $APP 2>/dev/null
 echo "--- relaunch"
 "{app}" &
 APP=$!
-wait_title "index.mdq · mdq-reader"
-wait_title "README.md · mdq-reader"
+wait_title "index.mdq · MDQ Studio"
+wait_title "README.md · MDQ Studio"
 echo "APPS $(pgrep -c -s 0 -x mdq-reader-app)"
 kill $APP
 wait $APP 2>/dev/null

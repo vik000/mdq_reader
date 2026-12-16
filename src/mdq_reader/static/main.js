@@ -1166,7 +1166,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     if (needs.length) ui.data.querySelector(".mdqr-inputs .missing")?.focus();
     if (needsKey) ui.data.querySelector(".mdqr-unlock .passphrase")?.focus();
     ui.path.textContent = result.path || "";
-    document.title = result.path ? `${result.path} · mdq-reader` : "mdq-reader";
+    document.title = result.path ? `${result.path} · MDQ Studio` : "MDQ Studio";
     baseTitle = document.title; // R13.3: showDirty() puts the unsaved dot in front of it
     showDirty();
     showProblems(result.diagnostics.filter((d) => !(needs.length && isMissingInput(d))

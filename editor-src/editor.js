@@ -120,8 +120,9 @@ export function createEditor(parent, { root = undefined, text, lineSeparator = "
      * R15.2: a block edit. Replace lines `from`..`to` (1-based, inclusive) with `lines` (an array of line texts,
      * joined with the file's separator). `to` = `from` - 1 inserts before line `from`; `from` = lines + 1 appends.
      * An empty `lines` removes the lines with their line break. One undo step; false if read-only or out of range.
+     * R15.3: `typing` (text typed in a block) joins nearby changes into one undo step, as typing in the editor does.
      */
-    replaceLines(from, to, lines) {
+    replaceLines(from, to, lines, { typing = false } = {}) {
       const state = view.state;
       const doc = state.doc;
       if (state.readOnly || from < 1 || to < from - 1 || to > doc.lines || from > doc.lines + 1) return false;
@@ -139,8 +140,8 @@ export function createEditor(parent, { root = undefined, text, lineSeparator = "
       } else {
         start = 0; end = doc.length;
       }
-      view.dispatch({ changes: { from: start, to: end, insert }, userEvent: "input.block",
-        annotations: isolateHistory.of("full") });
+      view.dispatch(typing ? { changes: { from: start, to: end, insert }, userEvent: "input.type" }
+        : { changes: { from: start, to: end, insert }, userEvent: "input.block", annotations: isolateHistory.of("full") });
       return true;
     },
     /** R15.2: undo and redo the editor's history (block edits and typing alike). */

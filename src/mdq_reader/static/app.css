@@ -452,3 +452,14 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .edit .blocks:focus { outline: none; }
 .mdqr-block.selected { border-color: var(--accent); }
 .edit .blocks:focus .mdqr-block.selected { box-shadow: 0 0 0 1px var(--accent); }
+
+/* R15.3: typing in a block: its Markdown in a text box, with a format toolbar above it */
+.mdqr-block.typing { border-color: var(--accent); padding-top: 0.3rem; padding-bottom: 0.3rem; }
+.block-input { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0.3rem 0.4rem; resize: none;
+               overflow: hidden; border: 0; outline: none; background: var(--bg); color: var(--fg);
+               font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; line-height: 1.5; }
+.block-toolbar { display: flex; flex-wrap: wrap; gap: 0.15rem; margin-bottom: 0.25rem; }
+.block-toolbar button { min-width: 1.9rem; padding: 0.1rem 0.4rem; font: inherit; font-size: 0.8em;
+                        border: 1px solid var(--line); border-radius: 4px; background: var(--bg-soft);
+                        color: var(--fg); cursor: pointer; }
+.block-toolbar button:hover { border-color: var(--accent); }

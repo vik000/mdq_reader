@@ -610,7 +610,8 @@ const surface = initBlocks(ui.blocks, {
   editor: {
     lineCount: () => editor.lineCount(),
     line: (n) => editor.line(n),
-    replaceLines: (from, to, lines) => editor.replaceLines(from, to, lines),
+    replaceLines: (from, to, lines, options) => editor.replaceLines(from, to, lines, options),
+    editable: () => editor.editable(),
   },
   onChanged: () => refreshBlocks(),
   onNote: (text) => { ui.status.textContent = text; },

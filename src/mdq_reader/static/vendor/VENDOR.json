@@ -40,7 +40,7 @@
   },
   "files": {
     "codemirror/LICENSES.txt": "25beeb4c6a53b7d46db3af5247cb4f3834768accb5ce8dc87567a0ae23898af6",
-    "codemirror/editor.js": "27e2fb255d2a9dd9dce1d47e0b68a42d800e63f196bb267138c070427ed7006e",
+    "codemirror/editor.js": "4f47e3319611b13ab33bbb05d8436ef7baedca37e9edfe3cdbc0f8ad98e50e12",
     "katex/LICENSE": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3",
     "katex/fonts/KaTeX_AMS-Regular.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
     "katex/fonts/KaTeX_Caligraphic-Bold.woff2": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",

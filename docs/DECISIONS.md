@@ -2162,3 +2162,21 @@ update the roadmap and proceed", 2026-12-16).
 - A read-only file (mixed line endings, a locked package) is not changed: the status bar says so.
 - Links inside blocks are not followed on a click (the click selects the block); R15.7 edits them.
 - The editor bundle was rebuilt from the same lockfile (only `editor-src/editor.js` changed).
+
+## R15.3 Text in place
+- Typing in a block: Enter on the selected block, a double click, or a click on the selected block. The block shows
+  its own Markdown in a text box (like Obsidian's live preview, the block being typed in shows its syntax), with a
+  toolbar: bold, italic, code, link, H1-H3, bulleted, numbered and check lists, quote. Cmd+B, Cmd+I, Cmd+E (code)
+  and Cmd+K (link, "url" selected) in the box. Enter continues a list item or a quote (a number one more, an empty
+  checkbox); Enter on an empty item ends the list.
+- Every change of the box replaces the block's lines in the source editor (`replaceLines(..., {typing: true})`):
+  nearby keystrokes join into one undo step, as in Source. The blocks are not redrawn while typing (the box would be
+  lost); the split's live preview, the unsaved dot and drafts follow every keystroke.
+- Esc, Cmd+Enter or a click elsewhere shows the block rendered again (redrawn from the editor's text: a blank line
+  typed in a paragraph makes two blocks). A block emptied of text is removed with one blank line beside it.
+- Inside the box, Cmd+Z is the text box's own undo; on the blocks it is the editor's.
+- Sacrifice: rich text editing (WYSIWYG, no syntax shown) is not done: the block typed in shows Markdown. A
+  contenteditable mapping rendered HTML back to Markdown would reimplement the renderer in reverse; a block's own
+  Markdown is exact. Arrow keys do not move from one block's box to the next (Esc, then Up/Down).
+- Containers (`:::name`) are frames: their blocks are typed in, not the fence. Front matter is typed in as YAML.
+- A new document (R13.6) still opens in Source beside its live preview: the cursor waits under the title there.

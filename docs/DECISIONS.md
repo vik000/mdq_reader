@@ -2277,3 +2277,22 @@ update the roadmap and proceed", 2026-12-16).
 
 ### R15 Mac WebKit fix
 - test_r15_3 `test_format_shortcuts` edited on purpose: it pressed End to leave the closing `**`, but in WebKit on macOS End does not move a textarea caret (Mac uses Cmd+Right). The test now sets the caret with setSelectionRange. Not an app bug.
+
+## R16 plan (Layout blocks)
+- Victor (2026-12-16, "Cool, R16?"): start R16 Layout blocks. The Roadmap 2 doc's R16 tab still names the features
+  R13.1-R13.6; they are R16.1-R16.6 here, in the same order.
+- No mdq change: `mdq.outline` (E8.1h) already lists container blocks (`:::details`, `:::columns`, `::::column`) with
+  their name, attributes, lines and parent. Every layout tool is a change to the source editor's text (one undo
+  step), as in R15, so drafts, Cmd+S, versions, packages and the live split follow unchanged.
+- Fences: mdq needs a nested container to use more colons than its parent ("a nested container needs more than 4
+  colons"). A tool that wraps blocks in a container (columns, a toggle) lengthens the fences of the containers inside
+  it, which it knows from the outline (open and close lines), so the file stays valid. Every tool's tests compile or
+  outline the result.
+- Callouts: the outline has no callout kind; a callout is a quote whose first line is `> [!TYPE]` (TYPE one of NOTE,
+  TIP, IMPORTANT, WARNING, CAUTION), and the outline gives each paragraph or list item in it as its own block.
+  /api/blocks joins the blocks a callout's `>` lines cover into one block of kind `callout` (name: the type), so a
+  callout is selected, moved and typed in as one. Where it starts comes from the outline (a block that starts on the
+  marker line, so never inside code); where it ends is the last of the `>` lines right after it.
+- A section is a heading and the blocks after it up to the next heading of the same or a higher level, among the
+  blocks of the same container (the outline's parent). It is worked out from the outline, never by parsing.
+- Splitting blocks into columns cuts at block boundaries, each column getting about the same number of lines.

@@ -514,7 +514,8 @@ function blank(text) {
  * R15.2: `editor` is the source editor (static/editor.js) the edits go to; `onChanged()` runs after each block edit,
  * `onNote(text)` says why an edit was not made.
  */
-export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {} } = {}) {
+export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {},
+  draftOf = () => null } = {}) { // R17.13: draftOf(path): the page's unsaved text of that file, or null
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
@@ -1899,7 +1900,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   async function headingMenu(box, path, rel, from, to) {
     let answer;
     try {
-      answer = await embedded(path);
+      answer = await embedded(path, null, draftOf(path));
     } catch (err) {
       onNote(`Cannot read ${path}: ${err.message}`);
       return;
@@ -1983,7 +1984,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       card.classList.add("missing");
       return;
     }
-    embedded(path, heading).then((got) => {
+    embedded(path, heading, draftOf(path)).then((got) => { // R17.13: unsaved edits of it, as the preview has them
       answer = got;
       if (got.problem || got.html === null) {
         body.textContent = got.problem ? got.problem.message : "Nothing to show";

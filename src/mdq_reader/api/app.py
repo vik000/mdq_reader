@@ -38,7 +38,7 @@ import posixpath
 import re
 import threading
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
@@ -158,6 +158,8 @@ class EmbedRequest(BaseModel):
     # R17.6: the embedded document (root-relative) and the heading named by the embed (None: the whole document)
     path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
     heading: Annotated[str, StringConstraints(max_length=1000)] | None = None
+    # R17.13: the embedded file's unsaved text, when the page is editing it (its draft); nothing is written
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
 
 
 class FingerprintsRequest(BaseModel):
@@ -750,6 +752,8 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             answer["problem"] = asdict(Diagnostic(e.code, str(e), path=req.path))
             return answer
         answer["path"] = src.path
+        if req.text is not None:  # R17.13: as the page has it (the file exists: read_source checked it)
+            src = replace(src, text=req.text, truncated=False, exact=True)
         if src.truncated or not src.exact:
             answer["problem"] = asdict(Diagnostic("MDQ_READER_NOT_TEXT", "this file cannot be embedded here (too big or "
                                                   "not UTF-8 text)", path=src.path))

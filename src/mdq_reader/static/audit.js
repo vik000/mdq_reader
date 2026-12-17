@@ -19,6 +19,10 @@ function details(r) {
       const values = (r.values || []).map((v) => `${v.name} from ${v.host || "?"}: ${v.ok ? "ok" : v.code}`);
       return `${r.recorded ? `recorded in ${r.snapshot}` : "nothing recorded"}; ${values.join("; ")}`;
     }
+    case "test": // R18.4: a value fetched to show it, never recorded
+      return `test of ${r.name} from ${r.host || "?"}: ${r.ok ? "ok" : r.code}; nothing recorded`;
+    case "test-refused":
+      return `test of ${r.name} refused (${r.state || "no source"}); nothing was used`;
     default:
       return "";
   }

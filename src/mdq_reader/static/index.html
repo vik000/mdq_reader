@@ -30,7 +30,7 @@
     <span id="mdqr-status" class="status" role="status"></span>
     <button id="mdqr-calc" class="switch" type="button" aria-pressed="false" title="Show the calc blocks' source with their results (C)"><span class="track" aria-hidden="true"></span>Calc</button>
     <button id="mdqr-reload" class="icon" type="button" aria-label="Reload" title="Compile and render again (R)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
-    <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline and data pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
+    <button id="mdqr-data-toggle" class="icon" type="button" aria-pressed="true" aria-label="Outline and data pane" title="Show or hide the outline, data and properties pane (D)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
   </div>
 </header>
 <div class="layout">
@@ -157,16 +157,18 @@
       <section id="mdqr-audit" class="audit"></section>
     </section>
   </div>
-  <aside id="mdqr-right" class="right-pane" aria-label="Outline, data and versions" hidden>
+  <aside id="mdqr-right" class="right-pane" aria-label="Outline, data, properties and versions" hidden>
     <div class="tabs" role="tablist" aria-label="Right pane">
       <button id="mdqr-tab-outline" type="button" role="tab" aria-selected="false" aria-controls="mdqr-outline" title="The page's headings">Outline</button>
       <button id="mdqr-tab-data" type="button" role="tab" aria-selected="false" aria-controls="mdqr-data" title="Inputs, variables and calculations">Data</button>
+      <button id="mdqr-tab-properties" type="button" role="tab" aria-selected="false" aria-controls="mdqr-properties" title="Front matter: properties and sources (I)">Properties</button>
       <button id="mdqr-tab-versions" type="button" role="tab" aria-selected="false" aria-controls="mdqr-versions" title="The original and every saved version (V)">Versions</button>
     </div>
     <nav id="mdqr-outline" class="outline" role="tabpanel" aria-label="On this page" hidden>
       <ul id="mdqr-outline-list"></ul>
     </nav>
     <section id="mdqr-data" class="data-panel" role="tabpanel" aria-label="Document data" hidden></section>
+    <section id="mdqr-properties" class="data-panel properties-panel" role="tabpanel" aria-label="Properties" hidden></section>
     <section id="mdqr-versions" class="versions-panel" role="tabpanel" aria-label="Versions" hidden></section>
   </aside>
 </div>

@@ -34,6 +34,7 @@ export function sideKind(lines) {
  *  the body, so the body never ends it early. Maths refuses what would end the formula early: `{error}`. */
 export function sideLines({ kind, info = "" }, body) {
   const inner = body.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  if (kind === "yaml") return { lines: inner === "" ? [] : inner.split("\n") }; // R18.2: the front matter's lines
   if (kind === "maths") {
     if (inner.trim() === "") return { error: "The formula is empty" };
     const lines = inner.split("\n");
@@ -51,7 +52,9 @@ export function sideLines({ kind, info = "" }, body) {
   return { lines: [`${marks}${info}`, ...lines, marks] };
 }
 
-const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code" };
+const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code", yaml: "Front matter (YAML)" };
+// R18.2: the blocks and the Properties tab each have a panel; only one is open at a time (one #mdqr-side)
+let openPanel = null;
 
 /** The panel, added to `parent` (hidden until a block is opened). */
 export function initSide(parent, { onNote = () => {} } = {}) {
@@ -116,7 +119,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   foot.append(del, hint, cancel, done);
   panel.append(head, body, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
 
-  let current = null; // {kind, info, onDone(lines) -> string|null, onClose()}
+  let current = null; // {kind, info, onDone(lines) -> string|null, onClose(), check(text) -> Promise<string|null>}
   let timer = null;
   let drawn = 0;
   let url = null;
@@ -161,6 +164,8 @@ export function initSide(parent, { onNote = () => {} } = {}) {
         problem = String(err.message || err); // the last good picture stays, dimmed
         preview.classList.add("stale");
       }
+    } else if (current.kind === "yaml") {
+      preview.replaceChildren(); // R18.2: no preview: the check below says whether mdq reads it
     } else {
       const pre = document.createElement("pre");
       const code = document.createElement("code");
@@ -169,6 +174,10 @@ export function initSide(parent, { onNote = () => {} } = {}) {
       preview.replaceChildren(pre);
     }
     if (mine !== drawn) return;
+    if (!problem && current.check) { // R18.2: mdq reads the YAML; its problem is shown, and Done waits for a fix
+      problem = await current.check(text);
+      if (mine !== drawn) return;
+    }
     if (!problem) preview.classList.remove("stale");
     const shape = sideLines(current, text);
     if (!problem && shape.error) problem = shape.error;
@@ -186,6 +195,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     if (!current) return;
     const was = current;
     current = null;
+    if (openPanel === close) openPanel = null;
     clearTimeout(timer);
     drawn++;
     release();
@@ -198,10 +208,16 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     was.onClose?.();
   }
 
-  function finish() {
+  async function finish() {
     if (!current) return;
-    const info = current.kind === "maths" ? "" : lang.value.replace(/[`\n]/g, "").trim();
+    const info = current.kind === "maths" || current.kind === "yaml" ? "" : lang.value.replace(/[`\n]/g, "").trim();
     const shape = sideLines({ ...current, info }, input.value);
+    if (!shape.error && current.check) { // R18.2: YAML mdq refuses is never written (nothing to save)
+      const was = current;
+      const problem = await current.check(input.value);
+      if (was !== current) return;
+      if (problem) shape.error = problem;
+    }
     if (shape.error) {
       error.textContent = shape.error;
       error.hidden = false;
@@ -270,13 +286,15 @@ export function initSide(parent, { onNote = () => {} } = {}) {
      *  answers null, or why it could not; `onClose()` runs when the panel closes either way. `templates`: optional
      *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
      *  block and answers null, or why it could not. */
-    open(shape, { onDone, onClose, onDelete = null, templates = [] } = {}) {
+    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null } = {}) {
+      if (openPanel && openPanel !== close) openPanel();
       close();
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete };
+      openPanel = close;
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check };
       del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];
-      lang.hidden = shape.kind === "maths";
+      lang.hidden = shape.kind === "maths" || shape.kind === "yaml";
       lang.value = shape.kind === "maths" ? "" : shape.info || "";
       input.value = shape.body;
       tools.replaceChildren();

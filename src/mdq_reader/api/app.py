@@ -42,14 +42,14 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
@@ -74,10 +74,15 @@ from mdq_reader.host.mdq_adapter import (
     check_policy_layer,
     declared_sources,
     document_policy,
+    edit_metadata,
     fetch_source,
+    metadata_kind,
     outline,
+    read_metadata,
     rich_profile_supported,
+    source_forms,
     unit_catalogue_version,
+    value_text,
 )
 from mdq_reader.host.package_writer import (
     READER_DIR,
@@ -160,6 +165,97 @@ class EmbedRequest(BaseModel):
     heading: Annotated[str, StringConstraints(max_length=1000)] | None = None
     # R17.13: the embedded file's unsaved text, when the page is editing it (its draft); nothing is written
     text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+
+
+# R18: a metadata value as the Properties and Sources panels send it: text, true/false, null, whole numbers, and lists
+# and mappings of those. Never a float (a binary fraction is not what the user typed): a number with a fraction is
+# sent as text.
+MAX_META_DEPTH = 8
+MAX_META_ITEMS = 500
+
+
+def _meta_value(value: object, depth: int = 0, count: list[int] | None = None) -> object:
+    count = [0] if count is None else count
+    count[0] += 1
+    if depth > MAX_META_DEPTH or count[0] > MAX_META_ITEMS:
+        raise ValueError("the value is too large or nested too deeply")
+    if value is None or isinstance(value, (bool, str)):
+        if isinstance(value, str) and len(value) > 10_000:
+            raise ValueError("a text value is longer than 10000 characters")
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, list):
+        return [_meta_value(v, depth + 1, count) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _meta_value(v, depth + 1, count) for k, v in value.items()}
+    raise ValueError("metadata values are text, true/false, null, whole numbers, lists or mappings (no floats)")
+
+
+MetaKey = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class MetadataRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R18.1: the document (root-relative) and its text as the editor has it now; None = the file on disk (read only)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+    op: Literal["read", "set", "remove", "rename"] = "read"
+    key: list[MetaKey] = Field(default_factory=list, max_length=8)  # a path of mapping keys from the top
+    value: Any = None
+    new_name: MetaKey | None = None
+
+    @field_validator("value")
+    @classmethod
+    def _value(cls, v: object) -> object:
+        return _meta_value(v)
+
+
+# R18.3: a value of each type, standing in for a sourced value when asking whether a variable is used
+STAND_INS = {"number": "1", "string": "x", "boolean": "true", "date": "2000-01-01"}
+
+
+def _stand_in_sources(text: str, kind: str, stand_ins: dict[str, str]) -> str | None:
+    """`text` with every sourced variable it declares turned into an input (its `source` and `arguments` removed by
+    mdq), each given a stand-in value in `stand_ins`, as is every input it declares (the user's values win). None if
+    mdq cannot read or change it."""
+    meta, _ = read_metadata(text, kind)
+    variables = meta.get("variables") if isinstance(meta, dict) else None
+    for name, spec in (variables.items() if isinstance(variables, dict) else ()):
+        if not isinstance(spec, dict):
+            continue
+        if "source" not in spec:  # R18.9: an input the user has not typed yet must not hide the answer either
+            if "type" in spec:
+                stand_ins[name] = STAND_INS.get(str(spec.get("type")), "1")
+            continue
+        for key in ("source", "arguments"):
+            if key in spec:
+                text, _ = edit_metadata(text, "remove", ["variables", name, key], kind=kind)
+                if text is None:
+                    return None
+        stand_ins[name] = STAND_INS.get(str(spec.get("type")), "1")
+    return text
+
+
+class SourceTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R18.4: test the sourced variable `name` of document `path`, as its text is now (`text`: unsaved edits)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    name: MetaKey
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+
+
+class SourceUseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R18.3: would removing the sourced variable `name` break the document? (asked before Remove)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    name: MetaKey
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
+    inputs: dict[Annotated[str, StringConstraints(max_length=200)], Annotated[str, StringConstraints(max_length=10_000)]] = Field(
+        default_factory=dict, max_length=200)
 
 
 class FingerprintsRequest(BaseModel):
@@ -1285,14 +1381,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         """A document the permission and refresh routes may act on: under the root, in the folder or a package."""
         return _inside(root, path) and store.is_file(path)
 
-    def _permission(path: str, sources: tuple) -> dict[str, object] | None:
-        """R5.3: what the document asks for, what the user approved, and whether Refresh may fetch."""
+    def _permission(path: str, sources: tuple, text: str | None = None) -> dict[str, object] | None:
+        """R5.3: what the document asks for, what the user approved, and whether Refresh may fetch. `text`: the
+        document's unsaved text (R18.4)."""
         if not sources:
             return None
         settings, _ = user.load()
         grant = user.grant_for(_document_key(path))
         allowed = settings.trusted_hosts + (grant.hosts if grant else ())
-        view = document_policy(root, path, settings.layer(allowed), READER_POLICY, _package(path))
+        view = document_policy(root, path, settings.layer(allowed), READER_POLICY, _package(path), text)
         if isinstance(view, Diagnostic):
             return {"state": "invalid", "message": view.message, "hosts": [], "missing": [], "trusted": [],
                     "network": settings.network, "grant": None, "requested": None, "effective": None}
@@ -1427,6 +1524,165 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                     hint="The values were fetched but not recorded."))]
         audit.append(clock(), "refresh", document=key, policy=permission["effective"], values=logged,
                      recorded=answer["refreshed"], snapshot=answer["snapshot"])
+        return answer
+
+    # --- R18 Properties and sources ------------------------------------------------------------------------------
+
+    def _metadata_answer(path: str, text: str, kind: str, unsaved: bool) -> dict[str, object]:
+        """The metadata of `text` (the document `path`) and its sourced variables, as the panel shows them."""
+        meta, problem = read_metadata(text, kind)
+        package = _package(path)
+        forms, sources_problem = (), None
+        if kind == "markdown":
+            forms, sources_problem = source_forms(root, path, package, text if unsaved else None)
+        own = meta.get("variables") if isinstance(meta, dict) else None
+        own = own if isinstance(own, dict) else {}
+        # R18.2 Raw YAML: where the front matter is (its `---` lines included), from mdq's outline
+        found = next((b for b in outline(text)[0] if b.kind == "front_matter"), None) if kind == "markdown" else None
+        return {
+            "path": path, "kind": kind, "metadata": meta, "problem": asdict(problem) if problem else None,
+            "front_matter": None if found is None else {"start_line": found.start_line, "end_line": found.end_line},
+            # `here`: declared in this text (editable); otherwise in another metadata file (shown, not edited)
+            "sources": [{**asdict(f), "here": f.name in own} for f in forms],
+            "sources_problem": asdict(sources_problem) if sources_problem else None,
+            # the unsaved text of a package member is not looked at for sources (read from the package)
+            "sources_saved_only": unsaved and package is not None,
+        }
+
+    @app.post("/api/metadata")
+    def metadata(req: MetadataRequest) -> dict[str, object]:
+        """R18.1/R18.2: read the document's front matter, or change ONE key of it through mdq (set, remove, rename)
+        and answer the new text. Nothing is written: the page puts the new text in the editor as one change, which
+        is saved like any edit (Cmd+S, versions). A change mdq refuses is the problem, and the text is unchanged."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        kind = metadata_kind(path)
+        text = req.text
+        if text is None:
+            if req.op != "read":
+                raise HTTPException(status_code=422, detail="a change needs the editor's text")
+            try:
+                src = read_source(root, path, store)
+            except SourceError as e:
+                return {"path": path, "kind": kind, "text": None, "changed": False, "metadata": None,
+                        "problem": asdict(Diagnostic(e.code, str(e), path=path)), "front_matter": None, "sources": [],
+                        "sources_problem": None, "sources_saved_only": False}
+            text = src.text
+        new, problem = text, None
+        if req.op != "read":
+            if not req.key:
+                raise HTTPException(status_code=422, detail="a change needs a key")
+            if req.op == "rename" and req.new_name is None:
+                raise HTTPException(status_code=422, detail="rename needs new_name")
+            edited, problem = edit_metadata(text, req.op, req.key, req.value, req.new_name, kind)
+            new = text if edited is None else edited
+        answer = _metadata_answer(path, new, kind, unsaved=req.text is not None)
+        if problem is not None:  # the change was refused: what is shown is the text as it was
+            answer["problem"] = asdict(replace(problem, path=problem.path or path))
+        return {**answer, "text": new, "changed": new != text}
+
+    @app.post("/api/sources/use")
+    def source_use(req: SourceUseRequest) -> dict[str, object]:
+        """R18.3: is the sourced variable `name` used? mdq compiles the text without its declaration (offline, with
+        the recorded values and inputs): an unknown-name problem means it is used. `used` is None when mdq cannot
+        tell (the document does not compile for another reason, or it is in a package)."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        answer: dict[str, object] = {"path": path, "name": req.name, "used": None, "message": None}
+        if _package(path) is not None or metadata_kind(path) != "markdown":
+            return answer
+        removed, problem = edit_metadata(req.text, "remove", ["variables", req.name])
+        if removed is None:
+            answer["message"] = problem.message if problem else None
+            return answer
+        # mdq stops at the first sourced value with no recorded entry, before it looks at the body. So every other
+        # sourced variable becomes an input with a stand-in value of its type, in this text and in the metadata files
+        # it reads (found by a first compile): only whether the body still compiles is asked, never what it shows.
+        stand_ins: dict[str, str] = {}
+        removed = _stand_in_sources(removed, "markdown", stand_ins)
+        if removed is None:
+            return answer
+        replaced = {path: removed.encode("utf-8")}
+        rates = load_rates(root)
+        valuation, _ = choose_valuation(rates, None)
+        snapshot = load_snapshot(root, path) if _inside(root, path) else None
+        for _attempt in range(2):
+            _, outcome = compile_document(store, path, replaced=replaced, rich=True,
+                                          inputs={**stand_ins, **req.inputs}, observations=rates.observations,
+                                          valuation=valuation.value, snapshot=snapshot.entries if snapshot else ())
+            if outcome.markdown is not None or not any(d.message.startswith("no snapshot entry")
+                                                       for d in outcome.diagnostics):
+                break
+            for f in outcome.files:
+                if f in replaced or metadata_kind(f) != "yaml" or not _inside(root, f) or not (root / f).is_file():
+                    continue
+                try:
+                    text = (root / f).read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                changed = _stand_in_sources(text, "yaml", stand_ins)
+                if changed is not None and changed != text:
+                    replaced[f] = changed.encode("utf-8")
+        if outcome.markdown is not None:
+            answer["used"] = False
+            return answer
+        for d in outcome.diagnostics:
+            if d.code in ("MDQ_UNDEFINED_VARIABLE", "MDQ_CALC_ERROR") and re.search(
+                    rf"(?<![\w.]){re.escape(req.name)}(?![\w])", d.message):
+                answer["used"], answer["message"] = True, d.message
+                return answer
+        answer["message"] = outcome.diagnostics[0].message if outcome.diagnostics else None
+        return answer
+
+    @app.post("/api/sources/test")
+    def source_test(req: SourceTestRequest) -> dict[str, object]:
+        """R18.4: fetch ONE sourced value now, through mdq's resolver and the R5 policy, to show it. Nothing is
+        recorded (no snapshot, the document is unchanged); the fetch is in the audit log. Refused, with nothing
+        fetched, unless the document is approved for its hosts (or they are trusted) and the network is on."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        package = _package(path)
+        text = req.text if package is None else None  # a package member is tested as saved
+        sources = declared_sources(root, path, package, text)
+        answer: dict[str, object] = {"path": path, "name": req.name, "ok": False, "refused": False, "value": None,
+                                     "type": None, "unit": None, "retrieved_at": None, "host": None,
+                                     "diagnostic": None, "saved_only": package is not None and req.text is not None}
+        spec = next((s for s in sources if s.name == req.name), None)
+        if spec is None:
+            answer["diagnostic"] = asdict(Diagnostic("MDQ_READER_NOT_DECLARED", f"{req.name} is not a sourced "
+                                                     "variable of this document", path=path))
+            return answer
+        answer["host"] = spec.host
+        key = _document_key(path)
+        permission = _permission(path, sources, text)
+        if permission is None or permission["state"] != "approved":
+            answer["refused"] = True
+            message = str(permission["message"]) if permission else "nothing to fetch"
+            answer["diagnostic"] = asdict(Diagnostic(
+                "MDQ_READER_NOT_APPROVED", message, path=path,
+                hint="Nothing was fetched. Allow the document's hosts under Data > Sources (save first if you "
+                     "added a host), with the network on in Settings."))
+            audit.append(clock(), "test-refused", document=key, name=req.name, host=spec.host,
+                         state=None if permission is None else permission["state"])
+            return answer
+        settings, _ = user.load()
+        grant = user.grant_for(key)
+        layer = settings.layer(settings.trusted_hosts + (grant.hosts if grant else ()))
+        at = clock()
+        got = fetch_source(root, path, req.name, transport=transport, retrieved_at=at, host_layer=layer,
+                           reader_layer=READER_POLICY, headers={"User-Agent": USER_AGENT}, package=package,
+                           text=text)
+        if isinstance(got, Diagnostic):
+            answer["diagnostic"] = asdict(got)
+            audit.append(at, "test", document=key, name=req.name, host=spec.host, ok=False, code=got.code)
+            return answer
+        answer.update(ok=True, value=value_text(got["value"]), type=got.get("type", spec.type),
+                      unit=got.get("unit", spec.unit), retrieved_at=got.get("retrieved_at", at))
+        audit.append(at, "test", document=key, name=req.name, host=spec.host, ok=True,
+                     retrieved_at=answer["retrieved_at"])
         return answer
 
     def _package_of(path: str) -> str:

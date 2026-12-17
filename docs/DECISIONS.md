@@ -2626,3 +2626,61 @@ update the roadmap and proceed", 2026-12-16).
 ## R17.14 mdq pinned to the merge of PR 7
 - mdq PR 7 (E8.1i, public `mdq.bibliography()`) merged as 1b39b64. The reader pins that commit instead of the PR's
   head, and the library vectors are synced from it (only the commit id changed).
+
+## R18.1 Front matter is edited by mdq, one key at a time
+- The reader never writes YAML. mdq PR 8 (E8.1j) adds a public front-matter editor: set, remove or rename ONE key
+  (nested keys by path), keeping every other line, comment and quote style byte for byte, and checking the result by
+  reading it again (refused otherwise, nothing changed). The reader pins that PR's head (59c4a3c) until it merges.
+- `/api/metadata` works on the unsaved text the page sends (any change needs it) and answers the new text: the page
+  puts it in the source editor as one change, so drafts, Cmd+Z, Cmd+S and versions work as for any edit. Values are
+  JSON without floats (a float would not come back the same); depth 8, 500 items, 10,000 characters a string.
+- A source's "is it used" check compiles the document without that variable, with the snapshot and inputs: mdq
+  fails fast, so "used" may also mean "something else is wrong". When mdq cannot tell, the page asks anyway.
+- Inside a package, sources are listed and tested as saved (the overlay of unsaved text is for folder documents).
+
+## R18.2 Properties tab
+- Key I opens it (P, V, D, E, S, 2, B, C, R and , were taken). It shows `title`, `author`, `date`, `lang` and
+  `bibliography` as fields; `lang` follows Pandoc's name. A list field writes a list when commas are typed or the key
+  held one. A value that is not text (a date mdq reads as a date, a map) shows read-only: change it as YAML.
+- "Edit as YAML…" opens the whole front matter in the side editor (kind `yaml`, no preview); Done asks mdq to read
+  the result first and refuses YAML it cannot read. Only one side editor panel is open at a time.
+
+## R18.3 Sources and "is it used"
+- Remove first asks the server whether the document uses the variable: mdq compiles the text without it. mdq stops
+  at the first sourced value that has no recorded entry, so every other sourced variable (in the text and in the
+  metadata files it reads) becomes an input with a stand-in value of its type for that check only. "Used" means mdq
+  reports the name as unknown; anything else is "cannot tell", and the page asks anyway (Remove anyway / Keep it).
+- An unused variable is removed at once (Cmd+Z brings it back). A source declared in another metadata file is listed
+  but edited there. A named source (`sources:`) is edited where it is defined; renaming a variable keeps its source.
+- While the document waits for a Refresh, editing it or using the Properties tab no longer switches the right pane to
+  Data on every preview.
+
+## R18.5 Gate
+- Every UTF-8 sample document: a key set then removed, and the first key renamed and named back, gives the text back
+  byte for byte. Packages are left out (one page each, saved by the package writer).
+- A WebKit run (WebKitGTK, the engine family of the Mac app) found a race: a field emptied and typed again at once
+  sent "remove" and "set" together, each from the same text, and the remove landed last. Changes from the tab now
+  run one after the other, each on the text the one before left.
+
+## R18.6 Properties for a new document
+- Victor (testing R18): a new document seemed to have no way to add metadata. It has no outline and no data, so the
+  right pane stayed closed; the editor had the focus, so the I key typed "i". The pane button (D) now opens
+  Properties when the document has no other tab (it opened Versions before).
+- Variables without a source can be added through "Edit as YAML…" for now; a Variables editor is R19. New metadata
+  or data files can only be copied in (drop on the Explorer, R9); making them is R24 Project files.
+
+## R18.7 Hover feedback
+- Victor (testing R18): no feedback on hover over files or menus. The hover colour was too close to the side pane
+  (light #eaeef2 on #f6f8fa); it is now #dde3ea (dark #2d3642). Folders, the activity bar and menu items gained a
+  hover background; a menu's keyboard choice keeps the selected colour so the two stay apart. The app's own menu bar
+  is the system's (Tauri) and is not styled by the page.
+
+## R18.9 Add property and Add variable
+- Victor (testing R18): on a new page there was no way to add a property of his own or a variable. "Add property…"
+  adds any key with a text value (other values: Edit as YAML); each other key has a remove button. A Variables
+  section lists the variables without a source: their values are typed under Data (Inputs, R4), as mdq declares
+  them (no `value:` key in the spec). "Add variable…" writes `name: {type, unit}`; Remove asks first when the page
+  uses it. The full variables editor (rename with every use, the {{ picker) stays R19.
+- The "is it used" check now also gives untyped inputs a stand-in value, so a page still waiting for its inputs can
+  answer.
+

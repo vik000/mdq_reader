@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R17 Maths, diagrams and references built on branch `r17` (review pending): a side editor with a live preview for code, maths and diagrams; footnote, citation and embed pickers; a table of contents; previews never load from the network. Before that: R16 Layout blocks done (PR 156).
+**Last update:** 2026-12-17. R18 Properties and sources being built on branch `r18`: a Properties tab edits the front matter through mdq's front-matter editor (mdq PR 8, E8.1j), lists sourced variables with Add, Edit, Remove and Test. Before that: R17 Maths, diagrams and references done (PRs 171, 178, 179).
 
 ## Milestones
 
@@ -24,7 +24,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 | R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
-| R17 Maths, diagrams and references | done on branch `r17` (review pending) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
+| R17 Maths, diagrams and references | done (PRs 171, 178, 179) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
+| R18 Properties and sources | done on branch `r18` (review pending) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
 
 ## R1 features
 
@@ -272,3 +273,17 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.11 The split's right side is always the Rendered page (MD native or Source on the left) | done | | 0 |
 | R17.12 Delete buttons: side editor (Delete block), embed and table of contents cards, footnote note (Delete footnote) | done | | 0 |
 | R17.13 An embed's card shows the embedded file's unsaved edits, as the preview does | done | | 0 |
+
+## R18 features (Roadmap 2: Properties and sources)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R18.1 Metadata API: `/api/metadata` reads, sets, removes and renames one front-matter key through mdq (unsaved text in, new text out); `/api/sources/use` and `/api/sources/test` | done | | 0 |
+| R18.2 Properties tab (I): title, author, date, language, bibliography as fields, other keys read-only, "Edit as YAML…" in the side editor; each change is one undo step | done | | 0 |
+| R18.3 Sources: list, add, edit and remove sourced variables (Remove asks when the document uses the variable) | done | | 0 |
+| R18.4 Test a source: fetch it now to see the value; needs the host allowed, never recorded, audited | done | | 0 |
+| R18.5 Gate: set-then-remove and rename-and-back leave every sample byte for byte; quick changes never race; full suite, WebKit | done | | 0 |
+| R18.6 Victor's test: a new document's metadata is reachable (the pane button opens Properties when the document has no other tab) | done | | 0 |
+| R18.7 Victor's test: hover feedback on files, folders, the activity bar and menu items (stronger hover colour, both themes) | done | | 0 |
+| R18.8 Victor's Mac run: the gate's offline test uses a copy of the sources sample without recorded values | done | | 0 |
+| R18.9 Victor's test: Add property (any key), remove other keys, a Variables section with Add variable and Remove | done | | 0 |

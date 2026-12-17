@@ -25,7 +25,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 | R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
 | R17 Maths, diagrams and references | done (PRs 171, 178, 179) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
-| R18 Properties and sources | building on branch `r18` | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
+| R18 Properties and sources | done on branch `r18` (review pending) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
 
 ## R1 features
 
@@ -282,4 +282,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R18.2 Properties tab (I): title, author, date, language, bibliography as fields, other keys read-only, "Edit as YAML…" in the side editor; each change is one undo step | done | | 0 |
 | R18.3 Sources: list, add, edit and remove sourced variables (Remove asks when the document uses the variable) | done | | 0 |
 | R18.4 Test a source: fetch it now to see the value; needs the host allowed, never recorded, audited | done | | 0 |
-| R18.5 Gate: set-then-remove leaves every sample byte for byte; full suite, WebKit | todo | | 1 |
+| R18.5 Gate: set-then-remove and rename-and-back leave every sample byte for byte; quick changes never race; full suite, WebKit | done | | 0 |

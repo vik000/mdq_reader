@@ -2655,3 +2655,10 @@ update the roadmap and proceed", 2026-12-16).
 - While the document waits for a Refresh, editing it or using the Properties tab no longer switches the right pane to
   Data on every preview.
 
+## R18.5 Gate
+- Every UTF-8 sample document: a key set then removed, and the first key renamed and named back, gives the text back
+  byte for byte. Packages are left out (one page each, saved by the package writer).
+- A WebKit run (WebKitGTK, the engine family of the Mac app) found a race: a field emptied and typed again at once
+  sent "remove" and "set" together, each from the same text, and the remove landed last. Changes from the tab now
+  run one after the other, each on the text the one before left.
+

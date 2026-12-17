@@ -2590,3 +2590,8 @@ update the roadmap and proceed", 2026-12-16).
 - Open: `test_r16_12_undo_in_box::test_undo_bold_and_a_highlight_off[webkit]` on the Mac undoes Cmd+B and == in one
   Cmd+Z. In WebKitGTK they are two undo steps. Mac WebKit may group undo steps by the native event, and Playwright's
   keys are not native events. Victor will check by hand whether the app does the same.
+
+## R17.9 Undo test on the Mac
+- Victor checked by hand on 2026-12-17: in the app, Cmd+Z undoes Cmd+B and == as two steps. Only Playwright's Mac
+  WebKit groups them into one step, because its keys are not native events. `test_r16_12` now undoes each tool on its
+  own (edited on purpose).

@@ -111,6 +111,18 @@ export function testSource(path, name, text = null) {
   return call("POST", "/api/sources/test", body);
 }
 
+/** R19.3: every use of a variable in `text` (the editor's text of document `path`), listed by mdq. Resolves to
+ *  {path, uses: [{kind, name, start, end, line, column}], problem}. */
+export function variableUses(path, text) {
+  return call("POST", "/api/variables/uses", { path, text });
+}
+
+/** R19.3: `text` with the variable `name` renamed `newName` (with `everywhere`, every use too). Nothing is written.
+ *  Resolves to {path, text, changed, problem}. */
+export function renameVariable(path, text, name, newName, everywhere = true) {
+  return call("POST", "/api/variables/rename", { path, text, name, new_name: newName, everywhere });
+}
+
 /** R19.5: mdq's unit catalogue: {version, units: [{symbol, name, category}]}. Asked once per page. */
 let unitsAnswer = null;
 export function units() {

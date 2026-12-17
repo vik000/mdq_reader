@@ -2698,3 +2698,15 @@ update the roadmap and proceed", 2026-12-16).
   for inputs), a text value ending in .yaml, .yml or .json is labelled a data file by its name: only the label.
 - Variables from a sidecar or a folder's `.mdq.yaml` are listed apart and not edited here (edit that file).
 - Open (R19.3): Rename, and saying WHERE a variable is used, need a list of uses with positions from mdq (asked).
+
+## R19.3 Rename a variable
+- Victor chose (2026-12-17) to add `mdq.variable_uses` to the library (mdq PR 9, E8.1k) rather than rename the
+  declaration only: the reader may not scan `{{` or calc itself. The reader pins the PR's head (2006cca) until it
+  merges; then re-pin the merge commit and run `scripts/sync_library_vectors.py`.
+- The server makes the new text (`POST /api/variables/rename`): every use of the variable mdq lists, from the last
+  to the first (offsets are code points, which are Python str indices), then the declaration through mdq's
+  front-matter editor. The page puts it in the editor as ONE change.
+- Refused: a new name that is already a declared variable, already used here (`{{new}}`, a calc name) or a calc
+  result (`new = ...` in a calc block would capture the renamed uses), and `document`/`calc`.
+- Only variables declared in this document's front matter are renamed, and only uses in this file. Other documents
+  that import it, and sidecars, are not changed (said in the rename form's wording later if it matters).

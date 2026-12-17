@@ -2662,3 +2662,10 @@ update the roadmap and proceed", 2026-12-16).
   sent "remove" and "set" together, each from the same text, and the remove landed last. Changes from the tab now
   run one after the other, each on the text the one before left.
 
+## R18.6 Properties for a new document
+- Victor (testing R18): a new document seemed to have no way to add metadata. It has no outline and no data, so the
+  right pane stayed closed; the editor had the focus, so the I key typed "i". The pane button (D) now opens
+  Properties when the document has no other tab (it opened Versions before).
+- Variables without a source can be added through "Edit as YAML…" for now; a Variables editor is R19. New metadata
+  or data files can only be copied in (drop on the Explorer, R9); making them is R24 Project files.
+

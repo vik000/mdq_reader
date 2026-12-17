@@ -49,6 +49,30 @@ export function calcRows(body, got) {
   });
 }
 
+/** R19.5: the unit being typed at the end of `before` (the calc line up to the cursor), or null: letters right after
+ *  a number or after `to`, where the calc language reads a unit. Only for suggestions: mdq reads the line. */
+export function unitPrefix(before) {
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  if (/^\s*#/.test(line)) return null;
+  const m = /(?:(?:^|[^\w.])\d+(?:\.\d+)?|(?:^|[^\w])to)[ \t]+([A-Za-z][\w/]*)$/.exec(line);
+  return m ? m[1] : null;
+}
+
+/** R19.5: the catalogue units for `prefix`: symbols that start with it (exact case first), then names that do; at
+ *  most `max`. Nothing when the prefix is already a whole symbol and nothing longer starts with it. */
+export function unitMatches(units, prefix, max = 8) {
+  if (!prefix) return [];
+  const p = prefix.toLowerCase();
+  const exact = units.filter((u) => u.symbol.startsWith(prefix))
+    .sort((a, b) => (a.symbol === prefix ? 0 : 1) - (b.symbol === prefix ? 0 : 1)); // the whole symbol first
+  const loose = units.filter((u) => !exact.includes(u) && u.symbol.toLowerCase().startsWith(p));
+  const named = units.filter((u) => !exact.includes(u) && !loose.includes(u)
+    && u.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(p)));
+  const all = [...exact, ...loose, ...named];
+  if (all.length === 1 && all[0].symbol === prefix) return [];
+  return all.slice(0, max);
+}
+
 /** The block's lines for `body` (what the side editor holds). A code fence grows longer than any fence-like line in
  *  the body, so the body never ends it early. Maths refuses what would end the formula early: `{error}`. */
 export function sideLines({ kind, info = "" }, body) {
@@ -110,6 +134,15 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   preview.setAttribute("aria-label", "Preview");
   preview.setAttribute("aria-live", "polite");
   body.append(input, preview);
+  // R19.5: unit suggestions under the calc source (Tab or Enter takes one, arrows move, Esc closes them)
+  const suggest = document.createElement("div");
+  suggest.className = "side-units";
+  suggest.setAttribute("role", "listbox");
+  suggest.setAttribute("aria-label", "Units");
+  suggest.hidden = true;
+  let suggestions = []; // [{symbol, name, category}] shown
+  let picked = 0;
+  let unitList = null; // the catalogue, once loaded
 
   const error = document.createElement("div");
   error.className = "side-error";
@@ -136,7 +169,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   done.textContent = "Done";
   done.title = "Write this block into the document (Cmd+Enter)";
   foot.append(del, hint, cancel, done);
-  panel.append(head, body, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
+  panel.append(head, body, suggest, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
 
   let current = null; // {kind, info, onDone(lines) -> string|null, onClose(), check(text) -> Promise<string|null>}
   let timer = null;
@@ -247,6 +280,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     clearTimeout(timer);
     drawn++;
     release();
+    closeUnits();
     panel.hidden = true;
     panel.remove();
     preview.replaceChildren();
@@ -294,7 +328,82 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     later();
   }
 
-  input.addEventListener("input", later);
+  function closeUnits() {
+    suggest.hidden = true;
+    suggest.replaceChildren();
+    suggestions = [];
+  }
+
+  function showUnits() {
+    if (current?.kind !== "calc" || !current.units || input.selectionStart !== input.selectionEnd) {
+      closeUnits();
+      return;
+    }
+    const prefix = unitPrefix(input.value.slice(0, input.selectionStart));
+    if (!prefix) {
+      closeUnits();
+      return;
+    }
+    if (!unitList) {
+      current.units().then((list) => {
+        unitList = list;
+        showUnits();
+      }).catch(() => {});
+      return;
+    }
+    suggestions = unitMatches(unitList, prefix);
+    picked = 0;
+    suggest.replaceChildren();
+    suggestions.forEach((u, i) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(i === 0));
+      option.dataset.symbol = u.symbol;
+      option.textContent = `${u.symbol} · ${u.name} (${u.category})`;
+      option.addEventListener("mousedown", (e) => e.preventDefault()); // the source keeps the focus
+      option.addEventListener("click", () => takeUnit(i));
+      suggest.append(option);
+    });
+    suggest.hidden = !suggestions.length;
+  }
+
+  function takeUnit(i) {
+    const u = suggestions[i];
+    if (!u) return;
+    const at = input.selectionStart;
+    const prefix = unitPrefix(input.value.slice(0, at)) || "";
+    input.focus();
+    input.setSelectionRange(at - prefix.length, at);
+    if (!document.execCommand("insertText", false, u.symbol)) {
+      input.setRangeText(u.symbol, at - prefix.length, at, "end");
+    }
+    closeUnits();
+    later();
+  }
+
+  function moveUnit(step) {
+    const options = [...suggest.children];
+    options[picked]?.setAttribute("aria-selected", "false");
+    picked = (picked + step + options.length) % options.length;
+    options[picked]?.setAttribute("aria-selected", "true");
+    options[picked]?.scrollIntoView({ block: "nearest" });
+  }
+
+  input.addEventListener("input", () => {
+    later();
+    showUnits();
+  });
+  input.addEventListener("blur", () => setTimeout(closeUnits, 0));
+  input.addEventListener("keydown", (e) => {
+    if (suggest.hidden || !suggestions.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") moveUnit(e.key === "ArrowDown" ? 1 : -1);
+    else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !(e.metaKey || e.ctrlKey))) takeUnit(picked);
+    else if (e.key === "Escape") closeUnits();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
   lang.addEventListener("input", () => {
     if (!current) return;
     current.kind = kindOf(lang.value);
@@ -334,12 +443,13 @@ export function initSide(parent, { onNote = () => {} } = {}) {
      *  answers null, or why it could not; `onClose()` runs when the panel closes either way. `templates`: optional
      *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
      *  block and answers null, or why it could not. `evaluate(body)` (R19.4, calc): mdq's results for the body,
-     *  {results: [{line, name, display}], error: {line, message} | null, problem}, lines counted in the body. */
-    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null } = {}) {
+     *  {results: [{line, name, display}], error: {line, message} | null, problem}, lines counted in the body.
+     *  `units()` (R19.5, calc): resolves to the unit catalogue [{symbol, name, category}] for suggestions. */
+    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null, units = null } = {}) {
       if (openPanel && openPanel !== close) openPanel();
       close();
       openPanel = close;
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate };
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate, units };
       del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];

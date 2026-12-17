@@ -297,3 +297,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R19.3 Rename: the uses mdq lists (mdq PR 9, E8.1k `variable_uses`; reader pinned to its head 2006cca) are shown first; Rename everywhere is one undo step, or the declaration only; taken names refused; Remove says on which lines a variable is used | done | | 0 |
 | R19.2 Insert picker: "{{" in a block's text box lists variables, properties and calc results with their values; a pick writes `{{name}}`; "New variable x…" opens Add variable | done | | 0 |
 | R19.4 Calc editor: a calc block opens in the side editor as a Calculation; each line shows mdq's result (or its error) while typing; Done writes one change | done | | 0 |
+| R19.5 Units: in the calc editor, a unit being typed (after a number or `to`) brings suggestions from mdq's catalogue; Tab or Enter takes one; the Variables panel's unit fields offer the same list | done | | 0 |

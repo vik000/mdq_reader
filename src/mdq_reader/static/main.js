@@ -1044,14 +1044,18 @@ function closeEdit({ lock = false } = {}) {
   clearTimeout(blocksTimer);
   surface.clear();
   editor.close();
-  if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
+  const kept = "Unsaved edits kept: unlock (E) to get them back";
+  if (hadDraft) { // the preview showed unsaved text: show the file again
+    // R17.10: the note stays after the render ("Rendered <time>" hid it, so the page looked as if edits were lost)
+    load({ keepScroll: true }).then(() => { if (!editing) ui.status.textContent = kept; });
+  }
   ui.edit.hidden = true;
   ui.content.classList.remove("editing");
   document.body.classList.remove("mdqr-editing");
   showDirty();
   showView();
   if (lock && edited && !fromBlocks) openSource(edited);
-  if (hadDraft) ui.status.textContent = "Unsaved edits kept: unlock (E) to get them back";
+  if (hadDraft) ui.status.textContent = kept;
 }
 
 function toggleEdit() {

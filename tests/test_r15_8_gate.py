@@ -130,7 +130,9 @@ def test_a_block_editing_session(serve, open_page, project):
 
     # type in a paragraph; the preview follows
     surface.locator("[data-mdq-block]", has_text="Monday").dblclick()
-    p.keyboard.press("End")
+    # R17.8 (edited on purpose): a double click selects the word (R16.10) and End does not move a text box's caret
+    # on a Mac, so the caret is put at the end directly
+    surface.locator("textarea.block-input").evaluate("(t) => t.setSelectionRange(t.value.length, t.value.length)")
     p.keyboard.type(" Tuesday too.")
     expect(p.locator("#mdqr-document")).to_contain_text("Monday was quiet. Tuesday too.")
     p.keyboard.press("Escape")

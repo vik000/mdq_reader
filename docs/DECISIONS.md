@@ -2577,3 +2577,16 @@ update the roadmap and proceed", 2026-12-16).
 - Failing in the container on `main` too (not R17): `test_r10_3_rich_dark` maths colour, `test_r16_3` toggle in a
   column, `test_r16_4` insert columns and drag, `test_r15_4` container from the menu. Flaky: `test_r14_6_gate`
   history session.
+
+## R17.8 Victor's Mac run
+- Four browser tests from R15 and R16 failed on Victor's Mac in Chromium and WebKit. They also failed now and then in
+  the container on `main`, so R17 did not cause them. Three of them (`test_r15_4` container from the menu, `test_r16_3`
+  toggle in a column, `test_r16_4` insert columns and drag) typed before the new text box had opened. A picked block
+  opens its box after one `/api/blocks` answer, and keys typed before that are lost. They now wait until the new box
+  has the focus (edited on purpose).
+- `test_r15_8_gate` pressed End after a double click. Since R16.10 a double click selects the word, and on a Mac End
+  does not move a text box's caret, so the typing replaced the word. The test now puts the caret at the end directly
+  (edited on purpose, as PR 148 did for R15).
+- Open: `test_r16_12_undo_in_box::test_undo_bold_and_a_highlight_off[webkit]` on the Mac undoes Cmd+B and == in one
+  Cmd+Z. In WebKitGTK they are two undo steps. Mac WebKit may group undo steps by the native event, and Playwright's
+  keys are not native events. Victor will check by hand whether the app does the same.

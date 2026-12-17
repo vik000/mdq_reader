@@ -695,4 +695,8 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .prop-var-fields { display: flex; gap: 0.3rem; margin-top: 0.25rem; }
 .prop-var-fields .prop-var-unit { flex: 1; min-width: 4rem; }
 .prop-var-now { margin-top: 0.2rem; font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
+/* R19.3 Rename: the uses mdq found */
+.prop-uses { margin: 0.2rem 0; padding-left: 1.1rem; font-size: 0.85em; max-height: 12rem; overflow: auto; }
+.prop-uses li { overflow-wrap: anywhere; }
+.prop-used-lines { margin-top: 0.2rem; font-size: 0.9em; }
 .prop-others button.prop-remove { padding: 0 0.4rem; line-height: 1.2; font-size: 0.9em; }

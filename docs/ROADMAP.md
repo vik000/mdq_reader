@@ -294,3 +294,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R19.1 Variables panel: every variable of the front matter with what mdq makes of it; values, types and units changed in place (one undo step each); decimals written as YAML numbers; variables of other metadata files listed read-only; unit fields offer mdq's catalogue (`GET /api/units`) | done | | 0 |
+| R19.3 Rename: the uses mdq lists (mdq PR 9, E8.1k `variable_uses`; reader pinned to its head 2006cca) are shown first; Rename everywhere is one undo step, or the declaration only; taken names refused; Remove says on which lines a variable is used | done | | 0 |

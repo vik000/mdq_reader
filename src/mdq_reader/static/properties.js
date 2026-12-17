@@ -3,7 +3,7 @@
 // The page never writes YAML: every change is ONE key set, removed or renamed by mdq's front-matter editor on the
 // server (R18.1), and the new text goes into the source editor as one change (one undo step, drafts, Cmd+S,
 // versions). Everything shown is text (textContent): nothing from the document is parsed as HTML here.
-import { ApiError, metadata, sourceUse, testSource, units } from "./api.js";
+import { ApiError, metadata, renameVariable, sourceUse, testSource, units, variableUses } from "./api.js";
 import { el, section } from "./data.js";
 
 /** The properties with their own field. `list`: written as a list when it already is one, or when commas are typed
@@ -171,6 +171,23 @@ export function variableKind(name, spec, rows = []) {
   return "value";
 }
 
+/** R19.3: the uses (from mdq) that name the document variable `name`: `{{name}}` and `{{name.key}}` in text and
+ *  attributes, :::if/:::for, and bare names in calc (not calc results, which are `calc.x`). */
+export function usesOf(uses, name) {
+  const kinds = ["text", "attribute", "condition", "calc"];
+  return uses.filter((u) => kinds.includes(u.kind) && (u.name === name || u.name.startsWith(`${name}.`)));
+}
+
+/** R19.3: why `newName` cannot replace `name` (null: it can). `names`: the variables declared here. */
+export function renameProblem(name, newName, names) {
+  const n = newName.trim();
+  if (n === name) return "Type a new name";
+  if (!NAME.test(n)) return "The name is letters, digits and _ (not starting with a digit)";
+  if (n === "document" || n === "calc") return `${n} is reserved by MDQ`;
+  if (names.includes(n)) return `There is already a variable named ${n}`;
+  return null;
+}
+
 /** R19.1: a short name for what a written value is. */
 export function valueLabel(value) {
   if (typeof value === "boolean") return "true or false";
@@ -203,6 +220,7 @@ export function initProperties(panel, hooks) {
   let form = null; // the source form open: {before, values} (kept across redraws)
   let confirming = null; // the variable whose Remove waits for a second click: {name, message}
   let adding = null; // R18.9: "property" or "variable" while its small form is open: {kind, values}
+  let renaming = null; // R19.3: {name, newName, uses (null until found), problem}
   const tests = new Map(); // source name -> its last Test answer (or {pending: true})
 
   async function refresh() {
@@ -220,6 +238,7 @@ export function initProperties(panel, hooks) {
         tests.clear();
         form = null;
         confirming = null;
+        renaming = null;
       }
       answer = got;
     } catch (err) {
@@ -272,6 +291,36 @@ export function initProperties(panel, hooks) {
     if (done) hooks.onNote(done);
     await refresh();
     return true;
+  }
+
+  /** R19.3: put a whole new text (made by the server through mdq) in the editor as ONE change, in the queue. */
+  function changeText(make, done) {
+    const run = queue.then(async () => {
+      if (!hooks.canEdit()) {
+        hooks.onNote("Unlock the document (E) to change its variables");
+        return false;
+      }
+      let got;
+      try {
+        got = await make(hooks.text());
+      } catch (err) {
+        hooks.onNote(`Not changed: ${err instanceof ApiError ? err.message : err}`);
+        return false;
+      }
+      if (got.problem || !got.changed) {
+        hooks.onNote(`Not changed: ${got.problem ? got.problem.message : "nothing to change"}`);
+        return false;
+      }
+      if (!hooks.apply(got.text)) {
+        hooks.onNote("Not changed: the editor is read-only");
+        return false;
+      }
+      hooks.onNote(done);
+      await refresh();
+      return true;
+    });
+    queue = run.catch(() => false);
+    return run;
   }
 
   // --- R18.2 Properties -------------------------------------------------------------------------------------
@@ -596,23 +645,135 @@ export function initProperties(panel, hooks) {
     }
     if (editable) {
       const tools = el("div", "prop-source-tools");
+      const rename = el("button", "", "Rename…");
+      rename.type = "button";
+      rename.title = `Rename ${name}, and every place the document uses it`;
+      rename.addEventListener("click", () => {
+        renaming = { name, newName: name, uses: null, problem: null };
+        draw();
+        const field = panel.querySelector(".prop-rename-form input");
+        field?.focus();
+        field?.select();
+      });
       const remove = el("button", "danger", confirming?.name === name ? "Remove anyway" : "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => askRemove({ name }, "Variable"));
-      tools.append(remove);
+      tools.append(rename, remove);
       row.append(tools);
     }
-    if (confirming?.name === name) {
-      const ask = el("div", "prop-confirm", confirming.used
-        ? `${name} is used by the document: removing it breaks it (${confirming.message}).`
-        : `mdq could not tell whether ${name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
-      const keep = el("button", "", "Keep it");
-      keep.type = "button";
-      keep.addEventListener("click", () => { confirming = null; draw(); });
-      ask.append(" ", keep);
-      row.append(ask);
-    }
+    if (renaming?.name === name) row.append(renameForm(name, Object.keys(answer.metadata?.variables || {})));
+    if (confirming?.name === name) row.append(confirmBox(name));
     return row;
+  }
+
+  /** The "used, remove anyway?" box, with the lines that use it (R19.3) when mdq listed them. */
+  function confirmBox(name) {
+    const ask = el("div", "prop-confirm", confirming.used
+      ? `${name} is used by the document: removing it breaks it (${confirming.message}).`
+      : `mdq could not tell whether ${name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
+    if (confirming.lines?.length) {
+      ask.append(el("div", "prop-used-lines", `Used on line${confirming.lines.length > 1 ? "s" : ""} `
+        + `${confirming.lines.join(", ")}.`));
+    }
+    const keep = el("button", "", "Keep it");
+    keep.type = "button";
+    keep.addEventListener("click", () => { confirming = null; draw(); });
+    ask.append(" ", keep);
+    return ask;
+  }
+
+  /** R19.3 Rename: a new name, then every use mdq finds, then everywhere (one undo step) or the declaration only. */
+  function renameForm(name, names) {
+    const f = el("form", "prop-source-form prop-rename-form");
+    f.setAttribute("aria-label", `Rename ${name}`);
+    const label = el("label");
+    label.append(el("span", "prop-label", "New name"));
+    const input = el("input");
+    input.type = "text";
+    input.name = `rename:${name}`;
+    input.value = renaming.newName;
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.addEventListener("input", () => {
+      renaming.newName = input.value;
+      if (renaming.uses) {
+        renaming.uses = null; // the name changed: find again
+        draw();
+      }
+    });
+    label.append(input);
+    f.append(label);
+    const problem = el("p", "note bad prop-form-problem", renaming.problem || "");
+    problem.setAttribute("role", "status");
+    f.append(problem);
+    const buttons = el("div", "prop-form-buttons");
+    const cancel = el("button", "", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { renaming = null; draw(); });
+    buttons.append(cancel);
+    if (renaming.uses === null) {
+      const find = el("button", "primary", "Find uses");
+      find.type = "submit";
+      buttons.append(find);
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const why = renameProblem(name, renaming.newName, names);
+        if (why) {
+          renaming.problem = why;
+          draw();
+          return;
+        }
+        try {
+          const got = await variableUses(hooks.path(), hooks.text());
+          if (got.problem) throw new Error(`mdq cannot read the document: ${got.problem.message}`);
+          renaming.uses = usesOf(got.uses, name);
+          renaming.problem = null;
+        } catch (err) {
+          renaming.problem = err.message;
+        }
+        draw();
+        panel.querySelector(".prop-rename-form button.primary")?.focus();
+      });
+    } else {
+      const lines = (hooks.text() || "").split(/\r\n|\r|\n/);
+      const n = renaming.uses.length;
+      f.append(el("p", "note", n ? `${name} is used ${n === 1 ? "once" : `${n} times`} in this document:`
+        : `${name} is not used in this document.`));
+      if (n) {
+        const list = el("ul", "prop-uses");
+        list.setAttribute("aria-label", `Uses of ${name}`);
+        for (const u of renaming.uses) {
+          const text = (lines[u.line - 1] || "").trim();
+          list.append(el("li", "", `Line ${u.line}: ${text.length > 80 ? `${text.slice(0, 79)}…` : text}`));
+        }
+        f.append(list);
+      }
+      const to = renaming.newName.trim();
+      const all = el("button", "primary", n ? `Rename everywhere (${n + 1} changes)` : "Rename");
+      all.type = "button";
+      all.addEventListener("click", () => doRename(name, to, true));
+      buttons.append(all);
+      if (n) {
+        const only = el("button", "", "Rename the declaration only");
+        only.type = "button";
+        only.title = "The uses keep the old name and become problems to fix";
+        only.addEventListener("click", () => doRename(name, to, false));
+        buttons.append(only);
+      }
+    }
+    f.append(buttons);
+    return f;
+  }
+
+  async function doRename(name, to, everywhere) {
+    const was = renaming;
+    renaming = null;
+    const ok = await changeText((text) => renameVariable(hooks.path(), text, name, to, everywhere),
+      everywhere ? `${name} renamed to ${to} everywhere` : `${name} renamed to ${to} (its uses still say ${name})`);
+    if (!ok) {
+      renaming = { ...was, uses: null };
+      draw();
+    }
   }
 
   /** Variables the document gets from another metadata file (a sidecar, a folder's .mdq.yaml): shown, not edited. */
@@ -749,7 +910,13 @@ export function initProperties(panel, hooks) {
       await change([["remove", ["variables", s.name]]], `${what} ${s.name} removed (it was not used)`);
       return;
     }
-    confirming = { name: s.name, used: use.used, message: use.message };
+    confirming = { name: s.name, used: use.used, message: use.message, lines: [] };
+    try { // R19.3: where it is used, from mdq
+      const got = await variableUses(hooks.path(), hooks.text());
+      if (!got.problem) confirming.lines = [...new Set(usesOf(got.uses, s.name).map((u) => u.line))];
+    } catch {
+      // the box says it is used without the lines
+    }
     draw();
   }
 
@@ -787,16 +954,7 @@ export function initProperties(panel, hooks) {
       tools.append(edit, remove);
     }
     row.append(tools);
-    if (confirming?.name === s.name) {
-      const ask = el("div", "prop-confirm", confirming.used
-        ? `${s.name} is used by the document: removing it breaks it (${confirming.message}).`
-        : `mdq could not tell whether ${s.name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
-      const keep = el("button", "", "Keep it");
-      keep.type = "button";
-      keep.addEventListener("click", () => { confirming = null; draw(); });
-      ask.append(" ", keep);
-      row.append(ask);
-    }
+    if (confirming?.name === s.name) row.append(confirmBox(s.name));
     const t = testLine(s);
     if (t) row.append(t);
     return row;

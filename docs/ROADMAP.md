@@ -284,3 +284,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R18.4 Test a source: fetch it now to see the value; needs the host allowed, never recorded, audited | done | | 0 |
 | R18.5 Gate: set-then-remove and rename-and-back leave every sample byte for byte; quick changes never race; full suite, WebKit | done | | 0 |
 | R18.6 Victor's test: a new document's metadata is reachable (the pane button opens Properties when the document has no other tab) | done | | 0 |
+| R18.7 Victor's test: hover feedback on files, folders, the activity bar and menu items (stronger hover colour, both themes) | done | | 0 |

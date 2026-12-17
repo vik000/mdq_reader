@@ -9,7 +9,7 @@
   --line: #d0d7de;
   --bg-soft: #f6f8fa;
   --bg-activity: #e9edf1;
-  --hover: #eaeef2;
+  --hover: #dde3ea; /* R18.7: was #eaeef2, too close to the side pane to see */
   --selected: #ddf4ff;
   --focus-ring: #b6e3ff;
   --bad: #cf222e;
@@ -32,7 +32,7 @@
   --line: #3d444d;
   --bg-soft: #151b23;
   --bg-activity: #010409;
-  --hover: #262c36;
+  --hover: #2d3642; /* R18.7: was #262c36 */
   --selected: #152a45;
   --focus-ring: #1f4f8f;
   --bad: #f85149;

@@ -2645,3 +2645,13 @@ update the roadmap and proceed", 2026-12-16).
 - "Edit as YAML…" opens the whole front matter in the side editor (kind `yaml`, no preview); Done asks mdq to read
   the result first and refuses YAML it cannot read. Only one side editor panel is open at a time.
 
+## R18.3 Sources and "is it used"
+- Remove first asks the server whether the document uses the variable: mdq compiles the text without it. mdq stops
+  at the first sourced value that has no recorded entry, so every other sourced variable (in the text and in the
+  metadata files it reads) becomes an input with a stand-in value of its type for that check only. "Used" means mdq
+  reports the name as unknown; anything else is "cannot tell", and the page asks anyway (Remove anyway / Keep it).
+- An unused variable is removed at once (Cmd+Z brings it back). A source declared in another metadata file is listed
+  but edited there. A named source (`sources:`) is edited where it is defined; renaming a variable keeps its source.
+- While the document waits for a Refresh, editing it or using the Properties tab no longer switches the right pane to
+  Data on every preview.
+

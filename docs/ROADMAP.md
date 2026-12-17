@@ -280,6 +280,6 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 |---|---|---|---|
 | R18.1 Metadata API: `/api/metadata` reads, sets, removes and renames one front-matter key through mdq (unsaved text in, new text out); `/api/sources/use` and `/api/sources/test` | done | | 0 |
 | R18.2 Properties tab (I): title, author, date, language, bibliography as fields, other keys read-only, "Edit as YAML…" in the side editor; each change is one undo step | done | | 0 |
-| R18.3 Sources: list, add, edit and remove sourced variables (Remove asks when the document uses the variable) | todo | | 1 |
+| R18.3 Sources: list, add, edit and remove sourced variables (Remove asks when the document uses the variable) | done | | 0 |
 | R18.4 Test a source: fetch it now to see the value; needs the host allowed, never recorded, audited | todo | | 1 |
 | R18.5 Gate: set-then-remove leaves every sample byte for byte; full suite, WebKit | todo | | 1 |

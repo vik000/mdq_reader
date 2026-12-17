@@ -40,7 +40,7 @@
 // R17.6: /embed (or "![[" typed) picks a document, then a heading, and writes ![[doc#Heading]]; an embed is a
 // read-only card (Open, Change heading, Unembed: the exact text copied in). /toc writes [[toc]], a card listing the
 // document's headings.
-import { bibliography, blocks, copyFile, embedded, tree } from "./api.js";
+import { bibliography, blocks, copyFile, embedded, tree, units as unitCatalogue } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
@@ -586,6 +586,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       templates: templates ?? templatesFor(shape),
       evaluate: shape.kind === "calc" && calcPreview ? (body) => evaluateCalc(shape, body, { start, end, after })
         : null,
+      units: async () => (await unitCatalogue()).units, // R19.5
       onDone(lines) {
         if (!writable()) return "This file is read-only: it cannot be changed here";
         if (start === null) {

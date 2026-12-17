@@ -2727,3 +2727,10 @@ update the roadmap and proceed", 2026-12-16).
   is shown (on its line when it is in the block, else under the preview) and no results come with it.
 - A block with an error can still be written (Done): mdq reports it in Problems, as for any typed text.
 - Calc blocks are found by their fence line in the composed text; a block's lines are counted from 1 after the fence.
+
+## R19.5 Units
+- Suggestions only: where a unit is being typed is guessed from the line (letters after a number or after `to`), as
+  the calc lexer reads units, but nothing is decided by it. mdq still reads the line and its results or error show
+  beside it (R19.4). The list is mdq's catalogue (`GET /api/units`), the whole symbol first, then symbols and names
+  that start with what was typed, at most 8.
+- Currencies (three capitals) are not suggested: they are not in the catalogue, and any ISO code works with a rate.

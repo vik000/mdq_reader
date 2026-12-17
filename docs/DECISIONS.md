@@ -2601,3 +2601,10 @@ update the roadmap and proceed", 2026-12-16).
   keeps the edits as a draft (R13.3). The note "Unsaved edits kept: unlock (E) to get them back" was then replaced by
   "Rendered <time>" when the file's render came back, so nothing said why the highlight was missing. The note is now
   written again after that render.
+
+## R17.11 The split's right side is always Rendered
+- Victor's Mac: in MD native with the split on, a new highlight showed in the blocks but not on the right. MD native
+  switched the whole page, the split's right side included, to plain Markdown, which has no highlights.
+- Victor chose (2026-12-17): the right side of a split is always the Rendered page, whatever the left side shows
+  (MD native, Source, unlocked or the locked read-only split). MD native shown alone stays plain Markdown. The
+  document pane is rendered again when it changes between the two (`docProfile()`, `shownProfile` in main.js).

@@ -39,6 +39,7 @@ __all__ = [
     "Package",
     "PolicyView",
     "RequestLayer",
+    "SourceForm",
     "age_decrypt",
     "age_encrypt",
     "age_recipients",
@@ -46,11 +47,16 @@ __all__ = [
     "compile_file",
     "declared_sources",
     "document_policy",
+    "edit_metadata",
     "fetch_source",
+    "metadata_kind",
     "open_package",
     "outline",
+    "read_metadata",
     "rich_profile_supported",
+    "source_forms",
     "unit_catalogue_version",
+    "value_text",
 ]
 
 # GFM keeps tables, task lists and strikethrough in the exported Markdown, and leaves `$maths$` as written
@@ -432,10 +438,11 @@ class PolicyView:
 
 
 def document_policy(root: str | os.PathLike[str], path: str, host_layer: Mapping[str, object],
-                    reader_layer: Mapping[str, object], package: Package | None = None) -> PolicyView | Diagnostic:
+                    reader_layer: Mapping[str, object], package: Package | None = None,
+                    text: str | None = None) -> PolicyView | Diagnostic:
     """What `path` asks for and what mdq would allow (offline: mdq.source_policy). A document whose requests are
-    malformed gives the diagnostic instead (compiling reports the same problem)."""
-    entry, fs, prefix = _target(root, path, package)
+    malformed gives the diagnostic instead (compiling reports the same problem). `text`: its unsaved text (R18.4)."""
+    entry, fs, prefix = _target_text(root, path, package, text)
     try:
         p = mdq.source_policy(entry, fs, host_policy=dict(host_layer), library_policy=dict(reader_layer))
     except mdq.MdqError as e:
@@ -446,11 +453,13 @@ def document_policy(root: str | os.PathLike[str], path: str, host_layer: Mapping
 
 def fetch_source(root: str | os.PathLike[str], path: str, name: str, *, transport: Callable[[dict], dict],
                  retrieved_at: str, host_layer: Mapping[str, object], reader_layer: Mapping[str, object],
-                 headers: Mapping[str, str], package: Package | None = None) -> dict[str, object] | Diagnostic:
+                 headers: Mapping[str, str], package: Package | None = None,
+                 text: str | None = None) -> dict[str, object] | Diagnostic:
     """One authorised retrieval of the sourced variable `name` (R5.4): mdq.test_source checks the policy (the two
     trusted layers and the document's requests), every DNS answer, the pinned address, limits and the value's type,
-    and calls `transport` only if all of that allows it. Returns the snapshot entry, or what went wrong."""
-    target, fs, prefix = _target(root, path, package)
+    and calls `transport` only if all of that allows it. Returns the snapshot entry, or what went wrong.
+    `text`: the document's unsaved text (R18.4 Test a source); the entry is then shown, never recorded."""
+    target, fs, prefix = _target_text(root, path, package, text)
     try:
         entry = mdq.test_source(target, fs, name=name, transport=transport,
                                 retrieved_at=retrieved_at, host_policy=dict(host_layer),
@@ -507,10 +516,11 @@ def _sources(declarations: tuple[mdq.SourceDeclaration, ...], entries: tuple[Map
     return tuple(out)
 
 
-def declared_sources(root: str | os.PathLike[str], path: str, package: Package | None = None
-                     ) -> tuple[SourceSpec, ...]:
-    """The document's sourced variables (offline, nothing recorded looked at): what an approval covers."""
-    entry, fs, _ = _target(root, path, package)
+def declared_sources(root: str | os.PathLike[str], path: str, package: Package | None = None,
+                     text: str | None = None) -> tuple[SourceSpec, ...]:
+    """The document's sourced variables (offline, nothing recorded looked at): what an approval covers. `text`: its
+    unsaved text (R18.4)."""
+    entry, fs, _ = _target_text(root, path, package, text)
     return _sources(_declarations(entry, fs), ())
 
 
@@ -579,6 +589,11 @@ def _data(result: mdq.Result, prefix: str = "") -> DocumentData:
     return DocumentData(document, variable_rows, t1 or t2, declared, blocks, cat.version)
 
 
+def value_text(value: object) -> str:
+    """A value from mdq as the page shows it: numbers exact, booleans as true or false."""
+    return _value_text(value)
+
+
 def _value_text(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -624,3 +639,101 @@ def _diagnostic(e: mdq.MdqError, with_rates: bool = False, with_snapshot: bool =
     if e.code == "MDQ_SECURITY_DENIED" and message.endswith("leaves the root") and e.path is not None:
         hint = LEAVES_ROOT_HINT
     return Diagnostic(code=e.code, message=message, path=e.path, line=e.line, column=e.column, hint=hint)
+
+
+# ---- R18 Properties and sources: one front-matter key at a time, through mdq's editor (mdq E8.1j) -------------
+
+
+def metadata_kind(path: str) -> str:
+    """How mdq reads the file's metadata: a metadata file is YAML throughout, anything else is a document whose
+    metadata is its front matter."""
+    return "yaml" if path.lower().endswith((".yaml", ".yml")) else "markdown"
+
+
+def _json_safe(value: object) -> object:
+    """mdq's metadata as JSON: numbers become their exact decimal text (never a float)."""
+    if isinstance(value, Decimal):
+        return decimal_text(value)
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    return value
+
+
+def read_metadata(text: str, kind: str = "markdown") -> tuple[dict[str, object] | None, Diagnostic | None]:
+    """R18.2: the metadata written in this one text (its front matter), as mdq reads it; `{}` when there is none.
+    Numbers are decimal text. Invalid YAML is the problem (with its line), and no metadata."""
+    try:
+        meta = mdq.read_metadata(text, kind=kind)
+    except mdq.MdqError as e:
+        return None, _diagnostic(e)
+    return dict(_json_safe(meta)), None  # type: ignore[call-overload]
+
+
+def edit_metadata(text: str, op: str, key: Sequence[str], value: object = None, new_name: str | None = None,
+                  kind: str = "markdown") -> tuple[str | None, Diagnostic | None]:
+    """R18.1: `text` with ONE metadata key set, removed or renamed by mdq (every other byte stays: comments, order,
+    quoting). The reader never writes YAML itself. A change mdq cannot make safely is the problem, and no text."""
+    try:
+        if op == "set":
+            return mdq.set_metadata(text, tuple(key), value, kind=kind), None
+        if op == "remove":
+            return mdq.remove_metadata(text, tuple(key), kind=kind), None
+        if op == "rename":
+            if new_name is None:
+                raise ValueError("rename needs a new name")
+            return mdq.rename_metadata(text, tuple(key), new_name, kind=kind), None
+    except mdq.MdqError as e:
+        return None, _diagnostic(e)
+    raise ValueError(f"unknown metadata operation {op!r}")
+
+
+@dataclass(frozen=True)
+class SourceForm:
+    """R18.3: one sourced variable as the Sources form shows it (mdq's declaration, checked offline)."""
+
+    name: str
+    type: str
+    unit: str | None
+    kind: str  # "http", or "reader:<id>"
+    url: str | None  # as written (a template when `arguments` fill it in)
+    format: str | None
+    select: str | None
+    named: str | None  # the named source under `sources:` it uses, if any
+    arguments: dict[str, str]
+    resolved_url: str | None  # the URL with its arguments filled in
+    host: str | None
+
+
+def source_forms(root: str | os.PathLike[str], path: str, package: Package | None = None,
+                 text: str | None = None) -> tuple[tuple[SourceForm, ...], Diagnostic | None]:
+    """R18.3: the document's sourced variables (offline: mdq.validate_sources), from every metadata file it has.
+    `text`: the document's unsaved text (a folder document). A declaration mdq refuses is the problem."""
+    entry, fs, prefix = _target_text(root, path, package, text)
+    try:
+        found = mdq.validate_sources(entry, fs)
+    except mdq.MdqError as e:
+        return (), _prefixed(_diagnostic(e), prefix)
+    out = []
+    for d in found:
+        if d.source is None:
+            continue
+        s = d.source
+        kind = str(s.get("kind") or "")
+        out.append(SourceForm(
+            d.name, d.type, d.unit, kind if kind == "http" else f"reader:{s.get('reader')}",
+            s.get("url"), s.get("format"), s.get("select"), s.get("named"),
+            {str(k): str(v) for k, v in (s.get("arguments") or {}).items()},
+            d.url, urlsplit(d.url).hostname if d.url else None))
+    return tuple(out), None
+
+
+def _target_text(root: str | os.PathLike[str], path: str, package: Package | None, text: str | None
+                 ) -> tuple[str, object, str]:
+    """`_target`, with the document's unsaved `text` read instead of its file (folder documents only: a package
+    member's draft is checked when saved)."""
+    entry, fs, prefix = _target(root, path, package)
+    if text is not None and package is None:
+        fs = _Replaced(fs, {path: text.encode("utf-8")})
+    return entry, fs, prefix

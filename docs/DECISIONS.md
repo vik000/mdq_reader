@@ -2626,3 +2626,22 @@ update the roadmap and proceed", 2026-12-16).
 ## R17.14 mdq pinned to the merge of PR 7
 - mdq PR 7 (E8.1i, public `mdq.bibliography()`) merged as 1b39b64. The reader pins that commit instead of the PR's
   head, and the library vectors are synced from it (only the commit id changed).
+
+## R18.1 Front matter is edited by mdq, one key at a time
+- The reader never writes YAML. mdq PR 8 (E8.1j) adds a public front-matter editor: set, remove or rename ONE key
+  (nested keys by path), keeping every other line, comment and quote style byte for byte, and checking the result by
+  reading it again (refused otherwise, nothing changed). The reader pins that PR's head (59c4a3c) until it merges.
+- `/api/metadata` works on the unsaved text the page sends (any change needs it) and answers the new text: the page
+  puts it in the source editor as one change, so drafts, Cmd+Z, Cmd+S and versions work as for any edit. Values are
+  JSON without floats (a float would not come back the same); depth 8, 500 items, 10,000 characters a string.
+- A source's "is it used" check compiles the document without that variable, with the snapshot and inputs: mdq
+  fails fast, so "used" may also mean "something else is wrong". When mdq cannot tell, the page asks anyway.
+- Inside a package, sources are listed and tested as saved (the overlay of unsaved text is for folder documents).
+
+## R18.2 Properties tab
+- Key I opens it (P, V, D, E, S, 2, B, C, R and , were taken). It shows `title`, `author`, `date`, `lang` and
+  `bibliography` as fields; `lang` follows Pandoc's name. A list field writes a list when commas are typed or the key
+  held one. A value that is not text (a date mdq reads as a date, a map) shows read-only: change it as YAML.
+- "Edit as YAML…" opens the whole front matter in the side editor (kind `yaml`, no preview); Done asks mdq to read
+  the result first and refuses YAML it cannot read. Only one side editor panel is open at a time.
+

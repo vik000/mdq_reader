@@ -83,6 +83,33 @@ export function blocks(path, text, mode = "rich") {
 
 /** R17.5: the bibliography entries document `path` can cite (its unsaved `text` counts when given). Resolves to
  *  {path, entries: [{key, type, authors: [[family, given]], et_al, year, title, container, label}], problem}. */
+/** R18.1/R18.2: the document's front matter, read by mdq, or (with `op` "set", "remove" or "rename") changed ONE key
+ *  at a time by mdq's front-matter editor. `text`: the editor's text (null = the file on disk; changes need it).
+ *  `key`: the path of mapping keys (["variables", "price", "unit"]). Nothing is written. Resolves to {path, kind,
+ *  text, changed, metadata, problem, sources: [{name, type, unit, kind, url, format, select, named, arguments,
+ *  resolved_url, host, here}], sources_problem, sources_saved_only}. */
+export function metadata(path, text = null, op = "read", key = [], { value = null, newName = null } = {}) {
+  const body = { path, op, key };
+  if (text !== null) body.text = text;
+  if (op === "set") body.value = value;
+  if (newName !== null) body.new_name = newName;
+  return call("POST", "/api/metadata", body);
+}
+
+/** R18.3: would removing the sourced variable `name` break the document? Resolves to {used: true|false|null,
+ *  message} (null: mdq cannot tell). */
+export function sourceUse(path, name, text, inputs = {}) {
+  return call("POST", "/api/sources/use", { path, name, text, inputs });
+}
+
+/** R18.4: fetch one sourced value now, to show it (never recorded). Resolves to {ok, refused, value, type, unit,
+ *  retrieved_at, host, diagnostic, saved_only}. */
+export function testSource(path, name, text = null) {
+  const body = { path, name };
+  if (text !== null) body.text = text;
+  return call("POST", "/api/sources/test", body);
+}
+
 export function bibliography(path, text = null) {
   return call("POST", "/api/bibliography", { path, text });
 }

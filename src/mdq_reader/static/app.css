@@ -639,3 +639,40 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .embed-body { margin-top: 0.3rem; max-height: 24rem; overflow: auto; }
 .embed-body > :first-child { margin-top: 0; }
 .toc-list { margin: 0.3rem 0 0; padding-left: 1rem; list-style: none; }
+
+/* R18 Properties and sources: the right pane's Properties tab */
+.properties-panel .note.bad, .properties-panel .bad { color: var(--bad); font-style: normal; }
+.properties-panel button { font: inherit; padding: 0.15rem 0.7rem; border: 1px solid var(--line); border-radius: 6px;
+                           background: var(--bg-soft); color: var(--fg); cursor: pointer; }
+.properties-panel button:hover:not(:disabled) { border-color: var(--accent); }
+.properties-panel button.primary { border-color: var(--accent); background: var(--selected); }
+.properties-panel button.danger { border-color: var(--bad); color: var(--bad); }
+.properties-panel button:disabled { opacity: 0.5; cursor: default; }
+.prop-locked { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.prop-fields { display: grid; gap: 0.35rem; }
+.prop-field { display: grid; gap: 0.1rem; }
+.prop-label { font-size: 0.85em; color: var(--muted); }
+.properties-panel input, .properties-panel select { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--line);
+                                                    border-radius: 4px; background: var(--bg); color: var(--fg); min-width: 0; }
+.properties-panel input[readonly] { background: var(--bg-soft); color: var(--muted); }
+.prop-sub { margin: 0.8rem 0 0.2rem; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.prop-others td { font-size: 0.9em; }
+.prop-raw, .prop-add { margin-top: 0.6rem; }
+.prop-problem { margin: 0.3rem 0; color: var(--bad); }
+.prop-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.prop-sources > li { border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.5rem; }
+.prop-source-head { display: flex; gap: 0.4rem; align-items: baseline; flex-wrap: wrap; }
+.prop-source-name { font-weight: 600; }
+.prop-source-type { color: var(--muted); font-size: 0.85em; }
+.prop-source-where { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.85em; color: var(--muted);
+                     overflow-wrap: anywhere; margin: 0.15rem 0; }
+.prop-source-tools, .prop-form-buttons { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.3rem; }
+.prop-confirm { margin-top: 0.3rem; padding: 0.3rem 0.4rem; border: 1px solid var(--bad); border-radius: 4px;
+                background: var(--bad-soft); }
+.prop-source-form { display: grid; gap: 0.35rem; margin-top: 0.5rem; padding: 0.5rem; border: 1px solid var(--accent);
+                    border-radius: 6px; }
+.prop-source-form .hint { color: var(--muted); font-size: 0.85em; }
+.source-test { margin-top: 0.3rem; font-size: 0.9em; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+               overflow-wrap: anywhere; }
+.source-test.ok { color: var(--fg); }
+.source-test.pending { color: var(--muted); font-style: italic; }

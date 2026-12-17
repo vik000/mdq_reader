@@ -20,6 +20,8 @@ import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
 import { hasBlocks, initBlocks } from "./blocks.js";
+import { initProperties } from "./properties.js";
+import { initSide } from "./side.js";
 
 // Look up our own elements once, before any document HTML is inserted, so ids inside a document can never
 // shadow them.
@@ -53,6 +55,8 @@ const ui = {
   tabOutline: document.getElementById("mdqr-tab-outline"),
   tabData: document.getElementById("mdqr-tab-data"),
   tabVersions: document.getElementById("mdqr-tab-versions"), // R12.3
+  tabProperties: document.getElementById("mdqr-tab-properties"), // R18.2
+  properties: document.getElementById("mdqr-properties"),
   versions: document.getElementById("mdqr-versions"),
   versionBanner: document.getElementById("mdqr-version-banner"),
   versionText: document.getElementById("mdqr-version-text"),
@@ -98,7 +102,7 @@ const inputValues = JSON.parse(sessionStorage.getItem(INPUTS_KEY) || "{}");
 // last picked is remembered on this computer (localStorage); a document that waits for values opens Data.
 let dataShown = sessionStorage.getItem("mdq-reader-data") !== "hidden";
 const TAB_KEY = "mdq-reader-right-tab";
-const RIGHT_TABS = ["outline", "data", "versions"];
+const RIGHT_TABS = ["outline", "data", "properties", "versions"];
 let rightTab = RIGHT_TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "data";
 let outlineAvailable = false;
 // R12.3: the older version shown ("original", "v0001", ...), read-only; null = the document as it is now. Not kept
@@ -135,22 +139,32 @@ function applyInputs(path, values) {
   return load({ keepScroll: true });
 }
 
-/** The right pane's tab to show: the one picked, if this document has it, else Data or Outline. Versions (R12.3)
- *  exist for every document, so they are shown only when picked: a document with no outline and no data opens
- *  with the pane closed, as before. */
+/** The tabs this document has. Versions (R12.3) and Properties (R18.2) exist for every document. */
+function availableTabs() {
+  const any = currentPath !== null;
+  return { outline: outlineAvailable, data: dataAvailable, properties: any, versions: any };
+}
+
+/** The right pane's tab to show: the one picked, if this document has it, else Data or Outline. Versions and
+ *  Properties are shown only when picked: a document with no outline and no data opens with the pane closed. */
 function visibleTab() {
-  const available = { outline: outlineAvailable, data: dataAvailable, versions: currentPath !== null };
-  return available[rightTab] ? rightTab : RIGHT_TABS.find((t) => available[t] && t !== "versions") || null;
+  const available = availableTabs();
+  return available[rightTab] ? rightTab
+    : RIGHT_TABS.find((t) => available[t] && t !== "versions" && t !== "properties") || null;
 }
 
 function updateDataPanel() {
-  const available = { outline: outlineAvailable, data: dataAvailable, versions: currentPath !== null };
+  const available = availableTabs();
   const tab = visibleTab();
+  const wasProperties = !ui.properties.hidden;
   ui.right.hidden = !(dataShown && tab);
   ui.outline.hidden = tab !== "outline";
   ui.data.hidden = tab !== "data";
+  ui.properties.hidden = tab !== "properties";
   ui.versions.hidden = tab !== "versions";
-  for (const [name, button] of [["outline", ui.tabOutline], ["data", ui.tabData], ["versions", ui.tabVersions]]) {
+  if (!wasProperties && !ui.right.hidden && tab === "properties") properties.refresh(); // R18.2: read when shown
+  for (const [name, button] of [["outline", ui.tabOutline], ["data", ui.tabData], ["properties", ui.tabProperties],
+    ["versions", ui.tabVersions]]) {
     button.setAttribute("aria-selected", String(tab === name));
     button.disabled = !available[name];
   }
@@ -710,6 +724,53 @@ const editor = initEditor({ path: ui.editPath, note: ui.editNote, host: ui.editH
   onSave: () => saveEdit(),
 });
 
+// --- R18.2 the Properties tab: front matter changed through mdq, put in the editor as one change -------------
+
+/** The document's text in the editor (unsaved edits included), or null: the server reads the saved file. */
+function documentText() {
+  if (!editing || !currentPath) return null;
+  if (editor.file()?.path === currentPath) return editor.text();
+  return otherEdits.get(currentPath)?.text ?? null;
+}
+
+/** Put `next` in the editor as ONE change: only the lines that differ are replaced (one undo step). */
+function replaceText(next) {
+  const now = editor.text();
+  if (now === null) return false;
+  if (now === next) return true;
+  const separator = editor.file()?.separator || "\n";
+  const a = now.split(separator);
+  const b = next.split(separator);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  return editor.replaceLines(head + 1, a.length - tail, b.slice(head, b.length - tail));
+}
+
+const propertiesSide = initSide(document.body, { onNote: (text) => { ui.status.textContent = text; } });
+const properties = initProperties(ui.properties, {
+  path: () => currentPath,
+  text: documentText,
+  canEdit: () => editing && editor.file()?.path === currentPath && editor.editable(),
+  apply: (text) => editing && editor.file()?.path === currentPath && replaceText(text),
+  unlock: () => (editing ? editAt(currentPath) : openEdit(currentPath)).then(() => refreshProperties()),
+  editYaml: (shape, options) => propertiesSide.open(shape, options),
+  inputs: () => inputsFor(currentPath),
+  onNote: (text) => { ui.status.textContent = text; },
+});
+let propertiesTimer = null;
+
+function refreshProperties() {
+  clearTimeout(propertiesTimer);
+  if (!ui.properties.hidden) properties.refresh();
+}
+
+function scheduleProperties() {
+  clearTimeout(propertiesTimer);
+  if (!ui.properties.hidden) propertiesTimer = setTimeout(() => properties.refresh(), PREVIEW_DELAY);
+}
+
 // --- R13.3 save, unsaved marker, drafts -----------------------------------------------------------------------
 
 let baseTitle = document.title;
@@ -721,6 +782,7 @@ let offerPending = false; // a kept draft is offered back: do not overwrite it u
 
 function edited() {
   schedulePreview();
+  scheduleProperties(); // R18.2
   if (onBlocks) scheduleBlocks(); // R15.1
   showDirty();
   if (!offerPending) {
@@ -1031,6 +1093,7 @@ async function openEdit(path = null, line = null) {
     editor.focus();
     load({ keepScroll: true, live: true }); // underline the file's problems, if any
   }
+  refreshProperties(); // R18.2: the tab can change the properties now
 }
 
 /** Stop editing. `lock` (the lock, E, the editor's Lock button) keeps the view: Source shows the source read-only,
@@ -1065,6 +1128,7 @@ function closeEdit({ lock = false } = {}) {
   // R17.11: the split showed the Rendered page; alone, the document pane follows the view (MD native)
   else if (!hadDraft && shownProfile && shownProfile !== docProfile()) load({ keepScroll: true });
   if (hadDraft) ui.status.textContent = kept;
+  refreshProperties(); // R18.2: locked again
 }
 
 function toggleEdit() {
@@ -1200,6 +1264,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     markCurrentFile();
     showVersionBanner(result.version || null);
     if (!live) showVersions(result.path, version);
+    if (!live) refreshProperties(); // R18.2
     if (!(anchor && scrollToAnchor(anchor))) window.scrollTo(0, keepScroll ? scrollY : 0);
     const stamp = `Rendered ${new Date().toLocaleTimeString()}`; // the only clock read here (test_r4_4)
     ui.status.textContent = result.path ? (live ? stamp.replace("Rendered", "Preview") : stamp) : "";
@@ -1378,6 +1443,7 @@ ui.dataToggle.addEventListener("click", toggleData);
 ui.tabOutline.addEventListener("click", () => showRightTab("outline"));
 ui.tabData.addEventListener("click", () => showRightTab("data"));
 ui.tabVersions.addEventListener("click", () => showRightTab("versions"));
+ui.tabProperties.addEventListener("click", () => showRightTab("properties")); // R18.2
 ui.calc.setAttribute("aria-pressed", String(showCalc));
 ui.calc.addEventListener("click", toggleCalc);
 document.addEventListener("keydown", (e) => {
@@ -1433,6 +1499,9 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "v") {
     e.preventDefault();
     if (currentPath) showRightTab("versions"); // R12.3
+  } else if (e.key === "i") {
+    e.preventDefault();
+    if (currentPath) showRightTab("properties"); // R18.2
   } else if (e.key === "Escape" && !ui.source.hidden) {
     closeSource();
   } else if (e.key === "Escape" && !ui.compare.hidden) {

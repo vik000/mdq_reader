@@ -587,6 +587,14 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .side-preview.stale { opacity: 0.45; }
 .side-preview img.mdq-diagram { max-width: 100%; height: auto; }
 .side-preview pre { margin: 0; white-space: pre-wrap; }
+/* R19.4 the calc editor: each line of the source with its result (or its error) beside it */
+.side-calc { border-collapse: collapse; width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.85em; }
+.side-calc td { padding: 0.05rem 0.4rem; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.side-calc .side-calc-src { color: var(--muted); }
+.side-calc .side-calc-out { text-align: right; font-weight: 600; }
+.side-calc tr.bad td { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.side-calc .side-calc-out.bad { color: var(--bad); font-weight: 400; text-align: left; }
 .side-error { color: var(--bad); font-size: 0.85em; white-space: pre-wrap; max-height: 6rem; overflow: auto; }
 .side-error[hidden] { display: none; }
 .side-foot { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; }

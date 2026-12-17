@@ -2719,3 +2719,11 @@ update the roadmap and proceed", 2026-12-16).
   (Properties tab) with the name filled in and the focus on Value. Until it is declared, `{{x}}` is mdq's problem.
 - The picker is in the block editor's text boxes (where "[[" and "[@" pickers are). The Source view's editor has no
   picker yet.
+
+## R19.4 Calc editor
+- The results beside each line are mdq's: the page renders the document with the file's text and the block as typed
+  (`POST /api/render` with drafts, the plain profile, the document's inputs and valuation) and shows the block's
+  `data.calc` results by line. No new API, and the page computes nothing. mdq is fail-fast, so only the FIRST error
+  is shown (on its line when it is in the block, else under the preview) and no results come with it.
+- A block with an error can still be written (Done): mdq reports it in Problems, as for any typed text.
+- Calc blocks are found by their fence line in the composed text; a block's lines are counted from 1 after the fence.

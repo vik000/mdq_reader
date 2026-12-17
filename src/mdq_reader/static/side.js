@@ -20,7 +20,7 @@ export function sideKind(lines) {
     const closed = last !== null && new RegExp(`^ {0,3}${marks[0] === "`" ? "`" : "~"}{${marks.length},}\\s*$`).test(last);
     const body = lines.slice(1, closed ? -1 : undefined).join("\n");
     const lang = info.trim().split(/\s+/)[0] || "";
-    return { kind: lang.toLowerCase() === "mermaid" ? "diagram" : "code", lang, info: info.trim(), body };
+    return { kind: kindOf(lang), lang, info: info.trim(), body };
   }
   if (DOLLARS.test(first)) {
     const text = lines.join("\n").trim();
@@ -28,6 +28,25 @@ export function sideKind(lines) {
     return { kind: "maths", lang: "", info: "", body: text.slice(2, -2).replace(/^\n/, "").replace(/\n$/, "") };
   }
   return null;
+}
+
+/** The side editor's kind for a code block's language: diagram (Mermaid), calc (R19.4) or code. */
+function kindOf(lang) {
+  const l = lang.trim().toLowerCase();
+  return l === "mermaid" ? "diagram" : l === "calc" ? "calc" : "code";
+}
+
+/** R19.4: the calc editor's preview rows for `body` and mdq's answer `got` ({results: [{line, name, display}],
+ *  error: {line, message} | null}, lines counted in the body from 1): one row per line, with its result, its error,
+ *  or nothing (blank lines and # comments). */
+export function calcRows(body, got) {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  return lines.map((text, i) => {
+    const n = i + 1;
+    const r = got?.results?.find((x) => x.line === n) || null;
+    const error = got?.error && got.error.line === n ? got.error.message : null;
+    return { line: n, text, result: r ? r.display : null, name: r ? r.name : null, error };
+  });
 }
 
 /** The block's lines for `body` (what the side editor holds). A code fence grows longer than any fence-like line in
@@ -52,7 +71,7 @@ export function sideLines({ kind, info = "" }, body) {
   return { lines: [`${marks}${info}`, ...lines, marks] };
 }
 
-const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code", yaml: "Front matter (YAML)" };
+const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code", yaml: "Front matter (YAML)", calc: "Calculation" };
 // R18.2: the blocks and the Properties tab each have a panel; only one is open at a time (one #mdqr-side)
 let openPanel = null;
 
@@ -166,6 +185,35 @@ export function initSide(parent, { onNote = () => {} } = {}) {
       }
     } else if (current.kind === "yaml") {
       preview.replaceChildren(); // R18.2: no preview: the check below says whether mdq reads it
+    } else if (current.kind === "calc") { // R19.4: each line's result, as mdq computes the document with it
+      let got = null;
+      try {
+        got = current.evaluate ? await current.evaluate(text) : null;
+      } catch (err) {
+        got = { results: [], error: null, problem: String(err.message || err) };
+      }
+      if (mine !== drawn) return;
+      const table = document.createElement("table");
+      table.className = "side-calc";
+      table.setAttribute("aria-label", "Results");
+      const body = document.createElement("tbody");
+      for (const row of calcRows(text, got)) {
+        const tr = document.createElement("tr");
+        tr.dataset.line = String(row.line);
+        const src = document.createElement("td");
+        src.className = "side-calc-src";
+        src.textContent = row.text; // text, never HTML
+        const out = document.createElement("td");
+        out.className = row.error ? "side-calc-out bad" : "side-calc-out";
+        out.textContent = row.error ? row.error : row.result !== null ? `= ${row.result}` : "";
+        if (row.error) tr.classList.add("bad");
+        tr.append(src, out);
+        body.append(tr);
+      }
+      table.append(body);
+      preview.replaceChildren(table);
+      if (got?.problem) problem = got.problem;
+      else if (got?.error && !table.querySelector("tr.bad")) problem = got.error.message; // not on one of its lines
     } else {
       const pre = document.createElement("pre");
       const code = document.createElement("code");
@@ -249,7 +297,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   input.addEventListener("input", later);
   lang.addEventListener("input", () => {
     if (!current) return;
-    current.kind = lang.value.trim().toLowerCase() === "mermaid" ? "diagram" : "code";
+    current.kind = kindOf(lang.value);
     panel.dataset.kind = current.kind;
     title.textContent = TITLES[current.kind];
     later();
@@ -285,12 +333,13 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     /** Open the panel for a block: `shape` is sideKind's answer (or a new block's); `onDone(lines)` writes them and
      *  answers null, or why it could not; `onClose()` runs when the panel closes either way. `templates`: optional
      *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
-     *  block and answers null, or why it could not. */
-    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null } = {}) {
+     *  block and answers null, or why it could not. `evaluate(body)` (R19.4, calc): mdq's results for the body,
+     *  {results: [{line, name, display}], error: {line, message} | null, problem}, lines counted in the body. */
+    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null } = {}) {
       if (openPanel && openPanel !== close) openPanel();
       close();
       openPanel = close;
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check };
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate };
       del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];

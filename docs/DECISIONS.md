@@ -2669,3 +2669,9 @@ update the roadmap and proceed", 2026-12-16).
 - Variables without a source can be added through "Edit as YAML…" for now; a Variables editor is R19. New metadata
   or data files can only be copied in (drop on the Explorer, R9); making them is R24 Project files.
 
+## R18.7 Hover feedback
+- Victor (testing R18): no feedback on hover over files or menus. The hover colour was too close to the side pane
+  (light #eaeef2 on #f6f8fa); it is now #dde3ea (dark #2d3642). Folders, the activity bar and menu items gained a
+  hover background; a menu's keyboard choice keeps the selected colour so the two stay apart. The app's own menu bar
+  is the system's (Tauri) and is not styled by the page.
+

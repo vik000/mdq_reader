@@ -676,3 +676,16 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
                overflow-wrap: anywhere; }
 .source-test.ok { color: var(--fg); }
 .source-test.pending { color: var(--muted); font-style: italic; }
+
+/* R18.7 Victor: hover feedback everywhere a click does something in the side pane and in menus */
+.tree summary { border-radius: 4px; }
+.tree summary:hover { background: var(--hover); color: var(--fg); }
+.tree .file, .tree .data-file, .tree summary, .projects .project, .mdqr-menu button, .insert-menu button,
+.activity button, .outline a { transition: background-color 80ms ease-out, color 80ms ease-out; }
+.activity button:hover { background: var(--hover); }
+.insert-menu button:hover { background: var(--hover); }
+.insert-menu button[aria-selected="true"] { background: var(--selected); }
+.mdqr-menu button:hover { background: var(--hover); }
+.mdqr-menu button:focus-visible { background: var(--selected); }
+.right-pane .tabs button:hover:not(:disabled):not([aria-selected="true"]) { border-bottom-color: var(--line); }
+.properties-panel .prop-sources > li:hover { border-color: var(--muted); }

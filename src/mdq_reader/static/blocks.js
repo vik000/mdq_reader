@@ -576,6 +576,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         edit(start, end, lines, start);
         return null;
       },
+      onDelete: start === null ? null : () => { // R17.12: the block goes (one change, Cmd+Z brings it back)
+        if (!writable()) return "This file is read-only: it cannot be changed here";
+        const now = [];
+        for (let n = start; n <= end; n++) now.push(editor.line(n));
+        if (now.join("\n") !== before.join("\n")) return "The block changed in the meantime: nothing was deleted";
+        remove(el);
+        return null;
+      },
       onClose() {
         for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
       },
@@ -916,6 +924,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
           note.scrollIntoView({ block: "nearest" });
         }
       });
+      button("Delete footnote", () => { // R17.12: its number(s) and its note, in one change
+        closePopover();
+        if (writable()) deleteFootnote(id);
+      });
       if (!writable()) input.readOnly = true;
       setTimeout(() => input.focus(), 0);
     } else {
@@ -942,6 +954,21 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     pop.style.top = `${Math.round(box.bottom + 6)}px`; // CSSOM, which the CSP allows
     pop.style.left = `${Math.round(Math.max(8, Math.min(box.left - 20, window.innerWidth - 340)))}px`;
     popover = pop;
+  }
+
+  /** R17.12: footnote `id` goes: every [^id] in the text and its note (one change; Cmd+Z brings it back). */
+  function deleteFootnote(id) {
+    const ref = `[^${id}]`;
+    let lines = allLines();
+    const range = noteRange(lines, id);
+    if (range) {
+      let { start, end } = range;
+      if (end + 1 < lines.length - 1 && blank(lines[end + 1])) end += 1; // not the file's last (empty) line
+      else if (start > 0 && blank(lines[start - 1])) start -= 1;
+      lines = [...lines.slice(0, start), ...lines.slice(end + 1)];
+    }
+    lines = lines.map((l) => (NOTE_LINE.test(l) ? l : l.split(` ${ref}`).join("").split(ref).join("")));
+    edit(1, editor.lineCount(), lines, selectedLine ?? 1);
   }
 
   let offer = null;
@@ -1942,6 +1969,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
           int(el.dataset.start));
       }, { label: "Embed which part" });
     });
+    button("Delete", "Delete this embed", () => { // R17.12
+      if (writable()) remove(el);
+    });
     button("Unembed", "Put the embedded text here instead (a copy)", () => {
       if (!answer || answer.text === null || !writable()) return;
       edit(int(el.dataset.start), int(el.dataset.end), answer.text.split("\n"), int(el.dataset.start));
@@ -2456,11 +2486,24 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (block.kind === "toc") {
       const card = document.createElement("div");
       card.className = "toc-card";
+      const head = document.createElement("div");
+      head.className = "embed-head"; // R17.12: a title and a Delete button, as an embed's card
       const title = document.createElement("strong");
       title.textContent = "Table of contents";
+      const drop = document.createElement("button");
+      drop.type = "button";
+      drop.textContent = "Delete";
+      drop.title = "Delete this table of contents";
+      drop.setAttribute("aria-label", "Delete this table of contents");
+      drop.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (writable()) remove(el);
+      });
+      drop.addEventListener("dblclick", (e) => e.stopPropagation());
+      head.append(title, drop);
       const list = document.createElement("ul");
       list.className = "toc-list";
-      card.append(title, list);
+      card.append(head, list);
       el.append(card);
     } else if (block.kind === "footnote") { // R17.4: footnote notes, each with its id
       for (const note of block.notes || []) {

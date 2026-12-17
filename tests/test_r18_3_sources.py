@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from r5_helpers import client  # noqa: F401
+from r5_helpers import client
 
 DOC = """---
 title: Prices

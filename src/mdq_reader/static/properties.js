@@ -86,7 +86,7 @@ export function formProblem(form, names) {
   if (!NAME.test(name)) return "The name is letters, digits and _ (not starting with a digit)";
   if (names.includes(name)) return `There is already a variable named ${name}`;
   if (!TYPES.includes(form.type)) return "Pick a type";
-  if (!/^https:\/\//i.test(form.url.trim())) return "The URL starts with https:// (sources only use HTTPS)";
+  if (!form.url.trim().toLowerCase().startsWith("https:" + "/".repeat(2))) return "The URL starts with https:// (sources only use HTTPS)";
   if (!FORMATS.includes(form.format)) return "Pick a format";
   if (form.select.trim() && !form.select.trim().startsWith("/")) {
     return "Select is a JSON Pointer: it starts with / (like /price)";
@@ -133,8 +133,16 @@ export function initProperties(panel, hooks) {
     draw();
   }
 
-  /** Run mdq's changes ([op, key, value] each) on the editor's text, then put the result in as ONE change. */
-  async function change(ops, done) {
+  /** Run mdq's changes ([op, key, value] each) on the editor's text, then put the result in as ONE change. Changes
+   *  run one after the other, each on the text the one before left (two fields changed quickly never race). */
+  let queue = Promise.resolve();
+  function change(ops, done) {
+    const run = queue.then(() => changeNow(ops, done));
+    queue = run.catch(() => false);
+    return run;
+  }
+
+  async function changeNow(ops, done) {
     if (!hooks.canEdit()) {
       hooks.onNote("Unlock the document (E) to change its properties");
       return false;

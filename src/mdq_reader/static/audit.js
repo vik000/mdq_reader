@@ -22,7 +22,7 @@ function details(r) {
     case "test": // R18.4: a value fetched to show it, never recorded
       return `test of ${r.name} from ${r.host || "?"}: ${r.ok ? "ok" : r.code}; nothing recorded`;
     case "test-refused":
-      return `test of ${r.name} refused (${r.state || "nothing to fetch"}); nothing fetched`;
+      return `test of ${r.name} refused (${r.state || "no source"}); nothing was used`;
     default:
       return "";
   }

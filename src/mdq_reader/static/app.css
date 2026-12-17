@@ -633,6 +633,9 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .embed-head button { font: inherit; padding: 0.05rem 0.45rem; border: 1px solid var(--line); border-radius: 4px;
                      background: var(--bg); color: var(--fg); cursor: pointer; }
 .embed-head button:hover { border-color: var(--accent); }
+.toc-card .embed-head strong { margin-right: auto; color: var(--fg); font-size: 1.18em; } /* R17.12 */
+.side-foot button.danger { margin-right: auto; color: var(--bad); } /* R17.12: Delete block, left of the others */
+.side-foot button.danger:hover { border-color: var(--bad); }
 .embed-body { margin-top: 0.3rem; max-height: 24rem; overflow: auto; }
 .embed-body > :first-child { margin-top: 0; }
 .toc-list { margin: 0.3rem 0 0; padding-left: 1rem; list-style: none; }

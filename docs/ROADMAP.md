@@ -270,3 +270,5 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.9 R16.12's undo test undoes each tool on its own (Mac WebKit under Playwright groups them) | done | | 0 |
 | R17.10 Locking with unsaved edits: the "Unsaved edits kept" note stays after the file's render | done | | 0 |
 | R17.11 The split's right side is always the Rendered page (MD native or Source on the left) | done | | 0 |
+| R17.12 Delete buttons: side editor (Delete block), embed and table of contents cards, footnote note (Delete footnote) | done | | 0 |
+| R17.13 An embed's card shows the embedded file's unsaved edits, as the preview does | done | | 0 |

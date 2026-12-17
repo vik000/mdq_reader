@@ -2608,3 +2608,17 @@ update the roadmap and proceed", 2026-12-16).
 - Victor chose (2026-12-17): the right side of a split is always the Rendered page, whatever the left side shows
   (MD native, Source, unlocked or the locked read-only split). MD native shown alone stays plain Markdown. The
   document pane is rendered again when it changes between the two (`docProfile()`, `shownProfile` in main.js).
+
+## R17.12 Delete buttons
+- Victor (after R17 merged): a click on a block opens it for editing, so a code, maths or diagram block, an embed or a
+  table of contents was hard to delete. Now: the side editor has "Delete block" (an existing block only, not a new
+  one), an embed's card and a table of contents' card have "Delete", and a footnote's note has "Delete footnote".
+- Delete footnote removes every `[^id]` in the text (and the space before it) and its note: footnotes are almost
+  always used once. Each delete is one change, so Cmd+Z brings it back. This is follow-up work on branch
+  `r17-followup`, reviewed in one PR to main.
+
+## R17.13 Embeds show unsaved edits
+- Victor's Mac: a formula showed in the preview's embedded section but not on the embed's card. The preview compiles
+  the unsaved edits of every file the page edits (R13.5); the card read the embedded file from disk. `/api/embed` now
+  takes the page's unsaved `text` of the embedded file (optional, as long as a draft may be; the file must exist;
+  nothing is written), and the card sends it.

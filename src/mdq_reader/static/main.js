@@ -625,6 +625,7 @@ const surface = initBlocks(ui.blocks, {
   onChanged: () => refreshBlocks(),
   onNote: (text) => { ui.status.textContent = text; },
   onFollow: (link) => followLink(link), // R15.7
+  draftOf: (path) => currentDrafts()?.[path] ?? null, // R17.13: an embed shows the same text as the preview
 });
 
 function blocksShown() {

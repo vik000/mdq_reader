@@ -71,9 +71,12 @@ def test_set_then_remove_is_byte_exact(tmp_path, doc):
 
 
 @pytest.mark.browser
-def test_the_sources_sample_stays_offline(serve, open_page):
+def test_the_sources_sample_stays_offline(serve, open_page, tmp_path):
     from playwright.sync_api import expect
-    w = open_page(serve(SAMPLES / "09-sources", "index.mdq"))
+    # a copy without .mdq-reader/: values recorded by a Refresh in the checkout (ignored by git) are not the sample's
+    folder = tmp_path / "s"
+    shutil.copytree(SAMPLES / "09-sources", folder, ignore=shutil.ignore_patterns(".mdq-reader"))
+    w = open_page(serve(folder, "index.mdq"))
     p = w.page
     expect(p.locator(".mdqr-needs-refresh")).to_be_visible()
     p.keyboard.press("i")

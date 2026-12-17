@@ -2741,3 +2741,11 @@ update the roadmap and proceed", 2026-12-16).
 - "Uses" lists the `calc` uses mdq reports on the block's lines (metadata variables, not the block's own results),
   for the text as typed. A click opens the Properties tab and marks the variable's row.
 - "Show in page" is the page's existing calc switch (R4.5): it re-renders with calc sources shown and writes nothing.
+
+## R19.7 Gate
+- The gate runs on every sample document (plain .md/.mdq, packages and age files skipped): calc results from the
+  render's data are compared with `mdq.evaluate` on the same files, snapshot, rates and inputs.
+- A rename that another file of the project also uses is expected to fail with mdq's undefined-variable problem
+  naming the old variable (the reader renames uses in this document only); renaming back must give the file byte
+  for byte.
+- WebKit was not run in the container (no WebKit there); Chromium browser tests pass.

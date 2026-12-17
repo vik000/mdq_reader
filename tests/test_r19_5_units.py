@@ -49,7 +49,7 @@ def test_matches_come_from_the_catalogue(serve, open_page, tmp_path):
     for prefix in ["k", "m", "deg", "K", "w", "gal", "hour", "met"]:
         got = side(p, "unitMatches", CAT, prefix)
         assert got and len(got) <= 8 and all(u["symbol"] in symbols for u in got), prefix
-    assert [u["symbol"] for u in side(p, "unitMatches", CAT, "kW")][0] == "kW"
+    assert next(u["symbol"] for u in side(p, "unitMatches", CAT, "kW")) == "kW"
     assert side(p, "unitMatches", CAT, "kWh") == []  # complete, nothing longer
     assert side(p, "unitMatches", CAT, "zzz") == []
     assert "km" in [u["symbol"] for u in side(p, "unitMatches", CAT, "kilomet")]  # by name

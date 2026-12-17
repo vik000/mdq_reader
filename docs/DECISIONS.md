@@ -2710,3 +2710,12 @@ update the roadmap and proceed", 2026-12-16).
   result (`new = ...` in a calc block would capture the renamed uses), and `document`/`calc`.
 - Only variables declared in this document's front matter are renamed, and only uses in this file. Other documents
   that import it, and sidecars, are not changed (said in the rename form's wording later if it matters).
+
+## R19.2 Insert picker
+- The picker's names and values come from the last render that compiled (`data.variables`, `data.document`,
+  `data.calc`): what mdq computed, nothing parsed by the page. Lists, mappings and list items (`rooms[0]`) are not
+  offered: MDQ interpolates scalars with dotted names only.
+- "New variable x…" is offered for any new plain name typed after "{{"; it inserts `{{x}}` and opens Add variable
+  (Properties tab) with the name filled in and the focus on Value. Until it is declared, `{{x}}` is mdq's problem.
+- The picker is in the block editor's text boxes (where "[[" and "[@" pickers are). The Source view's editor has no
+  picker yet.

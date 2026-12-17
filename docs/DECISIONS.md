@@ -2616,3 +2616,9 @@ update the roadmap and proceed", 2026-12-16).
 - Delete footnote removes every `[^id]` in the text (and the space before it) and its note: footnotes are almost
   always used once. Each delete is one change, so Cmd+Z brings it back. This is follow-up work on branch
   `r17-followup`, reviewed in one PR to main.
+
+## R17.13 Embeds show unsaved edits
+- Victor's Mac: a formula showed in the preview's embedded section but not on the embed's card. The preview compiles
+  the unsaved edits of every file the page edits (R13.5); the card read the embedded file from disk. `/api/embed` now
+  takes the page's unsaved `text` of the embedded file (optional, as long as a draft may be; the file must exist;
+  nothing is written), and the card sends it.

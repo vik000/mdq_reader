@@ -89,8 +89,8 @@ export function bibliography(path, text = null) {
 
 /** R17.6: the headings of document `path` and the exact text (and HTML) of the section under `heading` (null: the
  *  whole document). Resolves to {path, heading, headings: [{level, title, anchor, line}], text, html, problem}. */
-export function embedded(path, heading = null) {
-  return call("POST", "/api/embed", { path, heading });
+export function embedded(path, heading = null, text = null) {
+  return call("POST", "/api/embed", text === null ? { path, heading } : { path, heading, text }); // R17.13: draft
 }
 
 async function send(path, body, method = "POST") {

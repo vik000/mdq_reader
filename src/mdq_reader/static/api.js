@@ -88,10 +88,11 @@ export function blocks(path, text, mode = "rich") {
  *  `key`: the path of mapping keys (["variables", "price", "unit"]). Nothing is written. Resolves to {path, kind,
  *  text, changed, metadata, problem, sources: [{name, type, unit, kind, url, format, select, named, arguments,
  *  resolved_url, host, here}], sources_problem, sources_saved_only}. */
-export function metadata(path, text = null, op = "read", key = [], { value = null, newName = null } = {}) {
+export function metadata(path, text = null, op = "read", key = [], { value = null, newName = null, number = false } = {}) {
   const body = { path, op, key };
   if (text !== null) body.text = text;
   if (op === "set") body.value = value;
+  if (number) body.number = true; // R19.1: `value` is decimal text ("2.5") written as a YAML number
   if (newName !== null) body.new_name = newName;
   return call("POST", "/api/metadata", body);
 }
@@ -108,6 +109,16 @@ export function testSource(path, name, text = null) {
   const body = { path, name };
   if (text !== null) body.text = text;
   return call("POST", "/api/sources/test", body);
+}
+
+/** R19.5: mdq's unit catalogue: {version, units: [{symbol, name, category}]}. Asked once per page. */
+let unitsAnswer = null;
+export function units() {
+  unitsAnswer ??= call("GET", "/api/units").catch((err) => {
+    unitsAnswer = null; // asked again next time
+    throw err;
+  });
+  return unitsAnswer;
 }
 
 export function bibliography(path, text = null) {

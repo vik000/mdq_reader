@@ -2622,3 +2622,7 @@ update the roadmap and proceed", 2026-12-16).
   the unsaved edits of every file the page edits (R13.5); the card read the embedded file from disk. `/api/embed` now
   takes the page's unsaved `text` of the embedded file (optional, as long as a draft may be; the file must exist;
   nothing is written), and the card sends it.
+
+## R17.14 mdq pinned to the merge of PR 7
+- mdq PR 7 (E8.1i, public `mdq.bibliography()`) merged as 1b39b64. The reader pins that commit instead of the PR's
+  head, and the library vectors are synced from it (only the commit id changed).

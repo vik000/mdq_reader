@@ -268,3 +268,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | done | | 0 |
 | R17.8 Victor's Mac run: four browser tests wait for the new text box; R15.8's caret set directly | done | | 0 |
 | R17.9 R16.12's undo test undoes each tool on its own (Mac WebKit under Playwright groups them) | done | | 0 |
+| R17.10 Locking with unsaved edits: the "Unsaved edits kept" note stays after the file's render | done | | 0 |

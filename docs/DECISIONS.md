@@ -2595,3 +2595,9 @@ update the roadmap and proceed", 2026-12-16).
 - Victor checked by hand on 2026-12-17: in the app, Cmd+Z undoes Cmd+B and == as two steps. Only Playwright's Mac
   WebKit groups them into one step, because its keys are not native events. `test_r16_12` now undoes each tool on its
   own (edited on purpose).
+
+## R17.10 The note on lock stays
+- Victor's Mac: a new highlight seemed to vanish when he locked. Locking with unsaved edits shows the saved file and
+  keeps the edits as a draft (R13.3). The note "Unsaved edits kept: unlock (E) to get them back" was then replaced by
+  "Rendered <time>" when the file's render came back, so nothing said why the highlight was missing. The note is now
+  written again after that render.

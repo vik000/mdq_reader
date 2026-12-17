@@ -469,6 +469,11 @@ def fetch_source(root: str | os.PathLike[str], path: str, name: str, *, transpor
     return dict(entry)
 
 
+def unit_list() -> tuple[tuple[str, str, str], ...]:
+    """R19.5: every unit of mdq's catalogue as (symbol, name, category), in catalogue order (unit autocomplete)."""
+    return tuple((u.symbol, u.name, u.category) for u in _catalogue().units)
+
+
 def unit_catalogue_version() -> str:
     """The version of the unit catalogue this mdq evaluates with, e.g. "0.1.0-draft"."""
     return _catalogue().version

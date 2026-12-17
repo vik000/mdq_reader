@@ -5,7 +5,7 @@ file and keeps this contract.
 
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
-- `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
+- `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health`, `GET /api/units` (R19.5) (token required).
 - `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
 - `GET /api/appearance`, `PUT /api/appearance`: Light, Dark or System (R10.2); `GET /` starts the page in it.
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
@@ -40,6 +40,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -49,7 +50,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
@@ -82,6 +83,7 @@ from mdq_reader.host.mdq_adapter import (
     rich_profile_supported,
     source_forms,
     unit_catalogue_version,
+    unit_list,
     value_text,
 )
 from mdq_reader.host.package_writer import (
@@ -205,11 +207,24 @@ class MetadataRequest(BaseModel):
     key: list[MetaKey] = Field(default_factory=list, max_length=8)  # a path of mapping keys from the top
     value: Any = None
     new_name: MetaKey | None = None
+    # R19.1: the value is a decimal number typed as text ("2.5"), written as a YAML number, never as a float
+    number: bool = False
 
     @field_validator("value")
     @classmethod
     def _value(cls, v: object) -> object:
         return _meta_value(v)
+
+    @model_validator(mode="after")
+    def _number(self) -> MetadataRequest:
+        if self.number:
+            if not isinstance(self.value, str) or not DECIMAL.fullmatch(self.value.strip()):
+                raise ValueError("a number is decimal text like 12 or -0.5")
+            self.value = Decimal(self.value.strip())
+        return self
+
+
+DECIMAL = re.compile(r"[+-]?(?:\d{1,30}(?:\.\d{0,30})?|\.\d{1,30})")  # R19.1: a number as the panel sends it
 
 
 # R18.3: a value of each type, standing in for a sourced value when asking whether a variable is used
@@ -575,6 +590,12 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     def health() -> dict[str, object]:
         return {"ok": True, "version": __version__, "entry": entry, "rich_profile": rich_profile_supported(),
                 "unit_catalogue": unit_catalogue_version()}
+
+    @app.get("/api/units")
+    def units() -> dict[str, object]:
+        """R19.5: mdq's unit catalogue, for unit autocomplete (calc editor, Variables panel)."""
+        return {"version": unit_catalogue_version(),
+                "units": [{"symbol": s, "name": n, "category": c} for s, n, c in unit_list()]}
 
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:

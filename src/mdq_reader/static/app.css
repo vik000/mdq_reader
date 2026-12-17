@@ -690,4 +690,9 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .right-pane .tabs button:hover:not(:disabled):not([aria-selected="true"]) { border-bottom-color: var(--line); }
 .properties-panel .prop-sources > li:hover { border-color: var(--muted); }
 /* R18.9 Add property and variables */
+/* R19.1 the Variables panel: a value, or a typed input's type and unit, edited in place */
+.prop-var-value { width: 100%; margin-top: 0.25rem; box-sizing: border-box; }
+.prop-var-fields { display: flex; gap: 0.3rem; margin-top: 0.25rem; }
+.prop-var-fields .prop-var-unit { flex: 1; min-width: 4rem; }
+.prop-var-now { margin-top: 0.2rem; font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
 .prop-others button.prop-remove { padding: 0 0.4rem; line-height: 1.2; font-size: 0.9em; }

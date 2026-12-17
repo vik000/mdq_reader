@@ -288,3 +288,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R18.8 Victor's Mac run: the gate's offline test uses a copy of the sources sample without recorded values | done | | 0 |
 | R18.9 Victor's test: Add property (any key), remove other keys, a Variables section with Add variable and Remove | done | | 0 |
 | R18.10 mdq pinned to the merge of PR 8 (dc57cd5); library vectors synced | done | | 0 |
+
+## R19 features (Roadmap 2: Variables and calc)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R19.1 Variables panel: every variable of the front matter with what mdq makes of it; values, types and units changed in place (one undo step each); decimals written as YAML numbers; variables of other metadata files listed read-only; unit fields offer mdq's catalogue (`GET /api/units`) | done | | 0 |

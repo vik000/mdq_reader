@@ -2687,3 +2687,14 @@ update the roadmap and proceed", 2026-12-16).
 ## R18.10 mdq pinned to the merge of PR 8
 - mdq PR 8 (E8.1j, the public front-matter editor) merged as dc57cd5. The reader pins that commit instead of the
   PR's head, and the library vectors are synced from it.
+
+## R19.1 Variables panel
+- The panel lives in the Properties tab (where R18.9 put Variables), not in a tab of its own: variables are front
+  matter, and one tab keeps one "Edit as YAML".
+- A value typed with a fraction ("2.5") is sent as text with `number: true` and written by mdq as a YAML number
+  (exact Decimal on the server, never a float). Whole numbers are sent as JSON integers; anything else is text, which
+  mdq reads as a quantity or money when it is one (`0.43 kW`, `120 EUR`). A boolean stays a boolean.
+- What a variable is now (its value) comes from the last render that compiled. Before one (a document still waiting
+  for inputs), a text value ending in .yaml, .yml or .json is labelled a data file by its name: only the label.
+- Variables from a sidecar or a folder's `.mdq.yaml` are listed apart and not edited here (edit that file).
+- Open (R19.3): Rename, and saying WHERE a variable is used, need a list of uses with positions from mdq (asked).

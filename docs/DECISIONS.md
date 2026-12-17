@@ -2675,3 +2675,12 @@ update the roadmap and proceed", 2026-12-16).
   hover background; a menu's keyboard choice keeps the selected colour so the two stay apart. The app's own menu bar
   is the system's (Tauri) and is not styled by the page.
 
+## R18.9 Add property and Add variable
+- Victor (testing R18): on a new page there was no way to add a property of his own or a variable. "Add property…"
+  adds any key with a text value (other values: Edit as YAML); each other key has a remove button. A Variables
+  section lists the variables without a source: their values are typed under Data (Inputs, R4), as mdq declares
+  them (no `value:` key in the spec). "Add variable…" writes `name: {type, unit}`; Remove asks first when the page
+  uses it. The full variables editor (rename with every use, the {{ picker) stays R19.
+- The "is it used" check now also gives untyped inputs a stand-in value, so a page still waiting for its inputs can
+  answer.
+

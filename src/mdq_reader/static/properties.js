@@ -94,6 +94,33 @@ export function formProblem(form, names) {
   return null;
 }
 
+// R18.9: a property's name as "Add property" accepts it (a YAML key that needs no quotes)
+const KEY = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+/** Why a new property cannot be added (null: it can). `taken`: the keys the front matter has. */
+export function keyProblem(key, taken) {
+  const k = key.trim();
+  if (!KEY.test(k)) return "The name is letters, digits, _ and - (not starting with a digit)";
+  if (taken.includes(k) || OWN.has(k)) return `${k} is already a property: change it above`;
+  return null;
+}
+
+/** Why a new variable cannot be added (null: it can). `names`: the variables declared. */
+export function variableProblem(form, names) {
+  const name = form.name.trim();
+  if (!NAME.test(name)) return "The name is letters, digits and _ (not starting with a digit)";
+  if (names.includes(name)) return `There is already a variable named ${name}`;
+  if (!TYPES.includes(form.type)) return "Pick a type";
+  return null;
+}
+
+/** The declaration "Add variable" writes: a variable without a source, whose value the reader asks for (Data). */
+export function variableDeclaration(form) {
+  const v = { type: form.type };
+  if (form.unit.trim()) v.unit = form.unit.trim();
+  return v;
+}
+
 /**
  * The Properties tab in `panel`. `hooks`:
  *  path() the document shown; text() its text in the editor (null when not editing it); canEdit() may it change;
@@ -104,7 +131,8 @@ export function initProperties(panel, hooks) {
   let answer = null; // the last /api/metadata answer
   let request = 0;
   let form = null; // the source form open: {before, values} (kept across redraws)
-  let confirming = null; // the source whose Remove waits for a second click: {name, message}
+  let confirming = null; // the variable whose Remove waits for a second click: {name, message}
+  let adding = null; // R18.9: "property" or "variable" while its small form is open: {kind, values}
   const tests = new Map(); // source name -> its last Test answer (or {pending: true})
 
   async function refresh() {
@@ -275,12 +303,22 @@ export function initProperties(panel, hooks) {
         const th = el("th", "", k);
         th.scope = "row";
         th.title = k;
-        tr.append(th, el("td", "", summary(meta[k])));
+        const td = el("td", "", summary(meta[k]));
+        if (editable) {
+          const remove = el("button", "prop-remove", "×");
+          remove.type = "button";
+          remove.title = `Remove ${k}`;
+          remove.setAttribute("aria-label", `Remove ${k}`);
+          remove.addEventListener("click", () => change([["remove", [k]]], `${k} removed`));
+          td.append(" ", remove);
+        }
+        tr.append(th, td);
         body.append(tr);
       }
       table.append(body);
       parts.push(el("h3", "prop-sub", "Other keys"), table);
     }
+    if (editable && meta !== null) parts.push(adding?.kind === "property" ? propertyForm(meta) : addButton("property"));
     if (editable && answer.kind === "markdown") {
       const raw = el("button", "prop-raw", "Edit as YAML…");
       raw.type = "button";
@@ -289,6 +327,147 @@ export function initProperties(panel, hooks) {
       parts.push(raw);
     }
     return section("Properties", ...parts);
+  }
+
+  // --- R18.9 Add property, Variables -------------------------------------------------------------------------
+
+  function addButton(kind) {
+    const button = el("button", "prop-add", kind === "property" ? "Add property…" : "Add variable…");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      adding = kind === "property" ? { kind, values: { key: "", value: "" } }
+        : { kind, values: { name: "", type: "number", unit: "" } };
+      draw();
+      panel.querySelector(`.prop-${kind}-form input`)?.focus();
+    });
+    return button;
+  }
+
+  /** A small form: `fields` [[name, label, placeholder | options]], `submit(values, problem)` writes it. */
+  function smallForm(kind, label, fields, submitLabel, submit) {
+    const f = el("form", `prop-source-form prop-${kind}-form`);
+    f.setAttribute("aria-label", label);
+    const v = adding.values;
+    for (const [name, text, extra] of fields) {
+      const l = el("label");
+      l.append(el("span", "prop-label", text));
+      let input;
+      if (Array.isArray(extra)) {
+        input = el("select");
+        for (const o of extra) {
+          const opt = el("option", "", o);
+          opt.value = o;
+          opt.selected = o === v[name];
+          input.append(opt);
+        }
+        input.addEventListener("change", () => { v[name] = input.value; });
+      } else {
+        input = el("input");
+        input.type = "text";
+        input.value = v[name];
+        input.placeholder = extra || "";
+        input.spellcheck = false;
+        input.autocomplete = "off";
+        input.addEventListener("input", () => { v[name] = input.value; });
+      }
+      input.name = name;
+      l.append(input);
+      f.append(l);
+    }
+    const problem = el("p", "note bad prop-form-problem");
+    problem.setAttribute("role", "status");
+    const cancel = el("button", "", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { adding = null; draw(); });
+    const save = el("button", "primary", submitLabel);
+    save.type = "submit";
+    const buttons = el("div", "prop-form-buttons");
+    buttons.append(cancel, save);
+    f.append(problem, buttons);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const why = await submit(v);
+      if (why) problem.textContent = why;
+    });
+    return f;
+  }
+
+  function propertyForm(meta) {
+    return smallForm("property", "New property", [["key", "Name", "status"], ["value", "Value", "draft"]],
+      "Add property", async (v) => {
+        const why = keyProblem(v.key, Object.keys(meta));
+        if (why) return why;
+        const was = adding;
+        adding = null;
+        if (!(await change([["set", [v.key.trim()], v.value.trim()]], `${v.key.trim()} added`))) {
+          adding = was;
+          draw();
+        }
+        return null;
+      });
+  }
+
+  function variablesSection(editable) {
+    const parts = [];
+    const vars = (answer.metadata && answer.metadata.variables) || {};
+    const own = typeof vars === "object" && !Array.isArray(vars)
+      ? Object.entries(vars).filter(([, spec]) => !(spec && typeof spec === "object" && "source" in spec)) : [];
+    if (own.length) {
+      const list = el("ul", "prop-sources prop-variables");
+      list.setAttribute("aria-label", "Variables");
+      for (const [name, spec] of own) {
+        const row = el("li", "prop-source");
+        row.dataset.name = name;
+        const head = el("div", "prop-source-head");
+        const kind = spec && typeof spec === "object"
+          ? `${spec.type || "?"}${spec.unit ? ` · ${spec.unit}` : ""} · asked for under Data`
+          : `from ${summary(spec)}`;
+        head.append(el("code", "prop-source-name", name), el("span", "prop-source-type", kind));
+        row.append(head);
+        if (editable) {
+          const tools = el("div", "prop-source-tools");
+          const remove = el("button", "danger", confirming?.name === name ? "Remove anyway" : "Remove");
+          remove.type = "button";
+          remove.addEventListener("click", () => askRemove({ name }, "Variable"));
+          tools.append(remove);
+          row.append(tools);
+        }
+        if (confirming?.name === name) {
+          const ask = el("div", "prop-confirm", confirming.used
+            ? `${name} is used by the document: removing it breaks it (${confirming.message}).`
+            : `mdq could not tell whether ${name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
+          const keep = el("button", "", "Keep it");
+          keep.type = "button";
+          keep.addEventListener("click", () => { confirming = null; draw(); });
+          ask.append(" ", keep);
+          row.append(ask);
+        }
+        list.append(row);
+      }
+      parts.push(list);
+    } else {
+      parts.push(el("p", "note", "No variables of your own. A variable's value is typed under Data (Inputs), "
+        + "or comes from a source below or a calc block."));
+    }
+    if (editable && answer.metadata !== null) {
+      const names = Object.keys(typeof vars === "object" && vars ? vars : {});
+      parts.push(adding?.kind === "variable"
+        ? smallForm("variable", "New variable", [["name", "Name", "rooms"], ["type", "Type", TYPES],
+          ["unit", "Unit", "EUR (optional)"]], "Add variable", async (v) => {
+          const why = variableProblem(v, names);
+          if (why) return why;
+          const was = adding;
+          adding = null;
+          if (!(await change([["set", ["variables", v.name.trim()], variableDeclaration(v)]],
+            `Variable ${v.name.trim()} added`))) {
+            adding = was;
+            draw();
+          }
+          return null;
+        })
+        : addButton("variable"));
+    }
+    return section("Variables", ...parts);
   }
 
   // --- R18.3 Sources and R18.4 Test ---------------------------------------------------------------------------
@@ -318,10 +497,10 @@ export function initProperties(panel, hooks) {
     draw();
   }
 
-  async function askRemove(s) {
+  async function askRemove(s, what = "Source") {
     if (confirming?.name === s.name) {
       confirming = null;
-      await change([["remove", ["variables", s.name]]], `Source ${s.name} removed`);
+      await change([["remove", ["variables", s.name]]], `${what} ${s.name} removed`);
       return;
     }
     let use = { used: null, message: null };
@@ -331,7 +510,7 @@ export function initProperties(panel, hooks) {
       // cannot tell: ask anyway
     }
     if (use.used === false) {
-      await change([["remove", ["variables", s.name]]], `Source ${s.name} removed (it was not used)`);
+      await change([["remove", ["variables", s.name]]], `${what} ${s.name} removed (it was not used)`);
       return;
     }
     confirming = { name: s.name, used: use.used, message: use.message };
@@ -497,7 +676,7 @@ export function initProperties(panel, hooks) {
       parts.push(lock);
     }
     parts.push(propertiesSection(editable));
-    if (answer.kind === "markdown") parts.push(sourcesSection(editable));
+    if (answer.kind === "markdown") parts.push(variablesSection(editable), sourcesSection(editable));
     // keep the focus where it was across a redraw (the same field, if it is still there)
     const focused = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.name : null;
     panel.replaceChildren(...parts);

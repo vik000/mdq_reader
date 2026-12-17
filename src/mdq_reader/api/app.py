@@ -218,11 +218,16 @@ STAND_INS = {"number": "1", "string": "x", "boolean": "true", "date": "2000-01-0
 
 def _stand_in_sources(text: str, kind: str, stand_ins: dict[str, str]) -> str | None:
     """`text` with every sourced variable it declares turned into an input (its `source` and `arguments` removed by
-    mdq), each given a stand-in value in `stand_ins`. None if mdq cannot read or change it."""
+    mdq), each given a stand-in value in `stand_ins`, as is every input it declares (the user's values win). None if
+    mdq cannot read or change it."""
     meta, _ = read_metadata(text, kind)
     variables = meta.get("variables") if isinstance(meta, dict) else None
     for name, spec in (variables.items() if isinstance(variables, dict) else ()):
-        if not isinstance(spec, dict) or "source" not in spec:
+        if not isinstance(spec, dict):
+            continue
+        if "source" not in spec:  # R18.9: an input the user has not typed yet must not hide the answer either
+            if "type" in spec:
+                stand_ins[name] = STAND_INS.get(str(spec.get("type")), "1")
             continue
         for key in ("source", "arguments"):
             if key in spec:

@@ -641,6 +641,8 @@ const surface = initBlocks(ui.blocks, {
   onNote: (text) => { ui.status.textContent = text; },
   onFollow: (link) => followLink(link), // R15.7
   draftOf: (path) => currentDrafts()?.[path] ?? null, // R17.13: an embed shows the same text as the preview
+  values: () => lastData, // R19.2: the {{ picker
+  onNewVariable: (name) => newVariable(name), // R19.2
 });
 
 function blocksShown() {
@@ -762,6 +764,13 @@ const properties = initProperties(ui.properties, {
   values: () => lastData, // R19.1
 });
 let propertiesTimer = null;
+
+/** R19.2: the {{ picker's "New variable": the Properties tab, with "Add variable" open for `name`. */
+async function newVariable(name) {
+  showRightTab("properties", { remember: false });
+  await properties.refresh();
+  properties.newVariable(name);
+}
 
 function refreshProperties() {
   clearTimeout(propertiesTimer);

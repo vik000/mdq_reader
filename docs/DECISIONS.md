@@ -2734,3 +2734,10 @@ update the roadmap and proceed", 2026-12-16).
   beside it (R19.4). The list is mdq's catalogue (`GET /api/units`), the whole symbol first, then symbols and names
   that start with what was typed, at most 8.
 - Currencies (three capitals) are not suggested: they are not in the catalogue, and any ISO code works with a rate.
+
+## R19.6 Calc toolbar
+- The toolbar is the calc editor's tool row (where maths and diagram templates are), not a bar on the page: a calc
+  block is edited in the side editor (R19.4).
+- "Uses" lists the `calc` uses mdq reports on the block's lines (metadata variables, not the block's own results),
+  for the text as typed. A click opens the Properties tab and marks the variable's row.
+- "Show in page" is the page's existing calc switch (R4.5): it re-renders with calc sources shown and writes nothing.

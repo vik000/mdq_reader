@@ -244,7 +244,22 @@ export function initSide(parent, { onNote = () => {} } = {}) {
         body.append(tr);
       }
       table.append(body);
-      preview.replaceChildren(table);
+      const parts = [];
+      if (got?.uses?.length) { // R19.6: the document variables this block reads, each a way to it
+        const uses = document.createElement("div");
+        uses.className = "side-calc-uses";
+        uses.append("Uses: ");
+        for (const name of got.uses) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = name;
+          b.title = `Show the variable ${name}`;
+          b.addEventListener("click", () => current?.onVariable?.(name));
+          uses.append(b, " ");
+        }
+        parts.push(uses);
+      }
+      preview.replaceChildren(...parts, table);
       if (got?.problem) problem = got.problem;
       else if (got?.error && !table.querySelector("tr.bad")) problem = got.error.message; // not on one of its lines
     } else {
@@ -444,12 +459,16 @@ export function initSide(parent, { onNote = () => {} } = {}) {
      *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
      *  block and answers null, or why it could not. `evaluate(body)` (R19.4, calc): mdq's results for the body,
      *  {results: [{line, name, display}], error: {line, message} | null, problem}, lines counted in the body.
-     *  `units()` (R19.5, calc): resolves to the unit catalogue [{symbol, name, category}] for suggestions. */
-    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null, units = null } = {}) {
+     *  `units()` (R19.5, calc): resolves to the unit catalogue [{symbol, name, category}] for suggestions.
+     *  R19.6: `evaluate` may answer `uses` (the document variables the block reads), shown as buttons calling
+     *  `onVariable(name)`; a template may be {atEnd} (a new last line) or {action, pressed} (writes nothing). */
+    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null, units = null,
+      onVariable = null } = {}) {
       if (openPanel && openPanel !== close) openPanel();
       close();
       openPanel = close;
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate, units };
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate, units,
+        onVariable };
       del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];
@@ -463,11 +482,24 @@ export function initSide(parent, { onNote = () => {} } = {}) {
         button.textContent = t.label;
         button.title = t.title || `Insert: ${t.label}`;
         button.setAttribute("aria-label", t.title || t.label);
+        if (t.pressed) button.setAttribute("aria-pressed", String(Boolean(t.pressed())));
         button.addEventListener("mousedown", (e) => e.preventDefault());
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
+          if (t.action) { // R19.6: a tool that writes nothing here (e.g. show calc in the page)
+            await t.action();
+            if (t.pressed) button.setAttribute("aria-pressed", String(Boolean(t.pressed())));
+            input.focus();
+            return;
+          }
           if (t.replace) {
             input.focus();
             input.select();
+          }
+          if (t.atEnd) { // R19.6: a new last line
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+            insert(input.value === "" || input.value.endsWith("\n") ? t.text : `\n${t.text}`);
+            return;
           }
           insert(t.text);
         });

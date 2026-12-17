@@ -183,7 +183,8 @@ function showRightTab(tab, { remember = true } = {}) {
 
 function toggleData() {
   if (visibleTab() === null) {
-    if (currentPath !== null) showRightTab("versions", { remember: false }); // R12.3: the only tab this document has
+    // R18.6: a document with no outline and no data (a new one) opens its Properties, to add metadata
+    if (currentPath !== null) showRightTab("properties", { remember: false });
     return;
   }
   dataShown = !dataShown;

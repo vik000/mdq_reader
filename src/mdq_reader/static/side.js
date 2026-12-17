@@ -102,12 +102,18 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   cancel.type = "button";
   cancel.textContent = "Cancel";
   cancel.title = "Close without changing the document (Esc)";
+  const del = document.createElement("button"); // R17.12: an existing block can be deleted from here
+  del.type = "button";
+  del.className = "danger side-delete";
+  del.textContent = "Delete block";
+  del.title = "Delete this block from the document";
+  del.hidden = true;
   const done = document.createElement("button");
   done.type = "button";
   done.className = "primary";
   done.textContent = "Done";
   done.title = "Write this block into the document (Cmd+Enter)";
-  foot.append(hint, cancel, done);
+  foot.append(del, hint, cancel, done);
   panel.append(head, body, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
 
   let current = null; // {kind, info, onDone(lines) -> string|null, onClose()}
@@ -234,6 +240,16 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   });
   done.addEventListener("click", finish);
   cancel.addEventListener("click", close);
+  del.addEventListener("click", () => { // R17.12
+    if (!current?.onDelete) return;
+    const why = current.onDelete();
+    if (why) {
+      error.textContent = why;
+      error.hidden = false;
+      return;
+    }
+    close();
+  });
   panel.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -252,10 +268,12 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   return {
     /** Open the panel for a block: `shape` is sideKind's answer (or a new block's); `onDone(lines)` writes them and
      *  answers null, or why it could not; `onClose()` runs when the panel closes either way. `templates`: optional
-     *  [{label, text}] put in the source (R17.2, R17.3). */
-    open(shape, { onDone, onClose, templates = [] } = {}) {
+     *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
+     *  block and answers null, or why it could not. */
+    open(shape, { onDone, onClose, onDelete = null, templates = [] } = {}) {
       close();
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose };
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete };
+      del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];
       lang.hidden = shape.kind === "maths";

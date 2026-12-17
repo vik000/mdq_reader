@@ -138,6 +138,8 @@ def test_insert_columns_and_drag_blocks_between_them(serve, open_page, project):
     menu = surface.get_by_role("listbox", name="Insert a block")
     expect(menu.get_by_role("option")).to_have_count(3)
     menu.get_by_role("option", name="Columns (3)").click()
+    # R17.8 (edited on purpose): wait for the new text box; keys typed before it opens are lost (Victor's Mac)
+    expect(surface.locator('[data-name="columns"] textarea.block-input')).to_be_focused()
     surface.locator("textarea.block-input").type("First")
     surface.locator("textarea.block-input").press("Escape")
     expect(surface.locator('[data-name="columns"]')).to_have_count(2)

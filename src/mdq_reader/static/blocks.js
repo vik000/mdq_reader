@@ -26,13 +26,28 @@
 // R16.5: hovering a heading shows its section (it and the blocks up to the next heading of its level or higher); the
 // heading's bar splits the section into columns or back, moves it up or down, collapses it into a toggle or copies a
 // link to it. The page bar (top of the surface) lays the whole body out in 1, 2 or 3 columns.
-import { blocks, copyFile, tree } from "./api.js";
+// R17.1: code, maths and diagram blocks open in the side editor (static/side.js) instead of a text box: source and a
+// live preview; Done writes the block as one change, Esc writes nothing. A new one from the menu is added on Done.
+// R17.2: maths templates in the side editor; "$$" typed alone in a text box makes a display formula; "$x$" in the
+// toolbar wraps the selection as inline maths.
+// R17.3: /diagram offers flowchart, sequence and state templates; the side editor's buttons start again from one.
+// R17.4: Add a footnote (¹) in the text box's toolbar puts [^n] at the cursor and its note at the end of the document, as
+// one change. A footnote number on the surface opens its note in a popover (edit it there); a number deleted while
+// its note stays offers to delete the note.
+// R17.5: "[@" in a text box, or /cite, opens the citation picker over the document's bibliography (searched by
+// author, title, year or key) with a locator field; a citation on the surface shows its entry, or that its key is
+// not in the bibliography.
+// R17.6: /embed (or "![[" typed) picks a document, then a heading, and writes ![[doc#Heading]]; an embed is a
+// read-only card (Open, Change heading, Unembed: the exact text copied in). /toc writes [[toc]], a card listing the
+// document's headings.
+import { bibliography, blocks, copyFile, embedded, tree } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
   unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
-import { enhance } from "./rich.js";
+import { enhance, typesetMaths } from "./rich.js";
+import { initSide, sideKind } from "./side.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
 /** The files the surface can show: documents (Markdown). Data files are edited in Source. */
@@ -48,7 +63,9 @@ const TOOLS = [
   { label: "I", name: "Italic (Cmd+I)", run: (t) => wrap(t, "*") },
   { label: "</>", name: "Code (Cmd+E)", run: (t) => wrap(t, "`") },
   { label: "==", name: "Highlight (Cmd+Shift+H)", run: (t) => highlight(t) }, // R16.2
+  { label: "$x$", name: "Inline maths ($...$)", run: (t) => inlineMaths(t) }, // R17.2
   { label: "Link", name: "Link (Cmd+K)", run: null }, // R15.7: the link menu
+  { label: "¹", name: "Add a footnote", run: null, special: "footnote" }, // R17.4
   { label: "H1", name: "Heading 1", run: (t) => heading(t, 1) },
   { label: "H2", name: "Heading 2", run: (t) => heading(t, 2) },
   { label: "H3", name: "Heading 3", run: (t) => heading(t, 3) },
@@ -89,6 +106,17 @@ function rangeText(t, text, from = t.selectionStart, to = t.selectionEnd, mode =
 
 // Cmd (Ctrl) + key in the text box
 const SHORTCUTS = { b: (t) => wrap(t, "**"), i: (t) => wrap(t, "*"), e: (t) => wrap(t, "`") };
+
+/** R17.2: the selection as inline maths (`$...$`), or `$x$` with the x selected when nothing is. */
+function inlineMaths(t) {
+  if (t.selectionStart !== t.selectionEnd) {
+    wrap(t, "$");
+    return;
+  }
+  const at = t.selectionStart;
+  rangeText(t, "$x$", at, at, "end");
+  t.setSelectionRange(at + 1, at + 2);
+}
 
 /** Put `mark` around the selection (or take it away if it is there already). */
 function wrap(t, mark) {
@@ -225,6 +253,14 @@ function continueLine(t) {
 }
 
 // R15.4: what can be inserted. `text` is the block's Markdown; "§" marks where the cursor goes (else at the end).
+// R17.3: Mermaid templates (/diagram, and the side editor's buttons): small, valid, and plain (no click handlers,
+// links or styling, which the reader's Mermaid set-up would refuse anyway)
+export const DIAGRAMS = {
+  flowchart: "flowchart LR\n  start([Start]) --> check{Ready?}\n  check -- yes --> done[Done]\n  check -- no --> fix[Fix it]\n  fix --> check",
+  sequence: "sequenceDiagram\n  participant A as Alice\n  participant B as Bob\n  A->>B: Hello\n  B-->>A: Hi",
+  state: "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Review\n  Review --> Draft: changes\n  Review --> Done\n  Done --> [*]",
+};
+
 const INSERTS = [
   { label: "Text", keys: "text paragraph p", text: "" },
   { label: "Heading 1", keys: "h1 heading title", text: "# " },
@@ -237,7 +273,9 @@ const INSERTS = [
   { label: "Callout", keys: "callout note tip warning", text: "> [!NOTE]\n> " },
   { label: "Code", keys: "code fence", text: "```\n§\n```" },
   { label: "Maths", keys: "maths math formula latex", text: "$$\n§\n$$" },
-  { label: "Diagram", keys: "diagram mermaid chart", text: "```mermaid\nflowchart LR\n  A§ --> B\n```" },
+  { label: "Diagram: flowchart", keys: "diagram mermaid chart flowchart flow", text: "```mermaid\n§" + DIAGRAMS.flowchart + "\n```" }, // R17.3
+  { label: "Diagram: sequence", keys: "diagram mermaid sequence", text: "```mermaid\n§" + DIAGRAMS.sequence + "\n```" },
+  { label: "Diagram: state", keys: "diagram mermaid state", text: "```mermaid\n§" + DIAGRAMS.state + "\n```" },
   { label: "Calculation", keys: "calc calculation", text: "```calc\n§\n```" },
   { label: "Table", keys: "table grid", text: "| Column | Column |\n| --- | --- |\n| § |  |" },
   { label: "Toggle (details)", keys: "toggle details fold", text: ":::details {title=\"Details\"}\n§\n:::" },
@@ -245,7 +283,111 @@ const INSERTS = [
   { label: "Columns (3)", keys: "columns layout three 3", text: columnsText(3) },
   { label: "Columns (4)", keys: "columns layout four 4", text: columnsText(4) },
   { label: "Divider", keys: "divider hr rule line", text: "---" },
+  { label: "Citation", keys: "cite citation reference bibliography source", text: "[@§]" }, // R17.5
+  { label: "Embed", keys: "embed transclude include section", text: "![[§" }, // R17.6: then the document menu
+  { label: "Contents (TOC)", keys: "toc contents index", text: "[[toc]]" }, // not "table": /tab picks Table
 ];
+
+// R17.2: maths templates, put at the cursor of the side editor ("§": where the cursor goes)
+export const MATHS_TEMPLATES = [
+  { label: "a/b", title: "Fraction", text: "\\frac{§}{b}" },
+  { label: "√", title: "Square root", text: "\\sqrt{§}" },
+  { label: "xⁿ", title: "Power", text: "x^{§}" },
+  { label: "Σ", title: "Sum", text: "\\sum_{i=1}^{n} §" },
+  { label: "∫", title: "Integral", text: "\\int_{a}^{b} § \\,dx" },
+  { label: "lim", title: "Limit", text: "\\lim_{x \\to \\infty} §" },
+  { label: "( )", title: "Matrix", text: "\\begin{pmatrix} § & b \\\\ c & d \\end{pmatrix}" },
+  { label: "{", title: "Cases", text: "\\begin{cases} § & x \\ge 0 \\\\ -x & x < 0 \\end{cases}" },
+  { label: "≈", title: "Aligned equations", text: "\\begin{aligned} a &= § \\\\ b &= c \\end{aligned}" },
+];
+
+// --- R17.4 footnotes: ids, references and notes in a text --------------------------------------------------------
+
+const NOTE_LINE = /^ {0,3}\[\^([^\]\s]{1,100})\]:/;
+const REF = /\[\^([^\]\s]{1,100})\](?!:)/g;
+
+/** The ids referenced as `[^id]` in `text` (not the definitions). */
+export function footnoteRefs(text) {
+  return new Set([...text.matchAll(REF)].map((m) => m[1]));
+}
+
+/** The ids with a note (`[^id]: ...` at the start of a line) in `text`. */
+export function footnoteNotes(text) {
+  return new Set(text.split("\n").map((l) => NOTE_LINE.exec(l)?.[1]).filter(Boolean));
+}
+
+/** The next free numeric footnote id: one more than the largest number used as an id (1 when there is none). */
+export function nextFootnote(text) {
+  let top = 0;
+  for (const m of text.matchAll(/\[\^(\d{1,9})\]/g)) top = Math.max(top, parseInt(m[1], 10));
+  return String(top + 1);
+}
+
+/** The lines (0-based, inclusive) of note `id` in `lines`: its `[^id]:` line and the lines that continue it (up to a
+ *  blank line or the next note), or null. */
+export function noteRange(lines, id) {
+  const start = lines.findIndex((l) => NOTE_LINE.exec(l)?.[1] === id);
+  if (start < 0) return null;
+  let end = start;
+  while (end + 1 < lines.length && lines[end + 1].trim() !== "" && !NOTE_LINE.test(lines[end + 1])) end += 1;
+  return { start, end };
+}
+
+/** A note's lines for its Markdown `text` (continuation lines indented four spaces, as notes are written). */
+export function noteLines(id, text) {
+  const parts = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  if (parts.some((l) => l.trim() === "")) return { error: "A blank line would end the note: remove it" };
+  return { lines: [`[^${id}]: ${parts[0]}`.trimEnd(), ...parts.slice(1).map((l) => `    ${l}`)] };
+}
+
+// --- R17.5 citations --------------------------------------------------------------------------------------------
+
+const CITE = /\[@([^\]\s,;]{1,200})(?:\s*,\s*([^\]\n]{0,200}))?\]/g;
+
+/** The entries matching `query` (every word in the key, label, authors, title or year), at most 50. */
+export function citeMatches(entries, query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (e) => [e.key, e.label, e.year || "", e.title || "", e.container || "",
+    ...e.authors.map(([f, g]) => `${f} ${g}`)].join(" ").toLowerCase();
+  return entries.filter((e) => words.every((w) => hay(e).includes(w))).slice(0, 50);
+}
+
+/** `[@key]`, or `[@key, locator]` (a locator loses brackets and line breaks, which would end the citation). */
+export function citation(key, locator = "") {
+  const loc = locator.replace(/[\[\]\r\n]/g, " ").replace(/\s+/g, " ").trim();
+  return loc ? `[@${key}, ${loc}]` : `[@${key}]`;
+}
+
+/** How an entry is listed: "Knuth 1984 · Literate Programming". */
+export function citeLabel(e) {
+  return `${e.label || e.key} ${e.year || "n.d."}${e.title ? ` · ${e.title}` : ""}`;
+}
+
+// --- R17.6 embeds ------------------------------------------------------------------------------------------------
+
+/** The root-relative path of `target` (as written in document `from`: relative to its folder), or null when it
+ *  leaves the project. */
+export function resolvePath(from, target) {
+  const parts = folderOf(from) ? folderOf(from).split("/") : [];
+  for (const part of target.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (!parts.length) return null;
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.join("/") || null;
+}
+
+/** `doc.md#Heading` as written in an embed: {file, heading (null: the whole document)}. */
+export function embedTarget(target) {
+  const at = target.indexOf("#");
+  const file = (at < 0 ? target : target.slice(0, at)).split("|")[0].trim();
+  const heading = at < 0 ? null : target.slice(at + 1).split("|")[0].trim() || null;
+  return { file, heading };
+}
 
 function matching(query) {
   const q = query.trim().toLowerCase();
@@ -378,6 +520,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
   let typeInside = null; // R16.10: the first line of a toggle or columns just inserted: typed in once it is drawn
   host.tabIndex = 0;
+  const side = initSide(document.body, { onNote }); // R17.1: above the panes (closed when the surface is cleared)
 
   function fit(input) {
     input.style.height = "auto"; // CSSOM, which the CSP allows
@@ -395,9 +538,58 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const end = int(el.dataset.end);
     const lines = [];
     for (let n = start; n <= end; n++) lines.push(editor.line(n));
+    const shape = sideKind(lines); // R17.1: code, maths and diagrams are edited in the side editor
+    if (shape) {
+      openSide(el, shape, { start, end, before: lines });
+      return;
+    }
     openBox(el, { value: lines.join("\n"), start, end });
     const at = shown ? placeOf(active.input.value, shown.words, shown.n) : -1;
     if (at >= 0) active.input.setSelectionRange(at, at + shown.words.length);
+  }
+
+  /** R17.1: edit a code-like block in the side editor. `el`, `start`..`end`, `before` (its lines when opened): an
+   *  existing block; or `after` (a line): a new block, added after that line when the editor is done. */
+  function openSide(el, shape, { start = null, end = null, before = null, after = null, templates } = {}) {
+    if (!writable()) return;
+    if (el) select(el, { scroll: false });
+    for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
+    el?.classList.add("side-editing");
+    side.open(shape, {
+      templates: templates ?? templatesFor(shape),
+      onDone(lines) {
+        if (!writable()) return "This file is read-only: it cannot be changed here";
+        if (start === null) {
+          let place = Math.min(after ?? lastLine(), editor.lineCount());
+          while (place > 0 && blank(editor.line(place))) place -= 1; // after the text, not after blank lines
+          const at = insertAfter(place, lines, { typing: false });
+          if (at === null) return "This file is read-only: it cannot be changed here";
+          selectedLine = at;
+          onChanged();
+          return null;
+        }
+        const now = [];
+        for (let n = start; n <= end; n++) now.push(editor.line(n));
+        if (now.join("\n") !== before.join("\n")) {
+          return "The block changed in the meantime: nothing was written. Copy your text, then open the block again";
+        }
+        edit(start, end, lines, start);
+        return null;
+      },
+      onClose() {
+        for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
+      },
+    });
+  }
+
+  /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */
+  function templatesFor(shape) {
+    if (shape.kind === "maths") return MATHS_TEMPLATES;
+    if (shape.kind === "diagram") { // R17.3: a template replaces the source
+      return Object.entries(DIAGRAMS).map(([name, text]) => ({ label: name[0].toUpperCase() + name.slice(1),
+        title: `Start again from a ${name} diagram`, text, replace: true }));
+    }
+    return [];
   }
 
   function writable() {
@@ -410,6 +602,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
    *  element it is shown after (null: at the end of the surface). */
   function openNew(after, before, text, { into = null } = {}) {
     if (!writable()) return;
+    const shape = sideKind(text.replace("§", "").split("\n")); // R17.1: added when the side editor is done
+    if (shape) {
+      closeText();
+      openSide(null, shape, { after });
+      return;
+    }
     closeText({ redraw: false });
     select(null);
     const el = document.createElement("div");
@@ -475,6 +673,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         // R16.2: the second click of a double click that opened this box lands where the toolbar now is: not a press
         if (e.detail > 1) return;
         input.focus();
+        if (tool.special === "footnote") {
+          addFootnote(input);
+          return;
+        }
         if (!tool.run) {
           linkMenu({ web: true });
           return;
@@ -490,7 +692,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     }
     el.classList.add("typing");
     el.replaceChildren(bar, input);
-    active = { el, input, start, end, after };
+    active = { el, input, start, end, after, notes: editor ? footnoteRefs(allLines().join("\n")) : null };
     fit(input);
     input.focus();
     const at = caret < 0 ? input.value.length : caret;
@@ -527,9 +729,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
   }
 
+  let pendingPath = null; // R17.6: the document whose blocks are being drawn
+  let quiet = false; // R17.4: a change made with others in one step (addFootnote)
+
   /** Each change of the text box goes to the editor (its lines replace the block's lines). */
   function typed() {
-    if (!active) return;
+    if (!active || quiet) return;
     const lines = active.input.value.split("\n");
     if (active.start === null) { // R15.4: a new block, added to the file with its first text
       if (active.input.value === "") return;
@@ -547,15 +752,15 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** Put `lines` in the file after line `after`, one blank line from the blocks around them. Returns their first
    *  line, or null (read-only). An empty file (blank lines only) becomes them. */
-  function insertAfter(after, lines) {
+  function insertAfter(after, lines, { typing = true } = {}) {
     const count = editor.lineCount();
     let empty = true;
     for (let n = 1; n <= count && empty; n++) empty = blank(editor.line(n));
-    if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing: true }) ? 1 : null;
+    if (empty) return editor.replaceLines(1, count, [...lines, ""], { typing }) ? 1 : null;
     // R16.3: no blank line is needed beside a container's fence
     const lead = after >= 1 && !blank(editor.line(after)) && !fence(editor.line(after)) ? [""] : [];
     const tail = after < count && !blank(editor.line(after + 1)) && !fence(editor.line(after + 1)) ? [""] : [];
-    const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing: true });
+    const ok = editor.replaceLines(after + 1, after, [...lead, ...lines, ...tail], { typing });
     return ok ? after + 1 + lead.length : null;
   }
 
@@ -563,6 +768,230 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   function lastLine() {
     for (let n = editor.lineCount(); n >= 1; n--) if (!blank(editor.line(n))) return n;
     return 0;
+  }
+
+  // --- R17.4 footnotes --------------------------------------------------------------------------------------
+
+  /** Footnote (¹) in a text box: `[^n]` after the selection, and `[^n]: ` at the end of the document, in ONE change
+   *  (with the block's text as typed so far: a new block is put in the file in the same change). */
+  function addFootnote(t) {
+    if (!active || active.input !== t || !writable()) return;
+    const id = nextFootnote(`${allLines().join("\n")}\n${t.value}`);
+    const at = t.selectionEnd;
+    // right after a "]" (a citation, a link), "[x][^n]" would read as a reference link to mdq: a space keeps them apart
+    const pad = at > 0 && t.value[at - 1] === "]" ? " " : "";
+    quiet = true; // the text box's input event must not write the number on its own: it goes with the note
+    try {
+      rangeText(t, `${pad}[^${id}]`, at, at, "end");
+    } finally {
+      quiet = false;
+    }
+    const box = t.value.split("\n");
+    const lines = allLines();
+    let start = active.start;
+    if (start === null) { // a new block: where insertAfter would put it
+      const after = Math.min(active.after ?? lastLine(), lines.length);
+      const lead = after >= 1 && !blank(lines[after - 1]) && !fence(lines[after - 1]) ? [""] : [];
+      const tail = after < lines.length && !blank(lines[after]) && !fence(lines[after]) ? [""] : [];
+      lines.splice(after, 0, ...lead, ...box, ...tail);
+      start = after + 1 + lead.length;
+    } else {
+      lines.splice(start - 1, active.end - start + 1, ...box);
+    }
+    while (lines.length && blank(lines[lines.length - 1])) lines.pop();
+    lines.push("", `[^${id}]:`, "");
+    if (!editor.replaceLines(1, editor.lineCount(), lines)) return;
+    active.start = start;
+    active.end = start + box.length - 1;
+    active.notes = footnoteRefs(lines.join("\n")); // R17.4: what the number offer compares with
+    fit(t);
+    onNote(`Footnote ${id} added; its note is at the end of the document (click the number to write it)`);
+  }
+
+  /** The `[^id]` references in a block's rendered text become footnote numbers (buttons that open the note). Text in
+   *  code and maths stays as it is. */
+  function markRefs(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node.parentElement?.closest("code, pre, .mdq-math, .katex, .fn-ref")
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.data.includes("[^")) found.push(node);
+    for (const node of found) {
+      const parts = [];
+      let last = 0;
+      for (const m of node.data.matchAll(REF)) {
+        parts.push(document.createTextNode(node.data.slice(last, m.index)));
+        const sup = document.createElement("sup");
+        sup.className = "fn-ref";
+        sup.dataset.fn = m[1];
+        sup.textContent = m[1];
+        sup.tabIndex = 0;
+        sup.setAttribute("role", "button");
+        sup.setAttribute("aria-label", `Footnote ${m[1]}`);
+        sup.title = "Show the note";
+        parts.push(sup);
+        last = m.index + m[0].length;
+      }
+      if (!parts.length) continue;
+      parts.push(document.createTextNode(node.data.slice(last)));
+      node.replaceWith(...parts);
+    }
+  }
+
+  let popover = null;
+
+  function closePopover() {
+    popover?.remove();
+    popover = null;
+  }
+
+  /** The note of footnote `id` in a popover under its number `ref`: its text to edit (Save writes it, one change),
+   *  Go to note, or Add note when the document has none. */
+  function showNote(id, ref) {
+    closePopover();
+    const lines = allLines();
+    const range = noteRange(lines, id);
+    const pop = document.createElement("div");
+    pop.className = "fn-popover";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", `Footnote ${id}`);
+    const head = document.createElement("strong");
+    head.textContent = `Footnote ${id}`;
+    pop.append(head);
+    const buttons = document.createElement("div");
+    buttons.className = "fn-buttons";
+    const button = (label, act) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        act();
+      });
+      buttons.append(b);
+      return b;
+    };
+    if (range) {
+      const text = lines.slice(range.start, range.end + 1)
+        .map((l, i) => (i === 0 ? l.replace(NOTE_LINE, "").replace(/^[ \t]/, "") : l.replace(/^ {1,4}|^\t/, "")))
+        .join("\n");
+      const input = document.createElement("textarea");
+      input.className = "fn-input";
+      input.value = text;
+      input.rows = Math.min(6, Math.max(2, text.split("\n").length));
+      input.setAttribute("aria-label", `Note of footnote ${id}`);
+      const keep = () => {
+        const shape = noteLines(id, input.value);
+        if (shape.error) {
+          onNote(shape.error);
+          return;
+        }
+        const now = noteRange(allLines(), id);
+        if (!now) return;
+        closePopover();
+        if (shape.lines.join("\n") !== lines.slice(now.start, now.end + 1).join("\n")) {
+          edit(now.start + 1, now.end + 1, shape.lines, selectedLine ?? now.start + 1);
+        }
+        host.focus();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          keep();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          closePopover();
+          host.focus();
+        }
+      });
+      pop.append(input);
+      button("Save", keep);
+      button("Go to note", () => {
+        closePopover();
+        const note = host.querySelector(`.fn-note[data-start="${range.start + 1}"]`);
+        if (note) {
+          select(note.closest("[data-mdq-block]"));
+          note.scrollIntoView({ block: "nearest" });
+        }
+      });
+      if (!writable()) input.readOnly = true;
+      setTimeout(() => input.focus(), 0);
+    } else {
+      const none = document.createElement("p");
+      none.textContent = `This document has no note [^${id}].`;
+      pop.append(none);
+      button("Add note", () => {
+        closePopover();
+        if (!writable()) return;
+        const all = allLines();
+        while (all.length && blank(all[all.length - 1])) all.pop();
+        all.push("", `[^${id}]:`, "");
+        edit(1, editor.lineCount(), all, selectedLine ?? 1);
+      });
+    }
+    button("Close", () => {
+      closePopover();
+      host.focus();
+    });
+    pop.append(buttons);
+    pop.addEventListener("click", (e) => e.stopPropagation());
+    document.body.append(pop); // above the panes, like the side editor
+    const box = ref.getBoundingClientRect();
+    pop.style.top = `${Math.round(box.bottom + 6)}px`; // CSSOM, which the CSP allows
+    pop.style.left = `${Math.round(Math.max(8, Math.min(box.left - 20, window.innerWidth - 340)))}px`;
+    popover = pop;
+  }
+
+  let offer = null;
+
+  function closeOffer() {
+    offer?.remove();
+    offer = null;
+  }
+
+  /** After a change that may have deleted footnote numbers: for a number that was in `before`, is gone now, and
+   *  whose note is still in the document, offer to delete the note too (nothing is deleted without asking). */
+  function offerOrphans(before) {
+    if (!before || !editor) return;
+    const now = allLines().join("\n");
+    const refs = footnoteRefs(now);
+    const notes = footnoteNotes(now);
+    const gone = [...before].filter((id) => !refs.has(id) && notes.has(id));
+    if (!gone.length) return;
+    closeOffer();
+    const bar = document.createElement("div");
+    bar.className = "fn-offer";
+    bar.setAttribute("role", "alert");
+    const text = document.createElement("span");
+    text.textContent = gone.length === 1
+      ? `Footnote ${gone[0]} is no longer used. Delete its note too?`
+      : `Footnotes ${gone.join(", ")} are no longer used. Delete their notes too?`;
+    const yes = document.createElement("button");
+    yes.type = "button";
+    yes.textContent = gone.length === 1 ? "Delete note" : "Delete notes";
+    yes.addEventListener("click", () => {
+      closeOffer();
+      if (!writable()) return;
+      let lines = allLines();
+      for (const id of gone) {
+        const range = noteRange(lines, id);
+        if (!range) continue;
+        let { start, end } = range;
+        if (end + 1 < lines.length - 1 && blank(lines[end + 1])) end += 1; // not the file's last (empty) line
+        else if (start > 0 && blank(lines[start - 1])) start -= 1;
+        lines = [...lines.slice(0, start), ...lines.slice(end + 1)];
+      }
+      edit(1, editor.lineCount(), lines, selectedLine ?? 1);
+    });
+    const no = document.createElement("button");
+    no.type = "button";
+    no.textContent = "Keep";
+    no.addEventListener("click", closeOffer);
+    bar.append(text, yes, no);
+    host.before(bar);
+    offer = bar;
   }
 
   // --- R15.5 move, nest, turn into, tick ---------------------------------------------------------------------
@@ -656,7 +1085,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       { label: "Delete", act: () => remove(el) },
     ];
     if (!el.classList.contains("kind-container") && !el.classList.contains("kind-front_matter")
-      && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")) { // R16.1: its own bar
+      && !el.classList.contains("kind-code_fence") && !el.classList.contains("kind-callout")
+      && !el.classList.contains("kind-footnote") && !el.classList.contains("kind-embed") && !el.classList.contains("kind-toc")) { // R16.1: its own bar
       for (const item of TURN_INTO) items.push({ label: `Turn into ${item.label.toLowerCase()}`, act: () => turnInto(el, item) });
     }
     // R16.7: the layout tools in the menu too (the bars only show on hover)
@@ -1342,7 +1772,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   }
 
   function moveMenu(step) {
-    const options = [...menu.el.children];
+    const options = [...menu.el.querySelectorAll('[role="option"]')]; // R17.5: the citation picker has a footer
     options[menu.index].removeAttribute("aria-selected");
     menu.index = (menu.index + step + options.length) % options.length;
     options[menu.index].setAttribute("aria-selected", "true");
@@ -1376,8 +1806,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const t = active.input;
     const before = t.value.slice(0, t.selectionStart);
     const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
+    const cite = t.selectionStart === t.selectionEnd && /\[@([^\]\n\[]{0,80})$/.exec(before); // R17.5
     if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
-    else slash();
+    else if (cite) citeMenu({ query: cite[1], from: t.selectionStart - cite[0].length });
+    else if (!dollars()) slash();
   }
 
   /** R15.7 the link menu: the project's documents (filtered by `query`), and with Cmd+K a web address. A pick
@@ -1407,18 +1839,282 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const start = from ?? t.selectionStart;
     const end = t.selectionEnd;
     const label = from === null ? t.value.slice(start, end) : "";
+    const embed = from !== null && from > 0 && t.value[from - 1] === "!"; // R17.6: "![[": a document, then a heading
     showMenu(t, items, (item) => {
       if (active !== box) return;
       t.focus();
       t.setSelectionRange(start, end);
       if (item.web) {
         link(t);
+      } else if (embed) {
+        headingMenu(box, item.path, relativePath(doc, item.path), start, t.selectionEnd);
+        return;
       } else {
         const rel = relativePath(doc, item.path);
         rangeText(t, `[[${rel}${label ? `|${label}` : ""}]]`, start, end, "end");
       }
       typed();
-    }, { slash: true, label: "Link to" });
+    }, { slash: true, label: embed ? "Embed" : "Link to" });
+  }
+
+  /** R17.2: "$$" typed alone in a text box: the box goes and a display formula is made in the side editor. */
+  function dollars() {
+    if (!active || active.input.value.trim() !== "$$") return false;
+    active.input.value = "";
+    typed();
+    const after = closeText();
+    openSide(null, { kind: "maths", info: "", body: "" }, { after });
+    return true;
+  }
+
+  /** R17.6: the headings of document `path` (and "Whole document"); a pick writes `[[rel#Heading]]` over
+   *  `from`..`to` (after the "!" typed). */
+  async function headingMenu(box, path, rel, from, to) {
+    let answer;
+    try {
+      answer = await embedded(path);
+    } catch (err) {
+      onNote(`Cannot read ${path}: ${err.message}`);
+      return;
+    }
+    if (active !== box) return;
+    const items = [{ label: "Whole document", heading: null },
+      ...answer.headings.map((h) => ({ label: `${"  ".repeat(h.level - 1)}${h.title}`, heading: h.title }))];
+    const t = box.input;
+    showMenu(t, items, (item) => {
+      if (active !== box) return;
+      t.focus();
+      let end = Math.max(to, t.selectionEnd);
+      if (t.value.slice(end, end + 2) === "]]") end += 2;
+      rangeText(t, `[[${rel}${item.heading ? `#${item.heading}` : ""}]]`, from, end, "end");
+      typed();
+    }, { slash: true, label: "Embed which part" });
+  }
+
+  /** R17.6: an embed's card: what it shows (read-only, from the embedded document), Open, Change heading and
+   *  Unembed. Filled when the embedded text arrives. */
+  function embedCard(el, target) {
+    const { file, heading } = embedTarget(target);
+    const doc = host.dataset.shown || pendingPath || "";
+    const path = resolvePath(doc, file);
+    const card = document.createElement("div");
+    card.className = "embed-card";
+    const head = document.createElement("div");
+    head.className = "embed-head";
+    const what = document.createElement("span");
+    what.className = "embed-title";
+    what.textContent = `Embedded: ${file}${heading ? ` › ${heading}` : ""}`;
+    head.append(what);
+    const body = document.createElement("div");
+    body.className = "embed-body";
+    body.textContent = "Loading…";
+    card.append(head, body);
+    el.append(card);
+    let answer = null;
+    const button = (label, name, act) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        act(b);
+      });
+      b.addEventListener("dblclick", (e) => e.stopPropagation());
+      head.append(b);
+      return b;
+    };
+    button("Open", "Open the embedded document", () => {
+      if (!path) return;
+      const anchor = document.createElement("a");
+      const slug = answer?.headings.find((h) => h.title === heading)?.anchor;
+      anchor.setAttribute("href", `/view/${encodeURIComponent(path)}${slug ? `#${slug}` : ""}`);
+      onFollow(anchor);
+    });
+    button("Change heading", "Embed another heading of this document", (b) => {
+      if (!answer || !writable()) return;
+      const items = [{ label: "Whole document", heading: null },
+        ...answer.headings.map((h) => ({ label: `${"  ".repeat(h.level - 1)}${h.title}`, heading: h.title }))];
+      select(el, { scroll: false });
+      showMenu(b, items, (item) => {
+        edit(int(el.dataset.start), int(el.dataset.end), [`![[${file}${item.heading ? `#${item.heading}` : ""}]]`],
+          int(el.dataset.start));
+      }, { label: "Embed which part" });
+    });
+    button("Unembed", "Put the embedded text here instead (a copy)", () => {
+      if (!answer || answer.text === null || !writable()) return;
+      edit(int(el.dataset.start), int(el.dataset.end), answer.text.split("\n"), int(el.dataset.start));
+      onNote(folderOf(path || "") === folderOf(doc) ? `Copied in from ${path}`
+        : `Copied in from ${path}: its links and images are still written relative to ${folderOf(path || "") || "the project's folder"}`);
+    });
+    if (!path) {
+      body.textContent = `${file} is outside the project`;
+      card.classList.add("missing");
+      return;
+    }
+    embedded(path, heading).then((got) => {
+      answer = got;
+      if (got.problem || got.html === null) {
+        body.textContent = got.problem ? got.problem.message : "Nothing to show";
+        card.classList.add("missing");
+        return;
+      }
+      body.innerHTML = got.html; // rendered and sanitised by the server, as every block
+      typesetMaths(body);
+    }).catch((err) => {
+      body.textContent = `Cannot show it: ${err.message}`;
+      card.classList.add("missing");
+    });
+  }
+
+  /** R17.6: a [[toc]] block lists the headings of this file (the document adds imported ones when it is compiled). */
+  function fillTocs() {
+    const tocs = host.querySelectorAll(".kind-toc .toc-list");
+    if (!tocs.length) return;
+    const heads = [...host.querySelectorAll(".kind-heading")].map((el) => el.querySelector("h1, h2, h3, h4, h5, h6"))
+      .filter(Boolean);
+    for (const list of tocs) {
+      list.replaceChildren();
+      for (const h of heads) {
+        const li = document.createElement("li");
+        li.textContent = h.textContent.trim();
+        li.dataset.level = h.tagName.slice(1);
+        li.style.marginLeft = `${(parseInt(h.tagName.slice(1), 10) - 1) * 1.1}em`; // CSSOM, which the CSP allows
+        list.append(li);
+      }
+      if (!heads.length) {
+        const li = document.createElement("li");
+        li.textContent = "No headings yet";
+        list.append(li);
+      }
+    }
+  }
+
+  /** R17.5 the citation picker: the document's bibliography filtered by what follows "[@" (`query`; after a comma,
+   *  the locator), and a locator field. A pick replaces `from`..cursor (and a "]" right after it) with the citation. */
+  let citeRequest = 0;
+  let citeCache = null; // {key: the text it was read for, answer}
+  async function citeEntries() {
+    const path = host.dataset.shown || "";
+    const text = allLines().join("\n");
+    const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1;
+    const key = `${path}\n${end > 0 ? text.slice(0, end) : ""}`; // only the front matter can change it here
+    if (citeCache?.key === key) return citeCache.answer;
+    const answer = await bibliography(path, text);
+    citeCache = { key, answer };
+    return answer;
+  }
+
+  async function citeMenu({ query = "", from = null } = {}) {
+    if (!active) return;
+    const box = active;
+    const mine = ++citeRequest;
+    let answer;
+    try {
+      answer = await citeEntries();
+    } catch (err) {
+      answer = { entries: [], problem: { message: err.message } };
+    }
+    if (mine !== citeRequest || active !== box) return;
+    const [search, ...rest] = query.split(",");
+    const locator = rest.join(",").trim();
+    const entries = citeMatches(answer.entries, search);
+    if (!entries.length) {
+      if (menu?.slash) closeMenu();
+      if (answer.problem) onNote(`Cannot read the bibliography: ${answer.problem.message}`);
+      else if (!answer.entries.length) onNote("This document has no bibliography: add bibliography: refs.bib (or a CSL JSON file) to its front matter");
+      else onNote(`No entry in the bibliography matches "${search.trim()}"`);
+      return;
+    }
+    const t = box.input;
+    const start = from ?? t.selectionStart;
+    const pick = (entry, loc) => {
+      if (active !== box) return;
+      t.focus();
+      let end = t.selectionEnd;
+      if (t.value[end] === "]") end += 1; // the "]" the menu's "[@§]" came with
+      rangeText(t, citation(entry.key, loc), start, end, "end");
+      typed();
+    };
+    const keep = menu?.el?.classList.contains("cite-menu") ? menu.el.querySelector(".cite-locator") : null;
+    const typedLocator = keep && keep === document.activeElement ? keep.value : null;
+    showMenu(t, entries.map((e) => ({ label: citeLabel(e), entry: e })),
+      (item) => pick(item.entry, field.value), { slash: true, label: "Cite" });
+    menu.el.classList.add("cite-menu");
+    const foot = document.createElement("label");
+    foot.className = "cite-foot";
+    foot.textContent = "Locator ";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.className = "cite-locator";
+    field.maxLength = 200;
+    field.placeholder = "p. 12";
+    field.value = typedLocator ?? locator;
+    field.setAttribute("aria-label", "Locator (page, chapter…)");
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = menu;
+        closeMenu();
+        chosen?.pick(chosen.items[chosen.index]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        t.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        moveMenu(e.key === "ArrowDown" ? 1 : -1);
+      }
+    });
+    field.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (active === box && !box.el.contains(document.activeElement)
+          && !(menu && menu.el.contains(document.activeElement))) closeText();
+      }, 0);
+    });
+    foot.append(field);
+    menu.el.append(foot);
+  }
+
+  /** R17.5: citations on the surface: `[@key...]` in rendered text becomes a mark that names its entry, or says that
+   *  the key is not in the bibliography (compiling the document then fails with mdq's own problem). */
+  async function markCitations(path, text) {
+    if (!text.includes("[@")) return;
+    let answer;
+    try {
+      answer = await citeEntries();
+    } catch {
+      return;
+    }
+    if (host.dataset.shown !== path) return;
+    const known = new Map(answer.entries.map((e) => [e.key, e]));
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node.parentElement?.closest("code, pre, .mdq-math, .katex, .cite, textarea, .typing")
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.data.includes("[@")) found.push(node);
+    for (const node of found) {
+      const parts = [];
+      let last = 0;
+      for (const m of node.data.matchAll(CITE)) {
+        parts.push(document.createTextNode(node.data.slice(last, m.index)));
+        const mark = document.createElement("span");
+        const entry = known.get(m[1]);
+        mark.className = entry ? "cite" : "cite unknown";
+        mark.textContent = m[0];
+        mark.title = entry ? citeLabel(entry) : answer.problem
+          ? `Bibliography problem: ${answer.problem.message}` : `@${m[1]} is not in the bibliography`;
+        parts.push(mark);
+        last = m.index + m[0].length;
+      }
+      if (!parts.length) continue;
+      parts.push(document.createTextNode(node.data.slice(last)));
+      node.replaceWith(...parts);
+    }
   }
 
   /** "/" typed alone in a text box (maybe with a word after it): the menu, filtered by the word. */
@@ -1431,6 +2127,14 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const box = active;
     showMenu(box.input, matching(m[1]), (item) => {
       if (active !== box) return;
+      const shape = sideKind(item.text.replace("§", "").split("\n"));
+      if (shape) { // R17.1: the "/..." typed goes, the block is made in the side editor
+        box.input.value = "";
+        typed();
+        const after = closeText();
+        openSide(null, shape, { after });
+        return;
+      }
       const text = deepen(item.text, colonsInside(box.el)); // R16.3: inside a container, longer fences
       const caret = text.indexOf("§");
       box.input.value = text.replace("§", "");
@@ -1543,26 +2247,30 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   }
 
   /** Show the block typed in rendered again (the blocks are redrawn from the editor's text). An emptied block is
-   *  removed. */
+   *  removed. Returns the line a block put in its place would go after (R17.1), or null. */
   function closeText({ redraw = true } = {}) {
-    if (!active) return;
-    const { el, input, start, end } = active;
+    if (!active) return null;
+    const { el, input, start, end, after, notes: active0notes } = active;
     active = null;
     if (menu?.slash) closeMenu();
     if (start === null) { // a new block never typed in: nothing was added
       el.remove();
       if (redraw) onChanged();
-      return;
+      return after;
     }
+    let place = end;
     if (input.value.trim() === "" && editor.lineCount() >= end) {
       let from = start;
       let to = end;
       if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
       else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
       editor.replaceLines(from, to, []);
+      place = from - 1;
     }
     selectedLine = start;
+    offerOrphans(active0notes); // R17.4
     if (redraw) onChanged();
+    return place;
   }
 
   function all() {
@@ -1604,11 +2312,13 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   /** Remove the block, with one blank line beside it (so the blocks around it stay one blank line apart). */
   function remove(el) {
+    const before = footnoteRefs(allLines().join("\n")); // R17.4
     let from = int(el.dataset.start);
     let to = int(el.dataset.end);
     if (to < editor.lineCount() && blank(editor.line(to + 1))) to += 1;
     else if (from > 1 && blank(editor.line(from - 1))) from -= 1;
     edit(from, to, [], from);
+    offerOrphans(before);
   }
 
   /** A copy of the block right after it (after a blank line, unless it is in a run of lines like a list). */
@@ -1627,6 +2337,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (active && target && active.el.contains(target)) return; // in the text box or its toolbar
     if (target?.matches("input.task-list-item-checkbox")) return; // R15.5: ticked (its change event)
     if (target?.matches("input.cell-input")) return; // R15.6: typing in a cell
+    const ref = target?.closest(".fn-ref"); // R17.4: a footnote number shows its note
+    if (ref && host.contains(ref) && !(active && active.el.contains(ref))) {
+      showNote(ref.dataset.fn, ref);
+      return;
+    }
+    if (popover) closePopover();
     const cell = target?.closest(".kind-table td, .kind-table th");
     if (cell && host.contains(cell)) { // R15.6: a click picks the cell
       const table = cell.closest("[data-mdq-block]");
@@ -1670,6 +2386,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
 
   host.addEventListener("keydown", (e) => {
     if (active && e.target instanceof Node && active.el.contains(e.target)) return; // typed in the text box
+    const ref = e.target instanceof Element ? e.target.closest(".fn-ref") : null;
+    if (ref && (e.key === "Enter" || e.key === " ")) { // R17.4: a footnote number, from the keyboard
+      e.preventDefault();
+      showNote(ref.dataset.fn, ref);
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
     const el = selected();
     const blocks = all();
@@ -1729,8 +2451,38 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       const body = document.createElement("div");
       body.className = "container-body";
       el.append(label, body);
+    } else if (block.kind === "embed") { // R17.6
+      embedCard(el, block.name || "");
+    } else if (block.kind === "toc") {
+      const card = document.createElement("div");
+      card.className = "toc-card";
+      const title = document.createElement("strong");
+      title.textContent = "Table of contents";
+      const list = document.createElement("ul");
+      list.className = "toc-list";
+      card.append(title, list);
+      el.append(card);
+    } else if (block.kind === "footnote") { // R17.4: footnote notes, each with its id
+      for (const note of block.notes || []) {
+        const row = document.createElement("div");
+        row.className = "fn-note";
+        row.dataset.fn = note.id;
+        row.dataset.start = String(note.start_line);
+        row.dataset.end = String(note.end_line);
+        const label = document.createElement("span");
+        label.className = "fn-label";
+        label.textContent = note.id;
+        const text = document.createElement("div");
+        text.className = "fn-text";
+        text.innerHTML = note.html; // sanitised by the server, as every block's HTML
+        markRefs(text);
+        row.append(label, text);
+        el.append(row);
+      }
+      el.title = "Footnote notes";
     } else {
       el.innerHTML = block.html; // sanitised by the server (nh3); the page's CSP forbids inline scripts besides
+      markRefs(el); // R17.4
       if (block.kind === "paragraph" && el.firstElementChild?.tagName === "TABLE" && el.children.length === 1) {
         el.classList.add("kind-table"); // R15.6
         el.prepend(tableBar());
@@ -1781,6 +2533,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     if (host.querySelector("input.cell-input, input.toggle-title:focus")) return null; // R16.5: as above
     if (answer.problem) return `cannot show it as blocks (${answer.problem.message}): it is edited as source`;
     const made = new Map();
+    pendingPath = path; // R17.6: embeds resolve their targets from the document being drawn
     const fragment = document.createDocumentFragment();
     for (const block of answer.blocks) {
       const el = blockElement(block);
@@ -1820,9 +2573,11 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     reselect();
     showCell(); // R15.6
     typeInFramed(); // R16.10
+    fillTocs(); // R17.6
     delete host.dataset.rich;
     if (mode !== "plain") enhance(host); // maths and diagrams, as in the document view
     host.dataset.shown = path;
+    markCitations(path, text); // R17.5
     return null;
   }
 
@@ -1835,6 +2590,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     typing: () => active !== null,
     clear() {
       request++;
+      side.close(); // R17.1
+      closePopover(); // R17.4
+      closeOffer();
       selectedLine = null;
       active = null;
       menu = null;

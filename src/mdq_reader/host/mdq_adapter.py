@@ -233,6 +233,36 @@ def outline(text: str) -> tuple[tuple[OutlineBlock, ...], Diagnostic | None]:
                               tuple(b.attrs), b.parent) for b in blocks), None
 
 
+@dataclass(frozen=True)
+class Citable:
+    """R17.5: one bibliography entry a document can cite as `[@key]` (mdq's `BibEntry`)."""
+
+    key: str
+    type: str
+    authors: tuple[tuple[str, str], ...]  # (family, given)
+    et_al: bool
+    year: str | None
+    title: str | None
+    container: str | None
+    label: str  # what a citation shows before the year, e.g. "Knuth"
+
+
+def bibliography(root: str | os.PathLike[str], path: str, package: Package | None = None,
+                 text: str | None = None) -> tuple[tuple[Citable, ...], Diagnostic | None]:
+    """R17.5: the entries of the bibliographies the document declares (offline; mdq reads only metadata files and
+    the bibliographies). `text`: the document's text as it is being edited (a folder document only), so an unsaved
+    `bibliography:` counts. A missing or malformed bibliography is the problem, with no entries."""
+    entry, fs, prefix = _target(Path(root), path, package)
+    if text is not None and package is None:
+        fs = _Replaced(fs, {path: text.encode("utf-8")})
+    try:
+        found = mdq.bibliography(entry, fs)
+    except mdq.MdqError as e:
+        return (), _prefixed(_diagnostic(e), prefix)
+    return tuple(Citable(e.key, e.type, tuple(e.authors), e.et_al, e.year, e.title, e.container, e.label)
+                 for e in found), None
+
+
 def _target(root: str | os.PathLike[str], path: str, package: Package | None) -> tuple[str, object, str]:
     """(entry, mdq file system, prefix): where mdq reads `path` from. In a package, the entry is the member and
     `prefix` (`<package>/`) is put back in front of the paths mdq reports."""

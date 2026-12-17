@@ -483,6 +483,8 @@ async function openSource(path, line = null, column = null) {
   ui.doc.hidden = !split; // R14.8: split, the rendered page stays beside the source
   ui.source.hidden = false;
   showView();
+  // R17.11: beside the source the document pane is the Rendered page, also when MD native was shown alone
+  if (split && shownProfile && shownProfile !== docProfile()) load({ keepScroll: true });
   try {
     const result = await source(path);
     if (mine !== sourceRequest) return;
@@ -534,6 +536,13 @@ function splitShown() {
   return split && (editing || !ui.source.hidden);
 }
 
+/** R17.11: the profile the document pane is rendered with. The split's right side is always the Rendered page
+ *  (Victor): MD native or Source on the left, highlights, callouts and columns still show on the right. */
+function docProfile() {
+  return splitShown() ? "rich" : mode;
+}
+let shownProfile = null; // the profile of the page in the document pane
+
 function currentViewType() {
   if (editing && onBlocks) return mode === "plain" ? "plain" : "rendered"; // R15.1
   if (editing || !ui.source.hidden) return "source";
@@ -570,7 +579,7 @@ async function pickView(view) {
   const wanted = view === "plain" ? "plain" : "rich";
   closeEdit();
   closeSource();
-  if (mode !== wanted) {
+  if (mode !== wanted || shownProfile !== wanted) { // R17.11: the split may have left a Rendered page there
     setMode(wanted);
     await load({ keepScroll: true });
   }
@@ -667,10 +676,7 @@ async function pickEditView(view) {
   const entering = !onBlocks;
   onBlocks = true;
   if (entering) blocksProblem = hasBlocks(editor.file()?.path) ? null : blocksProblem;
-  if (mode !== wanted) {
-    setMode(wanted);
-    if (split) load({ keepScroll: true, live: true });
-  }
+  if (mode !== wanted) setMode(wanted); // R17.11: the split's right side stays the Rendered page
   showView();
   await refreshBlocks();
 }
@@ -1044,14 +1050,20 @@ function closeEdit({ lock = false } = {}) {
   clearTimeout(blocksTimer);
   surface.clear();
   editor.close();
-  if (hadDraft) load({ keepScroll: true }); // the preview showed unsaved text: show the file again
+  const kept = "Unsaved edits kept: unlock (E) to get them back";
+  if (hadDraft) { // the preview showed unsaved text: show the file again
+    // R17.10: the note stays after the render ("Rendered <time>" hid it, so the page looked as if edits were lost)
+    load({ keepScroll: true }).then(() => { if (!editing) ui.status.textContent = kept; });
+  }
   ui.edit.hidden = true;
   ui.content.classList.remove("editing");
   document.body.classList.remove("mdqr-editing");
   showDirty();
   showView();
   if (lock && edited && !fromBlocks) openSource(edited);
-  if (hadDraft) ui.status.textContent = "Unsaved edits kept: unlock (E) to get them back";
+  // R17.11: the split showed the Rendered page; alone, the document pane follows the view (MD native)
+  else if (!hadDraft && shownProfile && shownProfile !== docProfile()) load({ keepScroll: true });
+  if (hadDraft) ui.status.textContent = kept;
 }
 
 function toggleEdit() {
@@ -1130,7 +1142,8 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
   const scrollY = window.scrollY;
   try {
     const asked = currentPath;
-    const result = await renderDocument(currentPath, mode, {
+    const profile = docProfile();
+    const result = await renderDocument(currentPath, profile, {
       inputs: inputsFor(currentPath), valuation, showCalc, version, drafts: currentDrafts(),
     });
     if (mine !== latest) return currentPath; // the user has already asked for another document
@@ -1142,6 +1155,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
       return load({ keepScroll, anchor });
     }
     const shownPath = result.path;
+    shownProfile = profile;
     shownFiles = result.files || {};
     shownPackage = result.package || null; // R13.7
     watchFiles();
@@ -1189,7 +1203,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     const stamp = `Rendered ${new Date().toLocaleTimeString()}`; // the only clock read here (test_r4_4)
     ui.status.textContent = result.path ? (live ? stamp.replace("Rendered", "Preview") : stamp) : "";
     // An mdq without the `rich` export profile flattens details, columns, callouts and highlights itself.
-    ui.status.title = mode === "rich" && !result.rich_profile
+    ui.status.title = profile === "rich" && !result.rich_profile
       ? "This mdq has no 'rich' export profile: details, columns, callouts and highlights show as plain Markdown."
       : "";
   } catch (err) {

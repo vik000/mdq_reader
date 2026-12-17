@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import io
 import re
-from html.parser import HTMLParser
 import shutil
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -69,7 +69,8 @@ def test_only_api_js_fetches_and_block_html_comes_only_from_the_server():
         if js.name != "api.js":
             assert "fetch(" not in js.read_text(encoding="utf-8"), js.name
     blocks = (SRC / "static" / "blocks.js").read_text(encoding="utf-8")
-    assert re.findall(r"innerHTML\s*=\s*([^;]+);", blocks) == ["block.html"]  # sanitised by the server
+    # R17 (edited on purpose): footnote notes and embeds are server HTML too (test_r17_7_gate checks them)
+    assert sorted(re.findall(r"innerHTML\s*=\s*([^;]+);", blocks)) == ["block.html", "got.html", "note.html"]
 
 
 def test_the_writers_are_unchanged():
@@ -129,7 +130,9 @@ def test_a_block_editing_session(serve, open_page, project):
 
     # type in a paragraph; the preview follows
     surface.locator("[data-mdq-block]", has_text="Monday").dblclick()
-    p.keyboard.press("End")
+    # R17.8 (edited on purpose): a double click selects the word (R16.10) and End does not move a text box's caret
+    # on a Mac, so the caret is put at the end directly
+    surface.locator("textarea.block-input").evaluate("(t) => t.setSelectionRange(t.value.length, t.value.length)")
     p.keyboard.type(" Tuesday too.")
     expect(p.locator("#mdqr-document")).to_contain_text("Monday was quiet. Tuesday too.")
     p.keyboard.press("Escape")

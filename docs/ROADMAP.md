@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-16. R16 Layout blocks built on branch `r16` (R16.0-R16.6), review pending: callouts, highlights, toggles and columns have their own tools on the block surface, and a heading's section and the whole page can be laid out in columns. No mdq change. R13-R15 are on main. The Roadmap 2 doc and the build tracker use this numbering.
+**Last update:** 2026-12-16. R17 Maths, diagrams and references built on branch `r17` (review pending): a side editor with a live preview for code, maths and diagrams; footnote, citation and embed pickers; a table of contents; previews never load from the network. Before that: R16 Layout blocks done (PR 156).
 
 ## Milestones
 
@@ -23,7 +23,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R13 Source editing | done (PR 120) | package writer: reader-side, checked by mdq (R13.7; Victor's choice) |
 | R14 History inside packages | done (PR 135) | public `mdq.encrypt` / `mdq.decrypt` / `mdq.recipient_of` (mdq PR 5, E8.1g); mdq already opens packages with extra members |
 | R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
-| R16 Layout blocks | built on branch `r16`, review pending | none: the outline already lists containers with their nesting |
+| R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
+| R17 Maths, diagrams and references | done on branch `r17` (review pending) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
 
 ## R1 features
 
@@ -252,3 +253,20 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16.10 A double-clicked word is selected for ==; a new toggle or columns is drawn at once, cursor inside | done | | 4 |
 | R16.11 Spaces at the ends of a selection stay outside ==, **, * and ` | done | | 2 |
 | R16.12 Cmd+Z in a block's text box undoes ==, bold and the other tools at once | done | | 2 |
+
+## R17 features (Roadmap 2: Maths, diagrams and references)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R17.0 Plan; mdq pinned to E8.1i (public `mdq.bibliography`) | done | | 0 |
+| R17.1 Side editor: code, maths and diagram blocks are edited in a panel with a live preview; Done writes one change, Esc none | done | | 0 |
+| R17.2 Maths: `/maths` and `$$` open the side editor (templates, KaTeX preview, the error kept as text); `$` in the toolbar for inline maths | done | | 0 |
+| R17.3 Diagrams: `/diagram` from a template (flowchart, sequence, state); preview drawn as an image, errors shown | done | | 0 |
+| R17.4 Footnotes: the toolbar inserts `[^n]` and its note in one change; a click on the number shows the note; a number deleted offers to delete its note | done | | 0 |
+| R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | done | | 0 |
+| R17.6 Embeds and table of contents: `/embed` picks a document and heading; the embed is a card (Open, Change heading, Unembed); `/toc` | done | | 0 |
+| R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | done | | 0 |
+| R17.8 Victor's Mac run: four browser tests wait for the new text box; R15.8's caret set directly | done | | 0 |
+| R17.9 R16.12's undo test undoes each tool on its own (Mac WebKit under Playwright groups them) | done | | 0 |
+| R17.10 Locking with unsaved edits: the "Unsaved edits kept" note stays after the file's render | done | | 0 |
+| R17.11 The split's right side is always the Rendered page (MD native or Source on the left) | done | | 0 |

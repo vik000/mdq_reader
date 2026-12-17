@@ -2445,3 +2445,166 @@ update the roadmap and proceed", 2026-12-16).
   highlight types only the part that changed.
 - The WebKitGTK MiniBrowser in the container undoes nothing with Ctrl+Z, not even plain typing (no undo key binding
   there), so the check is Chromium's test plus Victor's Mac.
+
+## R17 plan (Maths, diagrams and references)
+- Victor (2026-12-16, "proceed with R17"). Scope from the Roadmap 2 doc's R17 tab (written there as R14.1-R14.7) and
+  the tracker (r171-r173): R17.1 side editor, R17.2 maths, R17.3 diagrams, R17.4 footnotes, R17.5 citations, R17.6
+  embeds and table of contents, R17.7 gate.
+- The tracker said "Bibliography entries (check first)": mdq compiled citations but did not return the entries, and
+  its parser is only in `mdq._internal`, which the reader may not use. mdq PR 7 (E8.1i) adds the public
+  `mdq.bibliography(entry, fs)`; the reader pins its head 348437f until it merges (then re-pin and re-sync vectors).
+- Everything stays a change to the source editor's text, as in R15/R16: drafts, Cmd+S, versions, packages and the
+  live split follow unchanged.
+- Previews (the side editor) use the same bundled KaTeX and Mermaid as the document (R3): no new library, nothing
+  from the network, the CSP unchanged.
+
+## R17.1 Side editor
+- Code fences (any language), Mermaid fences and `$$` display maths open in the side editor (`static/side.js`) instead
+  of a text box: double click, Enter on the selected block, or a second click. The panel sits at the right of the
+  window: the source (a plain text area; Tab types two spaces), a live preview 150 ms after typing, and the error
+  under them. The language (the fence's info string) is a field of its own; typing `mermaid` there makes it a diagram.
+- Done (or Cmd+Enter) writes the block back as one source-editor change, so it is one undo step. Esc or Cancel writes
+  nothing. Typing in the panel changes nothing in the file until Done (unlike text boxes, which type into the file):
+  a preview is cheap to throw away, and Esc must mean "as it was".
+- If the block's lines changed while the panel was open (an undo, a reload from disk), Done refuses and says so:
+  nothing is written over text the panel did not see.
+- A code fence is written with a fence longer than any backtick run starting a line of its body (so the body can
+  never close it early). A formula refuses a blank line or `$$` inside it (both would end it): the error shows and
+  Done writes nothing until it is fixed. A broken formula or diagram is still written: the error is the preview's.
+- A new Code, Maths, Diagram or Calculation block from the insert menu (the `+`, or `/` in a text box) opens the side
+  editor empty and is added to the file only on Done, after the block it was asked for (after its text, never after
+  trailing blank lines).
+- Previews use the page's own KaTeX and Mermaid (`previewMaths`, `previewDiagram` in rich.js) with the document's
+  options and limits; a diagram preview is an image from a blob: URL, released when the next one is drawn. A diagram
+  that does not parse keeps the last good picture, dimmed, with Mermaid's message.
+- Plain code has a plain-text preview (no syntax highlighting: no highlighter is bundled). Calculations show their
+  source; their results show in the document and the split, as before.
+
+## R17.2 Maths
+- `/maths` (also `/math`, `/formula`, `/latex`) and `$$` typed alone in a text box open the side editor on a new
+  display formula; the text box goes (the `$$` typed is not left in the file). Done adds `$$` / TeX / `$$` after the
+  block it was typed in.
+- Template buttons above the source put TeX at the cursor (fraction, root, power, sum, integral, limit, matrix, cases,
+  aligned): each one typesets in KaTeX without an error and compiles in mdq (tested). They are typed into the text
+  area (`execCommand("insertText")`), so the area's own Cmd+Z undoes them.
+- A broken formula shows KaTeX's message under the preview (the formula is drawn with the error in red, as the
+  document does) and Done still writes it: the source is the user's, and the document shows the same error.
+- `$x$` in a text box's toolbar wraps the selection as inline maths (or puts `$x$` with the x selected). Inline maths
+  stays in the text box (no side editor): it is a few characters inside a sentence.
+
+## R17.3 Diagrams
+- The insert menu's one "Diagram" became three: "Diagram: flowchart", "Diagram: sequence", "Diagram: state" (all found
+  by `/diagram`). Each opens the side editor on a small, valid Mermaid template with no click handlers, links or
+  styles. The side editor's buttons (Flowchart, Sequence, State) start again from a template (they replace the
+  source, as typing would: the text area's Cmd+Z brings the old one back).
+- The preview is the document's Mermaid set-up (R3.6 / R4.9 / R10.3): `securityLevel: "strict"`, a diagram's
+  `%%{init}%%` cannot change security, theme or styling, the picture is an `<img>` from a blob: URL. Tested with click
+  callbacks, `javascript:` links, HTML labels, a `loose` init directive and remote image URLs: no dialog, no script,
+  no SVG, link or frame in the page, no request off the page's server.
+- A diagram that does not parse shows Mermaid's first lines of error; the last good picture stays, dimmed. Done still
+  writes it as typed (the document then shows its source with the error, as before).
+
+## R17.4 Footnotes
+- "Add a footnote" (¹) in a text box's toolbar puts `[^n]` after the selection (or at the cursor) and `[^n]:` at the
+  end of the document, after one blank line, in ONE source-editor change: the text box's typing so far, the number
+  and the note go in together (the box's own input event is held while the number is put in), so one Cmd+Z on the
+  blocks takes both away. n is one more than the largest number used as an id; ids like `[^note]` are left alone.
+- `/api/blocks`: a paragraph that starts with `[^id]:` is a `footnote` block with its `notes` (id, lines, text rendered
+  without the label). Consecutive notes are one paragraph in mdq's outline, so one block holds them, one row each.
+- On the surface, `[^id]` in rendered text (not in code or maths) is a footnote number: a button. A click (or Enter)
+  opens the note in a popover: its Markdown to edit (Enter or Save writes one change; a blank line is refused, it
+  would end the note), Go to note, Close. A number with no note says so and offers Add note. The page builds the
+  numbers with DOM nodes from text; no HTML is made from the text.
+- A number deleted (in a text box, or with its block) while its note stays offers, in a bar above the blocks, to delete
+  the note ("Delete note" / "Keep"). Nothing is deleted without that click. The note goes with one blank line beside
+  it; the file keeps its final line ending.
+- mdq refuses a number without a note when it compiles (the document shows the problem): the popover's Add note fixes
+  it. A note without a number is allowed by mdq (G38) and stays.
+
+## R17.5 Citations
+- `POST /api/bibliography {path, text?}` lists the entries the document can cite: mdq's `bibliography()` (mdq PR 7,
+  E8.1i) through the adapter, with the document's unsaved text in place of the file (a folder document; a package
+  member is read from the package). Read-only. A missing or malformed bibliography answers no entries and the problem.
+- `[@` typed in a text box, or `/cite` (the Citation item writes `[@]` and opens the picker), lists the entries:
+  "Label year · title", filtered by every word typed after `[@` against key, label, authors, title, container and
+  year (at most 50). A locator field under the list (also filled by what follows a comma: `[@knuth, p. 12`). Enter,
+  Tab or a click writes `[@key]` or `[@key, locator]` in place of what was typed (and of the `]` the menu item
+  brought). A locator loses `[`, `]` and line breaks, which would end the citation.
+- The picker never offers a key that is not in the bibliography. A typed one is marked on the surface (wavy red,
+  "@x is not in the bibliography"); mdq's compile reports it (MDQ_UNRESOLVED_REFERENCE) in the problems list, as
+  before. Known citations show their entry as a tooltip. Marks are DOM nodes made from text.
+- The page reads the bibliography once per document and front matter (a cache keyed by both): typing elsewhere does
+  not ask again. A bibliography file changed on disk is read again when the document is opened again.
+- No bibliography: the status bar says how to declare one (`bibliography: refs.bib` in the front matter).
+
+## R17.6 Embeds and table of contents
+- `/embed` (the Embed item writes `![[`) and `![[` typed in a text box open the document menu (R15.7's, named "Embed"),
+  then a menu of the chosen document's headings ("Whole document" first, indented by level). The pick writes
+  `![[path#Heading]]`, the path relative to the document as links are, the heading by its visible text (MDQ spec
+  3.1: what mdq matches; a slug does not match).
+- `POST /api/embed {path, heading?}`: the document's headings (level, visible text, portable anchor, line) and the
+  section's exact source and HTML. The section is sliced from the file (`render/sections.py`, from mdq's outline:
+  a heading up to the next heading of the same or a higher level; without a heading, the file without its front
+  matter). Tested against mdq: the section is the one `![[...]]` compiles to. Read-only; a missing heading or file
+  answers the problem.
+- `/api/blocks`: a paragraph that is only `![[target]]` is an `embed` block (an embed inside a sentence stays text);
+  one that is only `[[toc]]` is a `toc` block.
+- An embed's card shows the embedded section rendered (maths typeset; diagrams stay source there, so the surface's
+  own diagrams keep their pictures), with Open (the document, at the heading), Change heading (a menu; rewrites the
+  line, one change) and Unembed (replaces the line with the section's exact text, one change). A missing document or
+  heading shows on the card in red and in the problems list (mdq's own error).
+- Sacrifice: Unembed copies the text as the other file has it. Its relative links and images, `{{variables}}` and
+  footnote ids are the other document's: when it comes from another folder the status bar says its links are still
+  relative to that folder. Rewriting them would be mdq's job (spec 3, import rebasing); not done here.
+- The table of contents card lists this file's headings as the surface has them (indented by level). The compiled
+  document's TOC also lists imported headings (mdq); the split shows that one.
+
+## R17.7 Gate
+- `test_r17_7_gate.py`: the CSP is unchanged; `/api/bibliography` and `/api/embed` need the token and the Host
+  check and write nothing; they are the only new routes; footnote notes and embedded sections are server HTML,
+  sanitised (hostile samples and every sample folder). In the browser: hostile TeX, diagrams and an embedded hostile
+  document load nothing from the network and run no script; one session uses every R17 tool, saves, locks, and the
+  compiled document shows the citation with no problems.
+- Edited on purpose: `test_r15_8_gate.py` and `test_r16_6_gate.py` list the places that set `innerHTML`; footnote
+  notes and embeds add `note.html` (both still server HTML only).
+- The side panel and the footnote popover are added to the page body (the right pane covered them). The side panel
+  is in the page only while it is open (left in, it moved the Versions restore button and broke R12.5's test).
+- A footnote added right after `]` (as in `[@key]`) gets a space first: mdq reads `[@k][^1]` as a reference link and
+  leaves both unresolved without an error. Open question for mdq: should that be an error, or both resolved?
+- The insert menu item is "Contents (TOC)", not "Table of contents", so `/tab` still finds only Table.
+- WebKit: the container's WebKitGTK (MiniBrowser + WebKitWebDriver) ran the R17 session by hand, 23 of 23 checks
+  passed. It is not Safari on a Mac; the Mac run stays Victor's.
+- Failing in the container on `main` too (not R17): `test_r10_3_rich_dark` maths colour, `test_r16_3` toggle in a
+  column, `test_r16_4` insert columns and drag, `test_r15_4` container from the menu. Flaky: `test_r14_6_gate`
+  history session.
+
+## R17.8 Victor's Mac run
+- Four browser tests from R15 and R16 failed on Victor's Mac in Chromium and WebKit. They also failed now and then in
+  the container on `main`, so R17 did not cause them. Three of them (`test_r15_4` container from the menu, `test_r16_3`
+  toggle in a column, `test_r16_4` insert columns and drag) typed before the new text box had opened. A picked block
+  opens its box after one `/api/blocks` answer, and keys typed before that are lost. They now wait until the new box
+  has the focus (edited on purpose).
+- `test_r15_8_gate` pressed End after a double click. Since R16.10 a double click selects the word, and on a Mac End
+  does not move a text box's caret, so the typing replaced the word. The test now puts the caret at the end directly
+  (edited on purpose, as PR 148 did for R15).
+- Open: `test_r16_12_undo_in_box::test_undo_bold_and_a_highlight_off[webkit]` on the Mac undoes Cmd+B and == in one
+  Cmd+Z. In WebKitGTK they are two undo steps. Mac WebKit may group undo steps by the native event, and Playwright's
+  keys are not native events. Victor will check by hand whether the app does the same.
+
+## R17.9 Undo test on the Mac
+- Victor checked by hand on 2026-12-17: in the app, Cmd+Z undoes Cmd+B and == as two steps. Only Playwright's Mac
+  WebKit groups them into one step, because its keys are not native events. `test_r16_12` now undoes each tool on its
+  own (edited on purpose).
+
+## R17.10 The note on lock stays
+- Victor's Mac: a new highlight seemed to vanish when he locked. Locking with unsaved edits shows the saved file and
+  keeps the edits as a draft (R13.3). The note "Unsaved edits kept: unlock (E) to get them back" was then replaced by
+  "Rendered <time>" when the file's render came back, so nothing said why the highlight was missing. The note is now
+  written again after that render.
+
+## R17.11 The split's right side is always Rendered
+- Victor's Mac: in MD native with the split on, a new highlight showed in the blocks but not on the right. MD native
+  switched the whole page, the split's right side included, to plain Markdown, which has no highlights.
+- Victor chose (2026-12-17): the right side of a split is always the Rendered page, whatever the left side shows
+  (MD native, Source, unlocked or the locked read-only split). MD native shown alone stays plain Markdown. The
+  document pane is rendered again when it changes between the two (`docProfile()`, `shownProfile` in main.js).

@@ -155,7 +155,7 @@ let mermaidQueue = Promise.resolve(); // Mermaid renders one diagram at a time
 
 /** One diagram as an SVG image (blob: URL) in `theme`. Mermaid is set up again before each picture: the theme is
  *  the only thing that differs, and a diagram's own `%%{init}%%` cannot change it (`secure`). */
-function drawOne(mermaid, source, theme) {
+function drawOne(mermaid, source, theme, { kept = true } = {}) {
   const id = `mdqr-mermaid-${++diagramCount}`;
   const job = mermaidQueue.then(() => {
     mermaid.initialize({ ...MERMAID_CONFIG, theme });
@@ -164,7 +164,7 @@ function drawOne(mermaid, source, theme) {
   mermaidQueue = job.catch(() => {});
   return job.then(({ result: { svg }, css }) => {
     const url = URL.createObjectURL(new Blob([sized(svg, css)], { type: "image/svg+xml" }));
-    diagramUrls.push(url);
+    if (kept) diagramUrls.push(url); // R17.1: a preview's picture is released by the preview
     return url;
   }).finally(() => {
     document.getElementById(id)?.remove(); // Mermaid's scratch element, left behind on errors
@@ -240,4 +240,41 @@ export async function enhance(root) {
   enhancing -= 1;
   for (const r of results) if (r.status === "rejected") console.warn("mdq-reader: rich content:", r.reason);
   root.dataset.rich = "done";
+}
+
+// --- R17.1 previews for the side editor ------------------------------------------------------------------------
+
+/** Typeset `tex` into `el` (display maths). Returns null, or KaTeX's message when the formula is wrong: the
+ *  formula is then still shown, with its error in red, as in the document. Same options and limits as the page. */
+export async function previewMaths(tex, el, { display = true } = {}) {
+  el.replaceChildren();
+  if (tex.length > MAX_TEX) {
+    el.textContent = tex;
+    return `Formula too long to typeset (more than ${MAX_TEX} characters)`;
+  }
+  const katex = await loadKatex();
+  const options = { ...KATEX_OPTIONS, displayMode: display };
+  try {
+    katex.render(tex, el, { ...options, throwOnError: true });
+    return null;
+  } catch (err) {
+    try {
+      katex.render(tex, el, options); // shown with the error in place
+    } catch {
+      el.textContent = tex;
+    }
+    return String((err && err.message) || err);
+  }
+}
+
+/** One diagram drawn for a preview: a blob: URL of its picture (an SVG shown as an <img>, as in the document). The
+ *  caller releases it with URL.revokeObjectURL. Throws an Error with Mermaid's message when it does not parse. */
+export async function previewDiagram(source) {
+  if (source.length > MAX_DIAGRAM) throw new Error(`Diagram too long to draw (more than ${MAX_DIAGRAM} characters)`);
+  const mermaid = await loadMermaid();
+  try {
+    return await drawOne(mermaid, source, mermaidTheme(), { kept: false });
+  } catch (err) {
+    throw new Error(String((err && err.message) || err).split("\n").filter((l) => l.trim()).slice(0, 4).join("\n"));
+  }
 }

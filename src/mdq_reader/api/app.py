@@ -70,6 +70,7 @@ from mdq_reader.host.mdq_adapter import (
     age_decrypt,
     age_encrypt,
     age_recipients,
+    bibliography,
     check_policy_layer,
     declared_sources,
     document_policy,
@@ -108,6 +109,7 @@ from mdq_reader.host.transport import HttpsTransport
 from mdq_reader.host.versions import MAX_SAVE_BYTES, Version, VersionError, VersionStore, sha256
 from mdq_reader.host.watch import Fingerprints
 from mdq_reader.render.html import render
+from mdq_reader.render.sections import headings, section
 
 __all__ = ["IMAGE_TYPES", "RenderRequest", "SettingsRequest", "SourceRequest", "create_app", "utc_now"]
 
@@ -140,6 +142,22 @@ class BlocksRequest(BaseModel):
     # the editor's text, as it is now (unsaved edits included); nothing is written
     text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
     mode: Literal["rich", "plain"] = "rich"
+
+
+class BibliographyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R17.5: the document whose bibliography is listed (root-relative), and its text as being edited (optional)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+
+
+class EmbedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R17.6: the embedded document (root-relative) and the heading named by the embed (None: the whole document)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    heading: Annotated[str, StringConstraints(max_length=1000)] | None = None
 
 
 class FingerprintsRequest(BaseModel):
@@ -332,6 +350,37 @@ USER_AGENT = f"mdq-reader/{__version__}"
 
 
 # R16.1 callouts: a quote whose first line is `> [!TYPE]` alone (GitHub's alerts, spec 7)
+# R17.6: a block that is only an embed, `![[target]]`, or only a table of contents, `[[toc]]`
+_EMBED = re.compile(r"[ \t]{0,3}!\[\[([^\]\n]{1,1000})\]\][ \t]*")
+_TOC = re.compile(r"[ \t]{0,3}\[\[toc\]\][ \t]*")
+
+# R17.4: a footnote definition line, `[^id]: text` (CommonMark's link-label rules are wider; this is what the reader
+# offers and what mdq's own footnote ids look like: no spaces or brackets)
+_NOTE = re.compile(r" {0,3}\[\^([^\]\s]{1,100})\]:[ \t]?(.*)$")
+
+
+def _notes(own: str, first_line: int, path: str, rich: bool) -> list[dict[str, object]] | None:
+    """R17.4: a paragraph that starts with a footnote definition: each definition in it (consecutive definitions are
+    one paragraph in the outline) with its id, its lines and its text rendered. None when it is not one."""
+    lines = own.split("\n")
+    if not _NOTE.match(lines[0]):
+        return None
+    notes: list[dict[str, object]] = []
+    body: list[str] = []
+    for i, line in enumerate(lines):
+        m = _NOTE.match(line)
+        if m:
+            if notes:
+                notes[-1]["html"] = render("\n".join(body), document=path, rich=rich)
+            notes.append({"id": m.group(1), "start_line": first_line + i, "end_line": first_line + i, "html": ""})
+            body = [m.group(2)]
+        else:
+            notes[-1]["end_line"] = first_line + i
+            body.append(line[4:] if line.startswith("    ") else line.lstrip(" \t"))
+    notes[-1]["html"] = render("\n".join(body), document=path, rich=rich)
+    return notes
+
+
 _CALLOUT = re.compile(r" {0,3}> ?\[!(note|tip|important|warning|caution)\][ \t]*\r?$", re.IGNORECASE)
 _QUOTED = re.compile(r" {0,3}>")
 
@@ -677,6 +726,50 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return {"path": src.path, "text": src.text, "truncated": src.truncated, "diagnostics": [],
                 "sha256": sha, "editable": why is None, "read_only_reason": why, "save_warning": warning}
 
+    @app.post("/api/bibliography")
+    def bibliography_list(req: BibliographyRequest) -> dict[str, object]:
+        """R17.5: the entries the document can cite (the citation picker), from the bibliographies its metadata
+        declares; with `text`, its unsaved text is the document. Read-only; a problem comes with no entries."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        entries, problem = bibliography(root, path, _package(path), req.text)
+        return {"path": path, "entries": [asdict(e) for e in entries],
+                "problem": asdict(problem) if problem else None}
+
+    @app.post("/api/embed")
+    def embed(req: EmbedRequest) -> dict[str, object]:
+        """R17.6: what an embed shows and Unembed copies: the headings of document `path` (for the picker) and the exact
+        source of the section under `heading` (the whole document without front matter when None), rendered too.
+        Read-only. A heading the document does not have answers no text and the problem."""
+        answer: dict[str, object] = {"path": req.path, "heading": req.heading, "headings": [], "text": None,
+                                     "html": None, "problem": None}
+        try:
+            src = read_source(root, req.path, store)
+        except SourceError as e:
+            answer["problem"] = asdict(Diagnostic(e.code, str(e), path=req.path))
+            return answer
+        answer["path"] = src.path
+        if src.truncated or not src.exact:
+            answer["problem"] = asdict(Diagnostic("MDQ_READER_NOT_TEXT", "this file cannot be embedded here (too big or "
+                                                  "not UTF-8 text)", path=src.path))
+            return answer
+        text = src.text.replace("\r\n", "\n")
+        found, problem = outline(text)
+        if problem is not None:
+            answer["problem"] = asdict(problem)
+            return answer
+        answer["headings"] = [{"level": h.level, "title": h.title, "anchor": h.anchor, "line": h.line}
+                              for h in headings(text, found)]
+        taken = section(text, found, req.heading)
+        if taken is None:
+            answer["problem"] = asdict(Diagnostic("MDQ_READER_NO_HEADING", f"{src.path} has no heading "
+                                                  f"{req.heading!r}", path=src.path))
+            return answer
+        answer["text"] = taken
+        answer["html"] = render(taken, document=src.path, rich=True)
+        return answer
+
     @app.post("/api/blocks")
     def blocks(req: BlocksRequest) -> dict[str, object]:
         """R15.1: the block surface of one file's text: mdq's outline, each block with its own lines rendered (and
@@ -700,13 +793,21 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             # front matter is shown as its source; a container frames its children (rendered one by one)
             html = None if b.kind in ("front_matter", "container") else render(own, document=req.path, rich=rich)
             kind, name = ("callout", callouts.kind[i]) if i in callouts.end else (b.kind, b.name)
+            notes = _notes(own, b.start_line, req.path, rich) if b.kind == "paragraph" and i not in callouts.end else None
+            if notes is not None:  # R17.4: footnote definitions, shown as notes
+                kind, name, html = "footnote", str(notes[0]["id"]), None
+            elif b.kind == "paragraph" and (embed := _EMBED.fullmatch(own)):  # R17.6: a card
+                kind, name, html = "embed", embed.group(1), None
+            elif b.kind == "paragraph" and _TOC.fullmatch(own):
+                kind, name, html = "toc", None, None
             answer.append({"id": i, "kind": kind, "start_line": b.start_line, "end_line": end_line,
                            "start": b.start, "end": found[callouts.last.get(i, i)].end, "parent": b.parent,
                            "name": name,
                            # R15.5: spaces before the first line (a nested list item is drawn indented)
                            "indent": len(own) - len(own.lstrip(" ")),
                            "attrs": [list(a) for a in b.attrs],
-                           "source": own if b.kind == "front_matter" else None, "html": html})
+                           "source": own if b.kind == "front_matter" else None, "html": html,
+                           "notes": notes})
         return {"path": req.path, "blocks": answer, "problem": None}
 
     def _version_answer(v: Version) -> dict[str, object]:

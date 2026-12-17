@@ -120,7 +120,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** R19.1: what a variable's value field writes. `before`: the value the front matter has now. Answers {value,
  *  number} (number: `value` is decimal text written as a YAML number), or {problem}. true/false stay booleans when
- *  the value was one; numbers become numbers; anything else (like `0.43 kW` or `120 EUR`) is text, which mdq reads
+ *  the value was one; numbers become YAML numbers (sent as decimal text); anything else (like `0.43 kW` or `120 EUR`) is text, which mdq reads
  *  as a quantity or money when it is one. */
 export function literalValue(text, before) {
   const t = text.trim();
@@ -129,10 +129,8 @@ export function literalValue(text, before) {
     if (t === "true" || t === "false") return { value: t === "true", number: false };
     return { problem: "This variable is true or false" };
   }
-  if (DECIMAL.test(t)) {
-    const whole = /^[+-]?\d{1,15}$/.test(t);
-    return whole ? { value: Number(t), number: false } : { value: t, number: true };
-  }
+  // Numbers go as decimal text and the server writes them as YAML numbers: no JS number ever holds a value.
+  if (DECIMAL.test(t)) return { value: t, number: true };
   if (t.length > 10000) return { problem: "The value is too long" };
   return { value: t, number: false };
 }

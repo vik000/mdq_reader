@@ -91,7 +91,7 @@ def test_units_need_the_token(tmp_path):
 def test_value_rules(serve, open_page, tmp_path):
     (tmp_path / "d.md").write_text("# D\n")
     p = open_page(serve(tmp_path, "d.md")).page
-    assert props(p, "literalValue", "20", 18) == {"value": 20, "number": False}
+    assert props(p, "literalValue", "20", 18) == {"value": "20", "number": True}
     assert props(p, "literalValue", " 2.5 ", 18) == {"value": "2.5", "number": True}
     assert props(p, "literalValue", "0.5 kW", "0.43 kW") == {"value": "0.5 kW", "number": False}
     assert props(p, "literalValue", "false", True) == {"value": False, "number": False}
@@ -100,7 +100,7 @@ def test_value_rules(serve, open_page, tmp_path):
     assert props(p, "literalValue", "12345678901234567890", 1) == {"value": "12345678901234567890", "number": True}
     form = {"name": "fee", "type": "number", "unit": "EUR", "value": "120"}
     assert props(p, "variableWrite", form) == {"value": "120 EUR", "number": False}
-    assert props(p, "variableWrite", {**form, "unit": ""}) == {"value": 120, "number": False}
+    assert props(p, "variableWrite", {**form, "unit": ""}) == {"value": "120", "number": True}
     assert props(p, "variableWrite", {**form, "value": ""}) == {"value": {"type": "number", "unit": "EUR"},
                                                                  "number": False}
     assert "problem" in props(p, "variableWrite", {**form, "value": "lots"})

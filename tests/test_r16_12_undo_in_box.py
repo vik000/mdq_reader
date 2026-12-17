@@ -48,14 +48,17 @@ def test_undo_bold_and_a_highlight_off(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     surface, box = box_of(w)
+    # R17.9 (edited on purpose): each tool is undone on its own. Under Playwright, Mac WebKit puts Cmd+B and the ==
+    # that follows it into one undo step (its keys are not native events); by hand on the Mac they are two steps
+    # (Victor, 2026-12-17), and so they are in WebKitGTK.
     box.evaluate("(t) => t.setSelectionRange(11, 15)")  # "text"
     box.press("ControlOrMeta+b")
     expect(box).to_have_value("Some plain **text** here.")
+    box.press("ControlOrMeta+z")
+    expect(box).to_have_value("Some plain text here.")
     box.evaluate("(t) => t.setSelectionRange(5, 10)")
     box.press("ControlOrMeta+Shift+h")
-    expect(box).to_have_value("Some ==plain== **text** here.")
-    box.press("ControlOrMeta+z")
-    expect(box).to_have_value("Some plain **text** here.")
+    expect(box).to_have_value("Some ==plain== text here.")
     box.press("ControlOrMeta+z")
     expect(box).to_have_value("Some plain text here.")
     box.press("Escape")

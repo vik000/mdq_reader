@@ -2749,3 +2749,8 @@ update the roadmap and proceed", 2026-12-16).
   naming the old variable (the reader renames uses in this document only); renaming back must give the file byte
   for byte.
 - WebKit was not run in the container (no WebKit there); Chromium browser tests pass.
+
+## R19.8 No JS numbers for values
+- The full suite's R4.6 rule (no `Number(` in static JS) caught whole numbers being sent as JS numbers. Every
+  numeric value now goes as decimal text with `number: true`; the server turns it into a Decimal and mdq writes it
+  as a YAML number (`12`, `2.5`).

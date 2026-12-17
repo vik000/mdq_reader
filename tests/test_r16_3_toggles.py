@@ -126,6 +126,8 @@ def test_insert_a_toggle_in_a_column(serve, open_page, project):
     surface.get_by_role("option", name="Text").click()
     surface.locator("textarea.block-input").type("/toggle")
     surface.get_by_role("option", name="Toggle (details)").click()
+    # R17.8 (edited on purpose): wait for the new text box; keys typed before it opens are lost (Victor's Mac)
+    expect(surface.locator('[data-name="details"] textarea.block-input')).to_be_focused()
     surface.locator("textarea.block-input").type("Hidden")
     surface.locator("textarea.block-input").press("Escape")
     expect(surface.get_by_role("textbox", name="Toggle title")).to_have_count(2)

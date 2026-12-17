@@ -98,6 +98,8 @@ def test_a_container_from_the_menu_becomes_a_frame(serve, open_page, project):
     block.hover()
     block.get_by_role("button", name="Insert a block below").click()
     surface.get_by_role("option", name="Details").click()
+    # R17.8 (edited on purpose): wait for the new text box; keys typed before it opens are lost (Victor's Mac)
+    expect(surface.locator(".kind-container textarea.block-input")).to_be_focused()
     p.keyboard.type("Hidden text")
     p.keyboard.press("Escape")
     frame = surface.locator(".kind-container")

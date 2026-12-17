@@ -266,3 +266,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17.5 Citations: `[@` or `/cite` opens a picker over the bibliography (author, title, year) with a locator; unknown keys are marked | done | | 0 |
 | R17.6 Embeds and table of contents: `/embed` picks a document and heading; the embed is a card (Open, Change heading, Unembed); `/toc` | done | | 0 |
 | R17.7 Gate: previews never load from the network or run scripts; full suite, WebKit | done | | 0 |
+| R17.8 Victor's Mac run: four browser tests wait for the new text box; R15.8's caret set directly | done | | 0 |

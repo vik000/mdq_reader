@@ -25,7 +25,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R15 Block editor | done (PR 146) | public `mdq.outline()` (mdq PR 6, E8.1h): mdq 34bda61 |
 | R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
 | R17 Maths, diagrams and references | done (PRs 171, 178, 179) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
-| R18 Properties and sources | done on branch `r18` (review pending) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
+| R18 Properties and sources | done (PR 185) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
 
 ## R1 features
 
@@ -287,3 +287,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R18.7 Victor's test: hover feedback on files, folders, the activity bar and menu items (stronger hover colour, both themes) | done | | 0 |
 | R18.8 Victor's Mac run: the gate's offline test uses a copy of the sources sample without recorded values | done | | 0 |
 | R18.9 Victor's test: Add property (any key), remove other keys, a Variables section with Add variable and Remove | done | | 0 |
+| R18.10 mdq pinned to the merge of PR 8 (dc57cd5); library vectors synced | done | | 0 |

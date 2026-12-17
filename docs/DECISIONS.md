@@ -2684,3 +2684,6 @@ update the roadmap and proceed", 2026-12-16).
 - The "is it used" check now also gives untyped inputs a stand-in value, so a page still waiting for its inputs can
   answer.
 
+## R18.10 mdq pinned to the merge of PR 8
+- mdq PR 8 (E8.1j, the public front-matter editor) merged as dc57cd5. The reader pins that commit instead of the
+  PR's head, and the library vectors are synced from it.

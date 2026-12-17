@@ -40,7 +40,7 @@
 // R17.6: /embed (or "![[" typed) picks a document, then a heading, and writes ![[doc#Heading]]; an embed is a
 // read-only card (Open, Change heading, Unembed: the exact text copied in). /toc writes [[toc]], a card listing the
 // document's headings.
-import { bibliography, blocks, copyFile, embedded, tree, units as unitCatalogue } from "./api.js";
+import { bibliography, blocks, copyFile, embedded, tree, units as unitCatalogue, variableUses } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
@@ -541,7 +541,9 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
   draftOf = () => null, // R17.13: draftOf(path): the page's unsaved text of that file, or null
   values = () => null, // R19.2: the last render's data (variables, properties, calc results) for the {{ picker
   onNewVariable = () => {}, // R19.2: open "Add variable" for this name
-  calcPreview = null } = {}) { // R19.4: calcPreview(path, text) renders the document with this file's text
+  calcPreview = null, // R19.4: calcPreview(path, text) renders the document with this file's text
+  calcShown = () => false, onToggleCalc = null, // R19.6: the page's "show calc" switch (writes nothing)
+  onShowVariable = () => {} } = {}) { // R19.6: show a variable in the Variables panel
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
@@ -587,6 +589,7 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       evaluate: shape.kind === "calc" && calcPreview ? (body) => evaluateCalc(shape, body, { start, end, after })
         : null,
       units: async () => (await unitCatalogue()).units, // R19.5
+      onVariable: (name) => onShowVariable(name), // R19.6
       onDone(lines) {
         if (!writable()) return "This file is read-only: it cannot be changed here";
         if (start === null) {
@@ -638,8 +641,12 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
       lines.splice(place, 0, ...made.lines);
     }
     const path = host.dataset.shown || "";
-    const result = await calcPreview(path, lines.join("\n"));
+    const text = lines.join("\n");
     const count = made.lines.length - 2; // the body's lines, between the fences
+    const [result, found] = await Promise.all([calcPreview(path, text),
+      variableUses(path, text).catch(() => null)]); // R19.6: what the block reads, listed by mdq
+    const uses = [...new Set((found?.uses || []).filter((u) => u.kind === "calc" && u.line > fence
+      && u.line <= fence + count).map((u) => u.name))];
     const block = (result.data?.calc || []).find((b) => b.path === path && b.line === fence);
     const results = (block?.results || []).map((r) => ({ line: r.line - fence, name: r.name, display: r.display }));
     const d = (result.diagnostics || [])[0] || null;
@@ -650,12 +657,20 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     } else if (d) {
       problem = `${d.message}${d.hint ? ` (${d.hint})` : ""}`;
     }
-    return { results, error, problem };
+    return { results, error, problem, uses };
   }
 
   /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */
   function templatesFor(shape) {
     if (shape.kind === "maths") return MATHS_TEMPLATES;
+    if (shape.kind === "calc") { // R19.6 the calc toolbar
+      const tools = [{ label: "Add line", title: "Add a line at the end", text: "", atEnd: true }];
+      if (onToggleCalc) {
+        tools.push({ label: "Show in page", title: "Show calc blocks' source and results in the page (writes nothing)",
+          action: onToggleCalc, pressed: calcShown });
+      }
+      return tools;
+    }
     if (shape.kind === "diagram") { // R17.3: a template replaces the source
       return Object.entries(DIAGRAMS).map(([name, text]) => ({ label: name[0].toUpperCase() + name.slice(1),
         title: `Start again from a ${name} diagram`, text, replace: true }));

@@ -646,6 +646,9 @@ const surface = initBlocks(ui.blocks, {
   calcPreview: (path, text) => renderDocument(currentPath, "plain", { // R19.4: the calc editor's results
     inputs: inputsFor(currentPath), valuation, drafts: { ...(currentDrafts() || {}), [path]: text },
   }),
+  calcShown: () => showCalc, // R19.6
+  onToggleCalc: () => toggleCalc(),
+  onShowVariable: (name) => showVariable(name),
 });
 
 function blocksShown() {
@@ -767,6 +770,13 @@ const properties = initProperties(ui.properties, {
   values: () => lastData, // R19.1
 });
 let propertiesTimer = null;
+
+/** R19.6: the Properties tab with the variable `name` shown (from the calc toolbar's "Uses"). */
+async function showVariable(name) {
+  showRightTab("properties", { remember: false });
+  await properties.refresh();
+  properties.reveal(name);
+}
 
 /** R19.2: the {{ picker's "New variable": the Properties tab, with "Add variable" open for `name`. */
 async function newVariable(name) {

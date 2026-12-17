@@ -1077,5 +1077,18 @@ export function initProperties(panel, hooks) {
     if (focused) panel.querySelector(`[name="${CSS.escape(focused)}"]`)?.focus();
   }
 
-  return { refresh, draw, newVariable };
+  /** R19.6: bring the variable `name` into view (its row in Variables, Sources or From other files). */
+  function reveal(name) {
+    const row = panel.querySelector(`li[data-name="${CSS.escape(name)}"]`);
+    if (!row) {
+      hooks.onNote(`${name} is not declared in this document's metadata`);
+      return false;
+    }
+    for (const old of panel.querySelectorAll(".prop-revealed")) old.classList.remove("prop-revealed");
+    row.classList.add("prop-revealed");
+    row.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
+  return { refresh, draw, newVariable, reveal };
 }

@@ -592,6 +592,10 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .side-units[hidden] { display: none; }
 .side-units [role="option"] { font-size: 0.8em; padding: 0.1rem 0.4rem; }
 .side-units [role="option"][aria-selected="true"] { outline: 2px solid var(--accent); }
+/* R19.6 the calc toolbar: what a block reads; a variable shown from it */
+.side-calc-uses { margin-bottom: 0.3rem; font-size: 0.85em; color: var(--muted); }
+.side-calc-uses button { font-size: 0.95em; padding: 0 0.35rem; }
+.properties-panel .prop-sources > li.prop-revealed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* R19.4 the calc editor: each line of the source with its result (or its error) beside it */
 .side-calc { border-collapse: collapse; width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 0.85em; }

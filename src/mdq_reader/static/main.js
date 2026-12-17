@@ -643,6 +643,9 @@ const surface = initBlocks(ui.blocks, {
   draftOf: (path) => currentDrafts()?.[path] ?? null, // R17.13: an embed shows the same text as the preview
   values: () => lastData, // R19.2: the {{ picker
   onNewVariable: (name) => newVariable(name), // R19.2
+  calcPreview: (path, text) => renderDocument(currentPath, "plain", { // R19.4: the calc editor's results
+    inputs: inputsFor(currentPath), valuation, drafts: { ...(currentDrafts() || {}), [path]: text },
+  }),
 });
 
 function blocksShown() {

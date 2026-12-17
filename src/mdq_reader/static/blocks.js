@@ -47,7 +47,7 @@ import {
   unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
 import { enhance, typesetMaths } from "./rich.js";
-import { initSide, sideKind } from "./side.js";
+import { initSide, sideKind, sideLines } from "./side.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
 /** The files the surface can show: documents (Markdown). Data files are edited in Source. */
@@ -540,7 +540,8 @@ export function variableItems(data, query) {
 export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {},
   draftOf = () => null, // R17.13: draftOf(path): the page's unsaved text of that file, or null
   values = () => null, // R19.2: the last render's data (variables, properties, calc results) for the {{ picker
-  onNewVariable = () => {} } = {}) { // R19.2: open "Add variable" for this name
+  onNewVariable = () => {}, // R19.2: open "Add variable" for this name
+  calcPreview = null } = {}) { // R19.4: calcPreview(path, text) renders the document with this file's text
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
@@ -583,6 +584,8 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     el?.classList.add("side-editing");
     side.open(shape, {
       templates: templates ?? templatesFor(shape),
+      evaluate: shape.kind === "calc" && calcPreview ? (body) => evaluateCalc(shape, body, { start, end, after })
+        : null,
       onDone(lines) {
         if (!writable()) return "This file is read-only: it cannot be changed here";
         if (start === null) {
@@ -614,6 +617,39 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         for (const old of host.querySelectorAll(".side-editing")) old.classList.remove("side-editing");
       },
     });
+  }
+
+  /** R19.4: mdq's results for a calc block whose body is `body`: the file's text with the block written in (in
+   *  place of lines `start`..`end`, or after line `after` for a new one), rendered as the document; the block's
+   *  results and the first problem on one of its lines, lines counted in the body. */
+  async function evaluateCalc(shape, body, { start, end, after }) {
+    const made = sideLines(shape, body);
+    if (made.error) return { results: [], error: null, problem: made.error };
+    const lines = allLines();
+    let fence;
+    if (start !== null) {
+      fence = start;
+      lines.splice(start - 1, end - start + 1, ...made.lines);
+    } else {
+      let place = Math.min(after ?? lastLine(), lines.length);
+      while (place > 0 && blank(lines[place - 1])) place -= 1;
+      fence = place + 1;
+      lines.splice(place, 0, ...made.lines);
+    }
+    const path = host.dataset.shown || "";
+    const result = await calcPreview(path, lines.join("\n"));
+    const count = made.lines.length - 2; // the body's lines, between the fences
+    const block = (result.data?.calc || []).find((b) => b.path === path && b.line === fence);
+    const results = (block?.results || []).map((r) => ({ line: r.line - fence, name: r.name, display: r.display }));
+    const d = (result.diagnostics || [])[0] || null;
+    let error = null;
+    let problem = null;
+    if (d && d.path === path && d.line > fence && d.line <= fence + count) {
+      error = { line: d.line - fence, message: d.message };
+    } else if (d) {
+      problem = `${d.message}${d.hint ? ` (${d.hint})` : ""}`;
+    }
+    return { results, error, problem };
   }
 
   /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */

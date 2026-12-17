@@ -212,6 +212,27 @@ class MetadataRequest(BaseModel):
         return _meta_value(v)
 
 
+# R18.3: a value of each type, standing in for a sourced value when asking whether a variable is used
+STAND_INS = {"number": "1", "string": "x", "boolean": "true", "date": "2000-01-01"}
+
+
+def _stand_in_sources(text: str, kind: str, stand_ins: dict[str, str]) -> str | None:
+    """`text` with every sourced variable it declares turned into an input (its `source` and `arguments` removed by
+    mdq), each given a stand-in value in `stand_ins`. None if mdq cannot read or change it."""
+    meta, _ = read_metadata(text, kind)
+    variables = meta.get("variables") if isinstance(meta, dict) else None
+    for name, spec in (variables.items() if isinstance(variables, dict) else ()):
+        if not isinstance(spec, dict) or "source" not in spec:
+            continue
+        for key in ("source", "arguments"):
+            if key in spec:
+                text, _ = edit_metadata(text, "remove", ["variables", name, key], kind=kind)
+                if text is None:
+                    return None
+        stand_ins[name] = STAND_INS.get(str(spec.get("type")), "1")
+    return text
+
+
 class SourceTestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1571,12 +1592,34 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         if removed is None:
             answer["message"] = problem.message if problem else None
             return answer
+        # mdq stops at the first sourced value with no recorded entry, before it looks at the body. So every other
+        # sourced variable becomes an input with a stand-in value of its type, in this text and in the metadata files
+        # it reads (found by a first compile): only whether the body still compiles is asked, never what it shows.
+        stand_ins: dict[str, str] = {}
+        removed = _stand_in_sources(removed, "markdown", stand_ins)
+        if removed is None:
+            return answer
+        replaced = {path: removed.encode("utf-8")}
         rates = load_rates(root)
         valuation, _ = choose_valuation(rates, None)
         snapshot = load_snapshot(root, path) if _inside(root, path) else None
-        _, outcome = compile_document(store, path, replaced={path: removed.encode("utf-8")}, rich=True,
-                                      inputs=req.inputs, observations=rates.observations,
-                                      valuation=valuation.value, snapshot=snapshot.entries if snapshot else ())
+        for _attempt in range(2):
+            _, outcome = compile_document(store, path, replaced=replaced, rich=True,
+                                          inputs={**stand_ins, **req.inputs}, observations=rates.observations,
+                                          valuation=valuation.value, snapshot=snapshot.entries if snapshot else ())
+            if outcome.markdown is not None or not any(d.message.startswith("no snapshot entry")
+                                                       for d in outcome.diagnostics):
+                break
+            for f in outcome.files:
+                if f in replaced or metadata_kind(f) != "yaml" or not _inside(root, f) or not (root / f).is_file():
+                    continue
+                try:
+                    text = (root / f).read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                changed = _stand_in_sources(text, "yaml", stand_ins)
+                if changed is not None and changed != text:
+                    replaced[f] = changed.encode("utf-8")
         if outcome.markdown is not None:
             answer["used"] = False
             return answer

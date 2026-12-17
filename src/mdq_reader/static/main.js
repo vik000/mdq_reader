@@ -1235,9 +1235,10 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     const needs = result.needs_inputs || [];
     const refresh = result.needs_refresh || [];
     const needsKey = result.needs_key === true;
-    if (needs.length || refresh.length || needsKey) {
+    if ((needs.length || refresh.length || needsKey) && !live && visibleTab() !== "properties") {
       // R4.8, R5.2: the document only waits for values (from the user, or from a refresh). Not a failure: say
-      // what is needed, panel open.
+      // what is needed, panel open. R18.3: not while editing it, or from the Properties tab (where a source was
+      // just added, which waits for a refresh too).
       dataShown = true;
       rightTab = "data"; // not remembered: the next document opens the tab the user picked
     }

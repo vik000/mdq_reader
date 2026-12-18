@@ -60,7 +60,7 @@ def test_package_files_in_the_explorer(serve5, open_page, tmp_path):  # noqa: F8
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(row.locator(".members")).to_be_hidden()
     toggle.click()
-    members = row.locator(".members li")
+    members = row.locator(".members li.member")
     expect(members).to_have_count(6)
     expect(row.locator(".members")).to_contain_text("sections/team.md")
     # a document member opens in the reader, marked in the list

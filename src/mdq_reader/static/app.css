@@ -119,6 +119,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .outline a:hover { background: var(--hover); }
 .outline .level-2 a { padding-left: 1rem; }
 .outline .level-3 a { padding-left: 1.8rem; color: var(--muted); }
+.outline .note { color: var(--muted); font-style: italic; margin: 0.3rem; } /* R6.7: no headings yet */
 
 .problems button.where { font: inherit; font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent);
                          background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }

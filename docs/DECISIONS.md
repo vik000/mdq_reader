@@ -2754,3 +2754,11 @@ update the roadmap and proceed", 2026-12-16).
 - The full suite's R4.6 rule (no `Number(` in static JS) caught whole numbers being sent as JS numbers. Every
   numeric value now goes as decimal text with `number: true`; the server turns it into a Decimal and mdq writes it
   as a YAML number (`12`, `2.5`).
+
+## R6.7 Outline tab always clickable
+- Victor (2026-12-17): the Outline tab was greyed on a new page. It was enabled only with two or more headings.
+- Now it is enabled for every document. With no headings it shows "No headings yet" and how to add one.
+- Kept from R11.1 and R18.6: an outline of fewer than two headings never opens the pane by itself. It is shown only
+  once the user clicks Outline for that document; opening another document goes back to the old choice.
+- Decision (Victor, 2026-12-18): the package follow-up (R6.7-R6.9) is built after R19 merged. "Make a plain .mdq a
+  package" was not chosen: a plain text `.mdq` (what New Document makes) still cannot hold other files.

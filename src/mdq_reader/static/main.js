@@ -49,6 +49,7 @@ const ui = {
   sourceClose: document.getElementById("mdqr-source-close"),
   outline: document.getElementById("mdqr-outline"),
   outlineList: document.getElementById("mdqr-outline-list"),
+  outlineEmpty: document.getElementById("mdqr-outline-empty"),
   data: document.getElementById("mdqr-data"),
   dataToggle: document.getElementById("mdqr-data-toggle"),
   right: document.getElementById("mdqr-right"),
@@ -105,6 +106,9 @@ const TAB_KEY = "mdq-reader-right-tab";
 const RIGHT_TABS = ["outline", "data", "properties", "versions"];
 let rightTab = RIGHT_TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "data";
 let outlineAvailable = false;
+// R6.7: the Outline tab can always be clicked (a page with fewer than two headings says so). Such a short outline is
+// shown only when the user picked it for this document; otherwise the pane opens on another tab, as before.
+let outlinePickedFor = undefined;
 // R12.3: the older version shown ("original", "v0001", ...), read-only; null = the document as it is now. Not kept
 // across documents: opening another document (or going Back) shows it as it is now.
 let version = null;
@@ -142,13 +146,19 @@ function applyInputs(path, values) {
 /** The tabs this document has. Versions (R12.3) and Properties (R18.2) exist for every document. */
 function availableTabs() {
   const any = currentPath !== null;
-  return { outline: outlineAvailable, data: dataAvailable, properties: any, versions: any };
+  return { outline: any, data: dataAvailable, properties: any, versions: any };
+}
+
+/** The tabs that may open by themselves: an outline of fewer than two headings only once picked here (R6.7). */
+function showableTabs() {
+  const available = availableTabs();
+  return { ...available, outline: outlineAvailable || (available.outline && outlinePickedFor === currentPath) };
 }
 
 /** The right pane's tab to show: the one picked, if this document has it, else Data or Outline. Versions and
  *  Properties are shown only when picked: a document with no outline and no data opens with the pane closed. */
 function visibleTab() {
-  const available = availableTabs();
+  const available = showableTabs();
   return available[rightTab] ? rightTab
     : RIGHT_TABS.find((t) => available[t] && t !== "versions" && t !== "properties") || null;
 }
@@ -176,6 +186,7 @@ function updateDataPanel() {
 function showRightTab(tab, { remember = true } = {}) {
   rightTab = tab;
   if (remember) localStorage.setItem(TAB_KEY, tab);
+  if (tab === "outline") outlinePickedFor = currentPath; // R6.7: shown even with no headings yet
   dataShown = true;
   sessionStorage.setItem("mdq-reader-data", "shown");
   updateDataPanel();
@@ -329,6 +340,7 @@ function showDocument(html) {
 /** "On this page": the document's headings (levels 1-3) as links to their anchors. */
 function showOutline() {
   const headings = [...ui.doc.querySelectorAll(OUTLINE_LEVELS)];
+  ui.outlineEmpty.hidden = headings.length > 0; // R6.7
   ui.outlineList.replaceChildren(
     ...headings.map((h) => {
       const li = document.createElement("li");

@@ -641,6 +641,14 @@ const surface = initBlocks(ui.blocks, {
   onNote: (text) => { ui.status.textContent = text; },
   onFollow: (link) => followLink(link), // R15.7
   draftOf: (path) => currentDrafts()?.[path] ?? null, // R17.13: an embed shows the same text as the preview
+  values: () => lastData, // R19.2: the {{ picker
+  onNewVariable: (name) => newVariable(name), // R19.2
+  calcPreview: (path, text) => renderDocument(currentPath, "plain", { // R19.4: the calc editor's results
+    inputs: inputsFor(currentPath), valuation, drafts: { ...(currentDrafts() || {}), [path]: text },
+  }),
+  calcShown: () => showCalc, // R19.6
+  onToggleCalc: () => toggleCalc(),
+  onShowVariable: (name) => showVariable(name),
 });
 
 function blocksShown() {
@@ -759,8 +767,23 @@ const properties = initProperties(ui.properties, {
   editYaml: (shape, options) => propertiesSide.open(shape, options),
   inputs: () => inputsFor(currentPath),
   onNote: (text) => { ui.status.textContent = text; },
+  values: () => lastData, // R19.1
 });
 let propertiesTimer = null;
+
+/** R19.6: the Properties tab with the variable `name` shown (from the calc toolbar's "Uses"). */
+async function showVariable(name) {
+  showRightTab("properties", { remember: false });
+  await properties.refresh();
+  properties.reveal(name);
+}
+
+/** R19.2: the {{ picker's "New variable": the Properties tab, with "Add variable" open for `name`. */
+async function newVariable(name) {
+  showRightTab("properties", { remember: false });
+  await properties.refresh();
+  properties.newVariable(name);
+}
 
 function refreshProperties() {
   clearTimeout(propertiesTimer);
@@ -902,6 +925,10 @@ async function editFile(path) {
 
 // --- R13.5 other files: the document's imports and data files in the same editor ------------------------------
 
+// R19: the last render's data that compiled (variables, declared values, calc results) for the Variables panel and
+// the {{ picker; kept while a broken edit stops compiling
+let lastData = null;
+let lastDataPath = null;
 let lastProblems = []; // the last render's diagnostics, underlined in whichever file the editor shows
 const otherEdits = new Map(); // path -> {text, base}: unsaved edits of files the editor showed before (kept)
 const MAX_OTHER_EDITS = 19; // with the file in the editor, the 20 drafts a render takes (more stay as drafts only)
@@ -1261,6 +1288,11 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     else showDocument(result.html);
     if (!keepPreview) previewShown = Boolean(result.html) && !needsKey && !needs.length && !refresh.length;
     lastProblems = result.diagnostics;
+    if (result.data || lastDataPath !== result.path) {
+      lastData = result.data || null;
+      lastDataPath = result.path;
+      if (live && !ui.properties.hidden) properties.draw(); // R19.1: the values shown follow the edit
+    }
     if (editing) editor.setProblems(lastProblems.filter((d) => d.path === editor.file()?.path));
     showOutline();
     markCurrentFile();

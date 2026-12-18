@@ -587,6 +587,23 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .side-preview.stale { opacity: 0.45; }
 .side-preview img.mdq-diagram { max-width: 100%; height: auto; }
 .side-preview pre { margin: 0; white-space: pre-wrap; }
+/* R19.5 unit suggestions under the calc source */
+.side-units { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.2rem 0; }
+.side-units[hidden] { display: none; }
+.side-units [role="option"] { font-size: 0.8em; padding: 0.1rem 0.4rem; }
+.side-units [role="option"][aria-selected="true"] { outline: 2px solid var(--accent); }
+/* R19.6 the calc toolbar: what a block reads; a variable shown from it */
+.side-calc-uses { margin-bottom: 0.3rem; font-size: 0.85em; color: var(--muted); }
+.side-calc-uses button { font-size: 0.95em; padding: 0 0.35rem; }
+.properties-panel .prop-sources > li.prop-revealed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* R19.4 the calc editor: each line of the source with its result (or its error) beside it */
+.side-calc { border-collapse: collapse; width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.85em; }
+.side-calc td { padding: 0.05rem 0.4rem; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.side-calc .side-calc-src { color: var(--muted); }
+.side-calc .side-calc-out { text-align: right; font-weight: 600; }
+.side-calc tr.bad td { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.side-calc .side-calc-out.bad { color: var(--bad); font-weight: 400; text-align: left; }
 .side-error { color: var(--bad); font-size: 0.85em; white-space: pre-wrap; max-height: 6rem; overflow: auto; }
 .side-error[hidden] { display: none; }
 .side-foot { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; }
@@ -690,4 +707,13 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .right-pane .tabs button:hover:not(:disabled):not([aria-selected="true"]) { border-bottom-color: var(--line); }
 .properties-panel .prop-sources > li:hover { border-color: var(--muted); }
 /* R18.9 Add property and variables */
+/* R19.1 the Variables panel: a value, or a typed input's type and unit, edited in place */
+.prop-var-value { width: 100%; margin-top: 0.25rem; box-sizing: border-box; }
+.prop-var-fields { display: flex; gap: 0.3rem; margin-top: 0.25rem; }
+.prop-var-fields .prop-var-unit { flex: 1; min-width: 4rem; }
+.prop-var-now { margin-top: 0.2rem; font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
+/* R19.3 Rename: the uses mdq found */
+.prop-uses { margin: 0.2rem 0; padding-left: 1.1rem; font-size: 0.85em; max-height: 12rem; overflow: auto; }
+.prop-uses li { overflow-wrap: anywhere; }
+.prop-used-lines { margin-top: 0.2rem; font-size: 0.9em; }
 .prop-others button.prop-remove { padding: 0 0.4rem; line-height: 1.2; font-size: 0.9em; }

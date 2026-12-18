@@ -288,3 +288,16 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R18.8 Victor's Mac run: the gate's offline test uses a copy of the sources sample without recorded values | done | | 0 |
 | R18.9 Victor's test: Add property (any key), remove other keys, a Variables section with Add variable and Remove | done | | 0 |
 | R18.10 mdq pinned to the merge of PR 8 (dc57cd5); library vectors synced | done | | 0 |
+
+## R19 features (Roadmap 2: Variables and calc)
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R19.1 Variables panel: every variable of the front matter with what mdq makes of it; values, types and units changed in place (one undo step each); decimals written as YAML numbers; variables of other metadata files listed read-only; unit fields offer mdq's catalogue (`GET /api/units`) | done | | 0 |
+| R19.3 Rename: the uses mdq lists (mdq PR 9, E8.1k `variable_uses`; reader pinned to its head 2006cca) are shown first; Rename everywhere is one undo step, or the declaration only; taken names refused; Remove says on which lines a variable is used | done | | 0 |
+| R19.2 Insert picker: "{{" in a block's text box lists variables, properties and calc results with their values; a pick writes `{{name}}`; "New variable x…" opens Add variable | done | | 0 |
+| R19.4 Calc editor: a calc block opens in the side editor as a Calculation; each line shows mdq's result (or its error) while typing; Done writes one change | done | | 0 |
+| R19.5 Units: in the calc editor, a unit being typed (after a number or `to`) brings suggestions from mdq's catalogue; Tab or Enter takes one; the Variables panel's unit fields offer the same list | done | | 0 |
+| R19.6 Calc toolbar: Add line, Show in page (the calc switch, writes nothing), and Uses: the document variables a block reads (from mdq), each shown in Properties with a click | done | | 0 |
+| R19.7 Gate: on every sample, the calc results shown equal `mdq.evaluate`; the uses listed are mdq's; renaming each declared variable everywhere compiles the same and renaming back is byte exact; the API writes nothing | done | | 0 |
+| R19.8 Variable values typed as whole numbers go to the server as decimal text too (no JS number holds a value; R4.6 rule) | done | | 0 |

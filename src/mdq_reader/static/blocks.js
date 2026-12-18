@@ -40,14 +40,14 @@
 // R17.6: /embed (or "![[" typed) picks a document, then a heading, and writes ![[doc#Heading]]; an embed is a
 // read-only card (Open, Change heading, Unembed: the exact text copied in). /toc writes [[toc]], a card listing the
 // document's headings.
-import { bibliography, blocks, copyFile, embedded, tree } from "./api.js";
+import { bibliography, blocks, copyFile, embedded, tree, units as unitCatalogue, variableUses } from "./api.js";
 import {
   CALLOUT_TYPES, addColumn, arrange, calloutToQuote, calloutToToggle, colonsOf, columnsText, deepen, lengthen,
   removeColumn, sectionToToggle, setCalloutType, setTitle, swapColumn, toggleHighlight, toggleToCallout, typeLabel,
   unitsOf, unwrap, unwrapColumns,
 } from "./layout.js";
 import { enhance, typesetMaths } from "./rich.js";
-import { initSide, sideKind } from "./side.js";
+import { initSide, sideKind, sideLines } from "./side.js";
 import { TABLE_OPS, cellInput, cellText, formatTable, parseTable } from "./tables.js";
 
 /** The files the surface can show: documents (Markdown). Data files are edited in Source. */
@@ -514,8 +514,36 @@ function blank(text) {
  * R15.2: `editor` is the source editor (static/editor.js) the edits go to; `onChanged()` runs after each block edit,
  * `onNote(text)` says why an edit was not made.
  */
+/** R19.2: what the {{ picker offers for `query` (what follows "{{"): the document's variables, its properties
+ *  (`document.x`) and calc results (`calc.x`), each with its value as mdq computed it (`data`: the last render's
+ *  data, or null), filtered by `query`; then "New variable" when `query` is a new plain name. Lists and mappings
+ *  are left out: they cannot be put in text. */
+export function variableItems(data, query) {
+  const q = query.trim().toLowerCase();
+  const scalar = (r) => !["list", "map"].includes(r.kind) && !r.name.includes("["); // {{rooms[0]}} is not MDQ
+  const out = [];
+  for (const r of data?.variables || []) if (scalar(r)) out.push({ name: r.name, value: r.text });
+  for (const r of data?.document || []) if (scalar(r)) out.push({ name: `document.${r.name}`, value: r.text });
+  for (const b of data?.calc || []) {
+    for (const r of b.results || []) out.push({ name: `calc.${r.name}`, value: r.display });
+  }
+  const seen = new Set();
+  const items = out.filter((i) => !seen.has(i.name) && seen.add(i.name) && i.name.toLowerCase().includes(q))
+    .slice(0, 50).map((i) => ({ label: `${i.name} · ${i.value === "" ? "(empty)" : i.value}`, name: i.name }));
+  const plain = query.trim();
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(plain) && !seen.has(plain) && plain !== "document" && plain !== "calc") {
+    items.push({ label: `New variable ${plain}…`, name: plain, create: true });
+  }
+  return items;
+}
+
 export function initBlocks(host, { editor = null, onChanged = () => {}, onNote = () => {}, onFollow = () => {},
-  draftOf = () => null } = {}) { // R17.13: draftOf(path): the page's unsaved text of that file, or null
+  draftOf = () => null, // R17.13: draftOf(path): the page's unsaved text of that file, or null
+  values = () => null, // R19.2: the last render's data (variables, properties, calc results) for the {{ picker
+  onNewVariable = () => {}, // R19.2: open "Add variable" for this name
+  calcPreview = null, // R19.4: calcPreview(path, text) renders the document with this file's text
+  calcShown = () => false, onToggleCalc = null, // R19.6: the page's "show calc" switch (writes nothing)
+  onShowVariable = () => {} } = {}) { // R19.6: show a variable in the Variables panel
   let request = 0;
   let selectedLine = null; // the first line of the selected block (kept across redraws)
   let active = null; // R15.3: the block being typed in: {el, input, start, end}
@@ -558,6 +586,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     el?.classList.add("side-editing");
     side.open(shape, {
       templates: templates ?? templatesFor(shape),
+      evaluate: shape.kind === "calc" && calcPreview ? (body) => evaluateCalc(shape, body, { start, end, after })
+        : null,
+      units: async () => (await unitCatalogue()).units, // R19.5
+      onVariable: (name) => onShowVariable(name), // R19.6
       onDone(lines) {
         if (!writable()) return "This file is read-only: it cannot be changed here";
         if (start === null) {
@@ -591,9 +623,54 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     });
   }
 
+  /** R19.4: mdq's results for a calc block whose body is `body`: the file's text with the block written in (in
+   *  place of lines `start`..`end`, or after line `after` for a new one), rendered as the document; the block's
+   *  results and the first problem on one of its lines, lines counted in the body. */
+  async function evaluateCalc(shape, body, { start, end, after }) {
+    const made = sideLines(shape, body);
+    if (made.error) return { results: [], error: null, problem: made.error };
+    const lines = allLines();
+    let fence;
+    if (start !== null) {
+      fence = start;
+      lines.splice(start - 1, end - start + 1, ...made.lines);
+    } else {
+      let place = Math.min(after ?? lastLine(), lines.length);
+      while (place > 0 && blank(lines[place - 1])) place -= 1;
+      fence = place + 1;
+      lines.splice(place, 0, ...made.lines);
+    }
+    const path = host.dataset.shown || "";
+    const text = lines.join("\n");
+    const count = made.lines.length - 2; // the body's lines, between the fences
+    const [result, found] = await Promise.all([calcPreview(path, text),
+      variableUses(path, text).catch(() => null)]); // R19.6: what the block reads, listed by mdq
+    const uses = [...new Set((found?.uses || []).filter((u) => u.kind === "calc" && u.line > fence
+      && u.line <= fence + count).map((u) => u.name))];
+    const block = (result.data?.calc || []).find((b) => b.path === path && b.line === fence);
+    const results = (block?.results || []).map((r) => ({ line: r.line - fence, name: r.name, display: r.display }));
+    const d = (result.diagnostics || [])[0] || null;
+    let error = null;
+    let problem = null;
+    if (d && d.path === path && d.line > fence && d.line <= fence + count) {
+      error = { line: d.line - fence, message: d.message };
+    } else if (d) {
+      problem = `${d.message}${d.hint ? ` (${d.hint})` : ""}`;
+    }
+    return { results, error, problem, uses };
+  }
+
   /** Buttons above the side editor's source: maths (R17.2) and diagram (R17.3) templates. */
   function templatesFor(shape) {
     if (shape.kind === "maths") return MATHS_TEMPLATES;
+    if (shape.kind === "calc") { // R19.6 the calc toolbar
+      const tools = [{ label: "Add line", title: "Add a line at the end", text: "", atEnd: true }];
+      if (onToggleCalc) {
+        tools.push({ label: "Show in page", title: "Show calc blocks' source and results in the page (writes nothing)",
+          action: onToggleCalc, pressed: calcShown });
+      }
+      return tools;
+    }
     if (shape.kind === "diagram") { // R17.3: a template replaces the source
       return Object.entries(DIAGRAMS).map(([name, text]) => ({ label: name[0].toUpperCase() + name.slice(1),
         title: `Start again from a ${name} diagram`, text, replace: true }));
@@ -1835,8 +1912,10 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
     const before = t.value.slice(0, t.selectionStart);
     const link = t.selectionStart === t.selectionEnd && /\[\[([^\]\n|#]{0,80})$/.exec(before);
     const cite = t.selectionStart === t.selectionEnd && /\[@([^\]\n\[]{0,80})$/.exec(before); // R17.5
+    const brace = t.selectionStart === t.selectionEnd && /(?<!\\)\{\{[ \t]*([A-Za-z0-9_.]{0,80})$/.exec(before); // R19.2
     if (link) linkMenu({ query: link[1], from: t.selectionStart - link[0].length });
     else if (cite) citeMenu({ query: cite[1], from: t.selectionStart - cite[0].length });
+    else if (brace) variableMenu({ query: brace[1], from: t.selectionStart - brace[0].length });
     else if (!dollars()) slash();
   }
 
@@ -2020,6 +2099,29 @@ export function initBlocks(host, { editor = null, onChanged = () => {}, onNote =
         list.append(li);
       }
     }
+  }
+
+  /** R19.2 the {{ picker: a pick replaces `from`..cursor (and a "}}" right after it) with `{{name}}`. "New
+   *  variable" inserts it too and opens "Add variable" with the name filled in. */
+  function variableMenu({ query = "", from }) {
+    if (!active) return;
+    const box = active;
+    const items = variableItems(values(), query);
+    if (!items.length) {
+      if (menu?.slash) closeMenu();
+      onNote(`No variable matches "${query}"`);
+      return;
+    }
+    const t = box.input;
+    showMenu(t, items, (item) => {
+      if (active !== box) return;
+      t.focus();
+      let end = t.selectionEnd;
+      if (t.value.slice(end, end + 2) === "}}") end += 2;
+      rangeText(t, `{{${item.name}}}`, from, end, "end");
+      typed();
+      if (item.create) onNewVariable(item.name);
+    }, { slash: true, label: "Insert a variable" });
   }
 
   /** R17.5 the citation picker: the document's bibliography filtered by what follows "[@" (`query`; after a comma,

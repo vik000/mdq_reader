@@ -5,7 +5,8 @@ file and keeps this contract.
 
 Routes:
 - `GET /` the page, `GET /static/...` its files (no token: they hold no document data).
-- `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health` (token required).
+- `POST /api/render`, `POST /api/source`, `GET /api/tree`, `GET /api/health`, `GET /api/units` (R19.5) (token required).
+- `POST /api/variables/uses`, `POST /api/variables/rename`: a variable's uses and a rename, by mdq (R19.3).
 - `GET /api/settings`, `PUT /api/settings`: the user's network policy (R5.1; token required).
 - `GET /api/appearance`, `PUT /api/appearance`: Light, Dark or System (R10.2); `GET /` starts the page in it.
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
@@ -40,6 +41,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -49,7 +51,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
@@ -79,10 +81,13 @@ from mdq_reader.host.mdq_adapter import (
     metadata_kind,
     outline,
     read_metadata,
+    rename_variable,
     rich_profile_supported,
     source_forms,
     unit_catalogue_version,
+    unit_list,
     value_text,
+    variable_uses,
 )
 from mdq_reader.host.package_writer import (
     READER_DIR,
@@ -205,11 +210,24 @@ class MetadataRequest(BaseModel):
     key: list[MetaKey] = Field(default_factory=list, max_length=8)  # a path of mapping keys from the top
     value: Any = None
     new_name: MetaKey | None = None
+    # R19.1: the value is a decimal number typed as text ("2.5"), written as a YAML number, never as a float
+    number: bool = False
 
     @field_validator("value")
     @classmethod
     def _value(cls, v: object) -> object:
         return _meta_value(v)
+
+    @model_validator(mode="after")
+    def _number(self) -> MetadataRequest:
+        if self.number:
+            if not isinstance(self.value, str) or not DECIMAL.fullmatch(self.value.strip()):
+                raise ValueError("a number is decimal text like 12 or -0.5")
+            self.value = Decimal(self.value.strip())
+        return self
+
+
+DECIMAL = re.compile(r"[+-]?(?:\d{1,30}(?:\.\d{0,30})?|\.\d{1,30})")  # R19.1: a number as the panel sends it
 
 
 # R18.3: a value of each type, standing in for a sourced value when asking whether a variable is used
@@ -245,6 +263,29 @@ class SourceTestRequest(BaseModel):
     path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
     name: MetaKey
     text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)] | None = None
+
+
+class UsesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R19.3: the document (root-relative) and its text as the editor has it now
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
+
+
+VariableName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")]
+
+
+class RenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # R19.3: rename the variable `name` declared in `text` to `new_name`; `everywhere`: every use too (else only the
+    # declaration, and the old uses become mdq's problems)
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    text: Annotated[str, StringConstraints(max_length=MAX_DRAFT_CHARS)]
+    name: VariableName
+    new_name: VariableName
+    everywhere: StrictBool = True
 
 
 class SourceUseRequest(BaseModel):
@@ -575,6 +616,12 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
     def health() -> dict[str, object]:
         return {"ok": True, "version": __version__, "entry": entry, "rich_profile": rich_profile_supported(),
                 "unit_catalogue": unit_catalogue_version()}
+
+    @app.get("/api/units")
+    def units() -> dict[str, object]:
+        """R19.5: mdq's unit catalogue, for unit autocomplete (calc editor, Variables panel)."""
+        return {"version": unit_catalogue_version(),
+                "units": [{"symbol": s, "name": n, "category": c} for s, n, c in unit_list()]}
 
     @app.post("/api/render")
     def render_document(req: RenderRequest) -> dict[str, object]:
@@ -1581,6 +1628,34 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         if problem is not None:  # the change was refused: what is shown is the text as it was
             answer["problem"] = asdict(replace(problem, path=problem.path or path))
         return {**answer, "text": new, "changed": new != text}
+
+    @app.post("/api/variables/uses")
+    def variables_uses(req: UsesRequest) -> dict[str, object]:
+        """R19.3: every use of a variable in the editor's text, listed by mdq (kind, name, offsets, line, column).
+        Nothing is written. A text mdq cannot read is the problem, and no uses."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        if metadata_kind(path) != "markdown":
+            return {"path": path, "uses": [], "problem": None}
+        uses, problem = variable_uses(req.text)
+        return {"path": path, "uses": [asdict(u) for u in uses], "problem": asdict(problem) if problem else None}
+
+    @app.post("/api/variables/rename")
+    def variables_rename(req: RenameRequest) -> dict[str, object]:
+        """R19.3: the editor's text with one variable renamed (its declaration by mdq's front-matter editor and, with
+        `everywhere`, every use mdq lists). Nothing is written: the page puts the text in the editor as one change. A
+        refused rename is the problem, and the text is unchanged."""
+        if not _exists(req.path):
+            raise HTTPException(status_code=404)
+        path = store.canonical(req.path)
+        if metadata_kind(path) != "markdown":
+            raise HTTPException(status_code=422, detail="variables are renamed in a Markdown document")
+        new, problem = rename_variable(req.text, req.name, req.new_name, req.everywhere)
+        if new is None:
+            return {"path": path, "text": req.text, "changed": False,
+                    "problem": asdict(replace(problem, path=problem.path or path)) if problem else None}
+        return {"path": path, "text": new, "changed": new != req.text, "problem": None}
 
     @app.post("/api/sources/use")
     def source_use(req: SourceUseRequest) -> dict[str, object]:

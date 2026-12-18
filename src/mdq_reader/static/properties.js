@@ -3,7 +3,7 @@
 // The page never writes YAML: every change is ONE key set, removed or renamed by mdq's front-matter editor on the
 // server (R18.1), and the new text goes into the source editor as one change (one undo step, drafts, Cmd+S,
 // versions). Everything shown is text (textContent): nothing from the document is parsed as HTML here.
-import { ApiError, metadata, sourceUse, testSource } from "./api.js";
+import { ApiError, metadata, renameVariable, sourceUse, testSource, units, variableUses } from "./api.js";
 import { el, section } from "./data.js";
 
 /** The properties with their own field. `list`: written as a list when it already is one, or when commas are typed
@@ -114,6 +114,90 @@ export function variableProblem(form, names) {
   return null;
 }
 
+// R19.1: a decimal number as typed (mdq keeps it exact: it is sent as text and written as a YAML number)
+const DECIMAL = /^[+-]?(\d{1,30}(\.\d{0,30})?|\.\d{1,30})$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** R19.1: what a variable's value field writes. `before`: the value the front matter has now. Answers {value,
+ *  number} (number: `value` is decimal text written as a YAML number), or {problem}. true/false stay booleans when
+ *  the value was one; numbers become YAML numbers (sent as decimal text); anything else (like `0.43 kW` or `120 EUR`) is text, which mdq reads
+ *  as a quantity or money when it is one. */
+export function literalValue(text, before) {
+  const t = text.trim();
+  if (t === "") return { problem: "Type a value (or remove the variable)" };
+  if (typeof before === "boolean") {
+    if (t === "true" || t === "false") return { value: t === "true", number: false };
+    return { problem: "This variable is true or false" };
+  }
+  // Numbers go as decimal text and the server writes them as YAML numbers: no JS number ever holds a value.
+  if (DECIMAL.test(t)) return { value: t, number: true };
+  if (t.length > 10000) return { problem: "The value is too long" };
+  return { value: t, number: false };
+}
+
+/** R19.1: what "Add variable" writes. With a value: the value itself, typed by `form.type` (a number with a unit is
+ *  written as `120 EUR`); without one: a declaration whose value is asked for under Data (variableDeclaration).
+ *  Answers {value, number} or {problem}. */
+export function variableWrite(form) {
+  const value = (form.value || "").trim();
+  const unit = form.unit.trim();
+  if (!value) return { value: variableDeclaration(form), number: false };
+  if (form.type === "number") {
+    if (!DECIMAL.test(value)) return { problem: "A number is like 12 or 187.25 (the unit goes in Unit)" };
+    if (unit) return { value: `${value} ${unit}`, number: false };
+    return literalValue(value, undefined);
+  }
+  if (unit) return { problem: "Only numbers have a unit" };
+  if (form.type === "boolean") {
+    if (value !== "true" && value !== "false") return { problem: "Type true or false" };
+    return { value: value === "true", number: false };
+  }
+  if (form.type === "date" && !DATE.test(value)) return { problem: "A date is like 2026-12-31" };
+  return { value, number: false };
+}
+
+/** R19.1: how the Variables panel shows a variable declared in the front matter: `kind` "input" (a type: its value
+ *  is typed under Data), "file" (a data file: its values are `name.key`), "value" (written here: a number, a quantity
+ *  or money, text, true or false) or "other" (a list or a mapping: Edit as YAML). `rows`: the render's variables. */
+export function variableKind(name, spec, rows = []) {
+  if (spec && typeof spec === "object" && !Array.isArray(spec)) return "type" in spec ? "input" : "other";
+  if (Array.isArray(spec)) return "other";
+  if (typeof spec === "string" && (rows.some((r) => r.name.startsWith(`${name}.`) || r.name.startsWith(`${name}[`))
+    || /\.(ya?ml|json)$/i.test(spec.trim()))) { // before a render, by its name (only for the label)
+    return "file";
+  }
+  return "value";
+}
+
+/** R19.3: the uses (from mdq) that name the document variable `name`: `{{name}}` and `{{name.key}}` in text and
+ *  attributes, :::if/:::for, and bare names in calc (not calc results, which are `calc.x`). */
+export function usesOf(uses, name) {
+  const kinds = ["text", "attribute", "condition", "calc"];
+  return uses.filter((u) => kinds.includes(u.kind) && (u.name === name || u.name.startsWith(`${name}.`)));
+}
+
+/** R19.3: why `newName` cannot replace `name` (null: it can). `names`: the variables declared here. */
+export function renameProblem(name, newName, names) {
+  const n = newName.trim();
+  if (n === name) return "Type a new name";
+  if (!NAME.test(n)) return "The name is letters, digits and _ (not starting with a digit)";
+  if (n === "document" || n === "calc") return `${n} is reserved by MDQ`;
+  if (names.includes(n)) return `There is already a variable named ${n}`;
+  return null;
+}
+
+/** R19.1: a short name for what a written value is. */
+export function valueLabel(value) {
+  if (typeof value === "boolean") return "true or false";
+  if (typeof value === "number") return "number";
+  if (value === null || value === undefined) return "empty";
+  const t = String(value).trim();
+  const m = /^[+-]?(\d[\d.]*)\s+(\S.*)$/.exec(t);
+  if (DECIMAL.test(t)) return "number";
+  if (m) return `number · ${m[2]}`;
+  return "text";
+}
+
 /** The declaration "Add variable" writes: a variable without a source, whose value the reader asks for (Data). */
 export function variableDeclaration(form) {
   const v = { type: form.type };
@@ -125,7 +209,8 @@ export function variableDeclaration(form) {
  * The Properties tab in `panel`. `hooks`:
  *  path() the document shown; text() its text in the editor (null when not editing it); canEdit() may it change;
  *  apply(text) put new text in the editor as one change (false: refused); unlock() start editing;
- *  editYaml(shape, {onDone, check}) open the side editor; inputs() the document's inputs; onNote(text) a status.
+ *  editYaml(shape, {onDone, check}) open the side editor; inputs() the document's inputs; onNote(text) a status;
+ *  values() the last render's data (R19.1: variables and declared values as mdq computed them), or null.
  */
 export function initProperties(panel, hooks) {
   let answer = null; // the last /api/metadata answer
@@ -133,6 +218,7 @@ export function initProperties(panel, hooks) {
   let form = null; // the source form open: {before, values} (kept across redraws)
   let confirming = null; // the variable whose Remove waits for a second click: {name, message}
   let adding = null; // R18.9: "property" or "variable" while its small form is open: {kind, values}
+  let renaming = null; // R19.3: {name, newName, uses (null until found), problem}
   const tests = new Map(); // source name -> its last Test answer (or {pending: true})
 
   async function refresh() {
@@ -150,6 +236,7 @@ export function initProperties(panel, hooks) {
         tests.clear();
         form = null;
         confirming = null;
+        renaming = null;
       }
       answer = got;
     } catch (err) {
@@ -177,10 +264,11 @@ export function initProperties(panel, hooks) {
     }
     const path = hooks.path();
     let text = hooks.text();
-    for (const [op, key, value] of ops) {
+    for (const [op, key, value, options = {}] of ops) {
       let got;
       try {
-        got = await metadata(path, text, op, key, op === "rename" ? { newName: value } : { value });
+        got = await metadata(path, text, op, key, op === "rename" ? { newName: value }
+          : { value, number: options.number === true }); // R19.1: a decimal typed as text
       } catch (err) {
         hooks.onNote(`Not changed: ${err instanceof ApiError ? err.message : err}`);
         return false;
@@ -201,6 +289,36 @@ export function initProperties(panel, hooks) {
     if (done) hooks.onNote(done);
     await refresh();
     return true;
+  }
+
+  /** R19.3: put a whole new text (made by the server through mdq) in the editor as ONE change, in the queue. */
+  function changeText(make, done) {
+    const run = queue.then(async () => {
+      if (!hooks.canEdit()) {
+        hooks.onNote("Unlock the document (E) to change its variables");
+        return false;
+      }
+      let got;
+      try {
+        got = await make(hooks.text());
+      } catch (err) {
+        hooks.onNote(`Not changed: ${err instanceof ApiError ? err.message : err}`);
+        return false;
+      }
+      if (got.problem || !got.changed) {
+        hooks.onNote(`Not changed: ${got.problem ? got.problem.message : "nothing to change"}`);
+        return false;
+      }
+      if (!hooks.apply(got.text)) {
+        hooks.onNote("Not changed: the editor is read-only");
+        return false;
+      }
+      hooks.onNote(done);
+      await refresh();
+      return true;
+    });
+    queue = run.catch(() => false);
+    return run;
   }
 
   // --- R18.2 Properties -------------------------------------------------------------------------------------
@@ -336,7 +454,7 @@ export function initProperties(panel, hooks) {
     button.type = "button";
     button.addEventListener("click", () => {
       adding = kind === "property" ? { kind, values: { key: "", value: "" } }
-        : { kind, values: { name: "", type: "number", unit: "" } };
+        : { kind, values: { name: "", type: "number", unit: "", value: "" } };
       draw();
       panel.querySelector(`.prop-${kind}-form input`)?.focus();
     });
@@ -368,6 +486,7 @@ export function initProperties(panel, hooks) {
         input.placeholder = extra || "";
         input.spellcheck = false;
         input.autocomplete = "off";
+        if (name === "unit") input.setAttribute("list", "mdqr-units"); // R19.5: units from mdq's catalogue
         input.addEventListener("input", () => { v[name] = input.value; });
       }
       input.name = name;
@@ -407,58 +526,325 @@ export function initProperties(panel, hooks) {
       });
   }
 
+  // --- R19.1 Variables panel ---------------------------------------------------------------------------------
+
+  /** The render's view of the variables (mdq's values), or empty lists before the first render. */
+  function computed() {
+    const data = hooks.values?.() || null;
+    return { rows: data?.variables || [], declared: data?.declared || [] };
+  }
+
+  /** What mdq shows for `name` now: its interpolated text, a typed input's value, or null. */
+  function currentValue(name, { rows, declared }) {
+    const row = rows.find((r) => r.name === name);
+    if (row) return row.text;
+    const d = declared.find((x) => x.name === name);
+    if (d) return `${d.value}${d.unit ? ` ${d.unit}` : ""}`;
+    const typed = hooks.inputs?.()?.[name];
+    return typed ? typed : null;
+  }
+
+  /** A value field: Enter or leaving it writes the value (one change); Esc puts it back. */
+  function valueField(name, spec, editable) {
+    const input = el("input", "prop-var-value");
+    input.type = "text";
+    input.name = `value:${name}`;
+    input.value = summary(spec);
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.readOnly = !editable;
+    input.setAttribute("aria-label", `Value of ${name}`);
+    input.addEventListener("change", () => {
+      if (input.readOnly || input.value.trim() === summary(spec).trim()) return;
+      const got = literalValue(input.value, spec);
+      if (got.problem) {
+        hooks.onNote(`Not changed: ${got.problem}`);
+        input.value = summary(spec);
+        return;
+      }
+      change([["set", ["variables", name], got.value, { number: got.number }]], `${name} changed`);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+      } else if (e.key === "Escape") {
+        input.value = summary(spec);
+        input.blur();
+      }
+    });
+    return input;
+  }
+
+  /** A typed input's type and unit, each written when it changes. */
+  function inputFields(name, spec, editable) {
+    const box = el("div", "prop-var-fields");
+    const type = el("select");
+    type.name = `type:${name}`;
+    type.setAttribute("aria-label", `Type of ${name}`);
+    for (const t of TYPES) {
+      const o = el("option", "", t);
+      o.value = t;
+      o.selected = t === spec.type;
+      type.append(o);
+    }
+    if (!TYPES.includes(spec.type)) {
+      const o = el("option", "", String(spec.type));
+      o.value = String(spec.type);
+      o.selected = true;
+      type.append(o);
+    }
+    type.disabled = !editable;
+    type.addEventListener("change", () => change([["set", ["variables", name, "type"], type.value]],
+      `${name} is now a ${type.value}`));
+    const unit = el("input", "prop-var-unit");
+    unit.type = "text";
+    unit.name = `unit:${name}`;
+    unit.value = spec.unit ? String(spec.unit) : "";
+    unit.placeholder = "unit";
+    unit.spellcheck = false;
+    unit.autocomplete = "off";
+    unit.setAttribute("list", "mdqr-units");
+    unit.setAttribute("aria-label", `Unit of ${name}`);
+    unit.readOnly = !editable;
+    unit.addEventListener("change", () => {
+      const u = unit.value.trim();
+      if (u === (spec.unit ? String(spec.unit) : "")) return;
+      change([u ? ["set", ["variables", name, "unit"], u] : ["remove", ["variables", name, "unit"]]],
+        u ? `${name} is in ${u}` : `${name} has no unit`);
+    });
+    unit.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        unit.blur();
+      }
+    });
+    box.append(type, unit);
+    return box;
+  }
+
+  function variableRow(name, spec, editable, now) {
+    const row = el("li", "prop-source prop-variable");
+    row.dataset.name = name;
+    const kind = variableKind(name, spec, now.rows);
+    row.dataset.kind = kind;
+    const head = el("div", "prop-source-head");
+    const label = kind === "input" ? `${spec.type || "?"}${spec.unit ? ` · ${spec.unit}` : ""} · asked for under Data`
+      : kind === "file" ? `data from ${summary(spec)}`
+        : kind === "value" ? valueLabel(spec) : "list or mapping: Edit as YAML";
+    head.append(el("code", "prop-source-name", name), el("span", "prop-source-type", label));
+    row.append(head);
+    if (kind === "value" || kind === "file") row.append(valueField(name, spec, editable));
+    else if (kind === "input") row.append(inputFields(name, spec, editable));
+    const value = kind === "file" ? null : currentValue(name, now);
+    if (kind === "input" || (value !== null && value !== summary(spec))) {
+      row.append(el("div", "prop-var-now", value === null ? "No value yet: type it under Data (Inputs)"
+        : `Now: ${value}`));
+    }
+    if (editable) {
+      const tools = el("div", "prop-source-tools");
+      const rename = el("button", "", "Rename…");
+      rename.type = "button";
+      rename.title = `Rename ${name}, and every place the document uses it`;
+      rename.addEventListener("click", () => {
+        renaming = { name, newName: name, uses: null, problem: null };
+        draw();
+        const field = panel.querySelector(".prop-rename-form input");
+        field?.focus();
+        field?.select();
+      });
+      const remove = el("button", "danger", confirming?.name === name ? "Remove anyway" : "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => askRemove({ name }, "Variable"));
+      tools.append(rename, remove);
+      row.append(tools);
+    }
+    if (renaming?.name === name) row.append(renameForm(name, Object.keys(answer.metadata?.variables || {})));
+    if (confirming?.name === name) row.append(confirmBox(name));
+    return row;
+  }
+
+  /** The "used, remove anyway?" box, with the lines that use it (R19.3) when mdq listed them. */
+  function confirmBox(name) {
+    const ask = el("div", "prop-confirm", confirming.used
+      ? `${name} is used by the document: removing it breaks it (${confirming.message}).`
+      : `mdq could not tell whether ${name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
+    if (confirming.lines?.length) {
+      ask.append(el("div", "prop-used-lines", `Used on line${confirming.lines.length > 1 ? "s" : ""} `
+        + `${confirming.lines.join(", ")}.`));
+    }
+    const keep = el("button", "", "Keep it");
+    keep.type = "button";
+    keep.addEventListener("click", () => { confirming = null; draw(); });
+    ask.append(" ", keep);
+    return ask;
+  }
+
+  /** R19.3 Rename: a new name, then every use mdq finds, then everywhere (one undo step) or the declaration only. */
+  function renameForm(name, names) {
+    const f = el("form", "prop-source-form prop-rename-form");
+    f.setAttribute("aria-label", `Rename ${name}`);
+    const label = el("label");
+    label.append(el("span", "prop-label", "New name"));
+    const input = el("input");
+    input.type = "text";
+    input.name = `rename:${name}`;
+    input.value = renaming.newName;
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.addEventListener("input", () => {
+      renaming.newName = input.value;
+      if (renaming.uses) {
+        renaming.uses = null; // the name changed: find again
+        draw();
+      }
+    });
+    label.append(input);
+    f.append(label);
+    const problem = el("p", "note bad prop-form-problem", renaming.problem || "");
+    problem.setAttribute("role", "status");
+    f.append(problem);
+    const buttons = el("div", "prop-form-buttons");
+    const cancel = el("button", "", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { renaming = null; draw(); });
+    buttons.append(cancel);
+    if (renaming.uses === null) {
+      const find = el("button", "primary", "Find uses");
+      find.type = "submit";
+      buttons.append(find);
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const why = renameProblem(name, renaming.newName, names);
+        if (why) {
+          renaming.problem = why;
+          draw();
+          return;
+        }
+        try {
+          const got = await variableUses(hooks.path(), hooks.text());
+          if (got.problem) throw new Error(`mdq cannot read the document: ${got.problem.message}`);
+          renaming.uses = usesOf(got.uses, name);
+          renaming.problem = null;
+        } catch (err) {
+          renaming.problem = err.message;
+        }
+        draw();
+        panel.querySelector(".prop-rename-form button.primary")?.focus();
+      });
+    } else {
+      const lines = (hooks.text() || "").split(/\r\n|\r|\n/);
+      const n = renaming.uses.length;
+      f.append(el("p", "note", n ? `${name} is used ${n === 1 ? "once" : `${n} times`} in this document:`
+        : `${name} is not used in this document.`));
+      if (n) {
+        const list = el("ul", "prop-uses");
+        list.setAttribute("aria-label", `Uses of ${name}`);
+        for (const u of renaming.uses) {
+          const text = (lines[u.line - 1] || "").trim();
+          list.append(el("li", "", `Line ${u.line}: ${text.length > 80 ? `${text.slice(0, 79)}…` : text}`));
+        }
+        f.append(list);
+      }
+      const to = renaming.newName.trim();
+      const all = el("button", "primary", n ? `Rename everywhere (${n + 1} changes)` : "Rename");
+      all.type = "button";
+      all.addEventListener("click", () => doRename(name, to, true));
+      buttons.append(all);
+      if (n) {
+        const only = el("button", "", "Rename the declaration only");
+        only.type = "button";
+        only.title = "The uses keep the old name and become problems to fix";
+        only.addEventListener("click", () => doRename(name, to, false));
+        buttons.append(only);
+      }
+    }
+    f.append(buttons);
+    return f;
+  }
+
+  async function doRename(name, to, everywhere) {
+    const was = renaming;
+    renaming = null;
+    const ok = await changeText((text) => renameVariable(hooks.path(), text, name, to, everywhere),
+      everywhere ? `${name} renamed to ${to} everywhere` : `${name} renamed to ${to} (its uses still say ${name})`);
+    if (!ok) {
+      renaming = { ...was, uses: null };
+      draw();
+    }
+  }
+
+  /** Variables the document gets from another metadata file (a sidecar, a folder's .mdq.yaml): shown, not edited. */
+  function inheritedList(vars, sourced, now) {
+    const names = [];
+    for (const r of now.rows) {
+      const top = r.name.split(/[.[]/)[0];
+      if (!(top in vars) && !sourced.has(top) && !names.includes(top)) names.push(top);
+    }
+    if (!names.length) return null;
+    const list = el("ul", "prop-sources prop-inherited");
+    list.setAttribute("aria-label", "Variables from other files");
+    for (const name of names) {
+      const row = el("li", "prop-source inherited");
+      row.dataset.name = name;
+      const head = el("div", "prop-source-head");
+      const value = currentValue(name, now);
+      head.append(el("code", "prop-source-name", name),
+        el("span", "prop-source-type", value === null ? "data" : value));
+      row.append(head, el("div", "note", "Declared in another metadata file: edit it there"));
+      list.append(row);
+    }
+    return list;
+  }
+
+  /** The unit list the unit fields offer (R19.5), filled once from mdq's catalogue. */
+  function unitList() {
+    const list = el("datalist");
+    list.id = "mdqr-units";
+    units().then((got) => {
+      for (const u of got.units) {
+        const o = el("option");
+        o.value = u.symbol;
+        o.label = `${u.name} (${u.category})`;
+        list.append(o);
+      }
+    }).catch(() => {});
+    return list;
+  }
+  let datalist = null;
+
   function variablesSection(editable) {
     const parts = [];
     const vars = (answer.metadata && answer.metadata.variables) || {};
-    const own = typeof vars === "object" && !Array.isArray(vars)
-      ? Object.entries(vars).filter(([, spec]) => !(spec && typeof spec === "object" && "source" in spec)) : [];
+    const now = computed();
+    const isMap = typeof vars === "object" && !Array.isArray(vars);
+    const own = isMap ? Object.entries(vars).filter(([, spec]) => !(spec && typeof spec === "object" && "source" in spec))
+      : [];
+    const sourced = new Set((answer.sources || []).map((x) => x.name));
     if (own.length) {
       const list = el("ul", "prop-sources prop-variables");
       list.setAttribute("aria-label", "Variables");
-      for (const [name, spec] of own) {
-        const row = el("li", "prop-source");
-        row.dataset.name = name;
-        const head = el("div", "prop-source-head");
-        const kind = spec && typeof spec === "object"
-          ? `${spec.type || "?"}${spec.unit ? ` · ${spec.unit}` : ""} · asked for under Data`
-          : `from ${summary(spec)}`;
-        head.append(el("code", "prop-source-name", name), el("span", "prop-source-type", kind));
-        row.append(head);
-        if (editable) {
-          const tools = el("div", "prop-source-tools");
-          const remove = el("button", "danger", confirming?.name === name ? "Remove anyway" : "Remove");
-          remove.type = "button";
-          remove.addEventListener("click", () => askRemove({ name }, "Variable"));
-          tools.append(remove);
-          row.append(tools);
-        }
-        if (confirming?.name === name) {
-          const ask = el("div", "prop-confirm", confirming.used
-            ? `${name} is used by the document: removing it breaks it (${confirming.message}).`
-            : `mdq could not tell whether ${name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
-          const keep = el("button", "", "Keep it");
-          keep.type = "button";
-          keep.addEventListener("click", () => { confirming = null; draw(); });
-          ask.append(" ", keep);
-          row.append(ask);
-        }
-        list.append(row);
-      }
+      for (const [name, spec] of own) list.append(variableRow(name, spec, editable, now));
       parts.push(list);
     } else {
-      parts.push(el("p", "note", "No variables of your own. A variable's value is typed under Data (Inputs), "
-        + "or comes from a source below or a calc block."));
+      parts.push(el("p", "note", "No variables of your own. Add one below: a value written here, or one asked for "
+        + "under Data (Inputs). Values also come from a source below or a calc block."));
     }
+    const inherited = inheritedList(isMap ? vars : {}, sourced, now);
+    if (inherited) parts.push(el("h3", "prop-sub", "From other files"), inherited);
     if (editable && answer.metadata !== null) {
-      const names = Object.keys(typeof vars === "object" && vars ? vars : {});
+      const names = [...Object.keys(isMap && vars ? vars : {}), ...sourced];
       parts.push(adding?.kind === "variable"
         ? smallForm("variable", "New variable", [["name", "Name", "rooms"], ["type", "Type", TYPES],
-          ["unit", "Unit", "EUR (optional)"]], "Add variable", async (v) => {
+          ["unit", "Unit", "EUR (optional)"], ["value", "Value", "empty: asked for under Data"]], "Add variable",
+        async (v) => {
           const why = variableProblem(v, names);
           if (why) return why;
+          const got = variableWrite(v);
+          if (got.problem) return got.problem;
           const was = adding;
           adding = null;
-          if (!(await change([["set", ["variables", v.name.trim()], variableDeclaration(v)]],
+          if (!(await change([["set", ["variables", v.name.trim()], got.value, { number: got.number }]],
             `Variable ${v.name.trim()} added`))) {
             adding = was;
             draw();
@@ -467,7 +853,16 @@ export function initProperties(panel, hooks) {
         })
         : addButton("variable"));
     }
+    datalist ??= unitList();
+    parts.push(datalist);
     return section("Variables", ...parts);
+  }
+
+  /** R19.2: open "Add variable" with `name` filled in (the {{ picker's New variable). */
+  function newVariable(name = "") {
+    adding = { kind: "variable", values: { name, type: "number", unit: "", value: "" } };
+    draw();
+    panel.querySelector(".prop-variable-form input[name=value]")?.focus();
   }
 
   // --- R18.3 Sources and R18.4 Test ---------------------------------------------------------------------------
@@ -513,7 +908,13 @@ export function initProperties(panel, hooks) {
       await change([["remove", ["variables", s.name]]], `${what} ${s.name} removed (it was not used)`);
       return;
     }
-    confirming = { name: s.name, used: use.used, message: use.message };
+    confirming = { name: s.name, used: use.used, message: use.message, lines: [] };
+    try { // R19.3: where it is used, from mdq
+      const got = await variableUses(hooks.path(), hooks.text());
+      if (!got.problem) confirming.lines = [...new Set(usesOf(got.uses, s.name).map((u) => u.line))];
+    } catch {
+      // the box says it is used without the lines
+    }
     draw();
   }
 
@@ -551,16 +952,7 @@ export function initProperties(panel, hooks) {
       tools.append(edit, remove);
     }
     row.append(tools);
-    if (confirming?.name === s.name) {
-      const ask = el("div", "prop-confirm", confirming.used
-        ? `${s.name} is used by the document: removing it breaks it (${confirming.message}).`
-        : `mdq could not tell whether ${s.name} is used${confirming.message ? ` (${confirming.message})` : ""}.`);
-      const keep = el("button", "", "Keep it");
-      keep.type = "button";
-      keep.addEventListener("click", () => { confirming = null; draw(); });
-      ask.append(" ", keep);
-      row.append(ask);
-    }
+    if (confirming?.name === s.name) row.append(confirmBox(s.name));
     const t = testLine(s);
     if (t) row.append(t);
     return row;
@@ -683,5 +1075,18 @@ export function initProperties(panel, hooks) {
     if (focused) panel.querySelector(`[name="${CSS.escape(focused)}"]`)?.focus();
   }
 
-  return { refresh, draw };
+  /** R19.6: bring the variable `name` into view (its row in Variables, Sources or From other files). */
+  function reveal(name) {
+    const row = panel.querySelector(`li[data-name="${CSS.escape(name)}"]`);
+    if (!row) {
+      hooks.onNote(`${name} is not declared in this document's metadata`);
+      return false;
+    }
+    for (const old of panel.querySelectorAll(".prop-revealed")) old.classList.remove("prop-revealed");
+    row.classList.add("prop-revealed");
+    row.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
+  return { refresh, draw, newVariable, reveal };
 }

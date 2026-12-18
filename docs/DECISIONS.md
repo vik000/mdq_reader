@@ -2687,3 +2687,70 @@ update the roadmap and proceed", 2026-12-16).
 ## R18.10 mdq pinned to the merge of PR 8
 - mdq PR 8 (E8.1j, the public front-matter editor) merged as dc57cd5. The reader pins that commit instead of the
   PR's head, and the library vectors are synced from it.
+
+## R19.1 Variables panel
+- The panel lives in the Properties tab (where R18.9 put Variables), not in a tab of its own: variables are front
+  matter, and one tab keeps one "Edit as YAML".
+- A value typed with a fraction ("2.5") is sent as text with `number: true` and written by mdq as a YAML number
+  (exact Decimal on the server, never a float). Whole numbers are sent as JSON integers; anything else is text, which
+  mdq reads as a quantity or money when it is one (`0.43 kW`, `120 EUR`). A boolean stays a boolean.
+- What a variable is now (its value) comes from the last render that compiled. Before one (a document still waiting
+  for inputs), a text value ending in .yaml, .yml or .json is labelled a data file by its name: only the label.
+- Variables from a sidecar or a folder's `.mdq.yaml` are listed apart and not edited here (edit that file).
+- Open (R19.3): Rename, and saying WHERE a variable is used, need a list of uses with positions from mdq (asked).
+
+## R19.3 Rename a variable
+- Victor chose (2026-12-17) to add `mdq.variable_uses` to the library (mdq PR 9, E8.1k) rather than rename the
+  declaration only: the reader may not scan `{{` or calc itself. The reader pins the PR's head (2006cca) until it
+  merges; then re-pin the merge commit and run `scripts/sync_library_vectors.py`.
+- The server makes the new text (`POST /api/variables/rename`): every use of the variable mdq lists, from the last
+  to the first (offsets are code points, which are Python str indices), then the declaration through mdq's
+  front-matter editor. The page puts it in the editor as ONE change.
+- Refused: a new name that is already a declared variable, already used here (`{{new}}`, a calc name) or a calc
+  result (`new = ...` in a calc block would capture the renamed uses), and `document`/`calc`.
+- Only variables declared in this document's front matter are renamed, and only uses in this file. Other documents
+  that import it, and sidecars, are not changed (said in the rename form's wording later if it matters).
+
+## R19.2 Insert picker
+- The picker's names and values come from the last render that compiled (`data.variables`, `data.document`,
+  `data.calc`): what mdq computed, nothing parsed by the page. Lists, mappings and list items (`rooms[0]`) are not
+  offered: MDQ interpolates scalars with dotted names only.
+- "New variable x…" is offered for any new plain name typed after "{{"; it inserts `{{x}}` and opens Add variable
+  (Properties tab) with the name filled in and the focus on Value. Until it is declared, `{{x}}` is mdq's problem.
+- The picker is in the block editor's text boxes (where "[[" and "[@" pickers are). The Source view's editor has no
+  picker yet.
+
+## R19.4 Calc editor
+- The results beside each line are mdq's: the page renders the document with the file's text and the block as typed
+  (`POST /api/render` with drafts, the plain profile, the document's inputs and valuation) and shows the block's
+  `data.calc` results by line. No new API, and the page computes nothing. mdq is fail-fast, so only the FIRST error
+  is shown (on its line when it is in the block, else under the preview) and no results come with it.
+- A block with an error can still be written (Done): mdq reports it in Problems, as for any typed text.
+- Calc blocks are found by their fence line in the composed text; a block's lines are counted from 1 after the fence.
+
+## R19.5 Units
+- Suggestions only: where a unit is being typed is guessed from the line (letters after a number or after `to`), as
+  the calc lexer reads units, but nothing is decided by it. mdq still reads the line and its results or error show
+  beside it (R19.4). The list is mdq's catalogue (`GET /api/units`), the whole symbol first, then symbols and names
+  that start with what was typed, at most 8.
+- Currencies (three capitals) are not suggested: they are not in the catalogue, and any ISO code works with a rate.
+
+## R19.6 Calc toolbar
+- The toolbar is the calc editor's tool row (where maths and diagram templates are), not a bar on the page: a calc
+  block is edited in the side editor (R19.4).
+- "Uses" lists the `calc` uses mdq reports on the block's lines (metadata variables, not the block's own results),
+  for the text as typed. A click opens the Properties tab and marks the variable's row.
+- "Show in page" is the page's existing calc switch (R4.5): it re-renders with calc sources shown and writes nothing.
+
+## R19.7 Gate
+- The gate runs on every sample document (plain .md/.mdq, packages and age files skipped): calc results from the
+  render's data are compared with `mdq.evaluate` on the same files, snapshot, rates and inputs.
+- A rename that another file of the project also uses is expected to fail with mdq's undefined-variable problem
+  naming the old variable (the reader renames uses in this document only); renaming back must give the file byte
+  for byte.
+- WebKit was not run in the container (no WebKit there); Chromium browser tests pass.
+
+## R19.8 No JS numbers for values
+- The full suite's R4.6 rule (no `Number(` in static JS) caught whole numbers being sent as JS numbers. Every
+  numeric value now goes as decimal text with `number: true`; the server turns it into a Decimal and mdq writes it
+  as a YAML number (`12`, `2.5`).

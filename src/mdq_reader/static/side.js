@@ -20,7 +20,7 @@ export function sideKind(lines) {
     const closed = last !== null && new RegExp(`^ {0,3}${marks[0] === "`" ? "`" : "~"}{${marks.length},}\\s*$`).test(last);
     const body = lines.slice(1, closed ? -1 : undefined).join("\n");
     const lang = info.trim().split(/\s+/)[0] || "";
-    return { kind: lang.toLowerCase() === "mermaid" ? "diagram" : "code", lang, info: info.trim(), body };
+    return { kind: kindOf(lang), lang, info: info.trim(), body };
   }
   if (DOLLARS.test(first)) {
     const text = lines.join("\n").trim();
@@ -28,6 +28,49 @@ export function sideKind(lines) {
     return { kind: "maths", lang: "", info: "", body: text.slice(2, -2).replace(/^\n/, "").replace(/\n$/, "") };
   }
   return null;
+}
+
+/** The side editor's kind for a code block's language: diagram (Mermaid), calc (R19.4) or code. */
+function kindOf(lang) {
+  const l = lang.trim().toLowerCase();
+  return l === "mermaid" ? "diagram" : l === "calc" ? "calc" : "code";
+}
+
+/** R19.4: the calc editor's preview rows for `body` and mdq's answer `got` ({results: [{line, name, display}],
+ *  error: {line, message} | null}, lines counted in the body from 1): one row per line, with its result, its error,
+ *  or nothing (blank lines and # comments). */
+export function calcRows(body, got) {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  return lines.map((text, i) => {
+    const n = i + 1;
+    const r = got?.results?.find((x) => x.line === n) || null;
+    const error = got?.error && got.error.line === n ? got.error.message : null;
+    return { line: n, text, result: r ? r.display : null, name: r ? r.name : null, error };
+  });
+}
+
+/** R19.5: the unit being typed at the end of `before` (the calc line up to the cursor), or null: letters right after
+ *  a number or after `to`, where the calc language reads a unit. Only for suggestions: mdq reads the line. */
+export function unitPrefix(before) {
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  if (/^\s*#/.test(line)) return null;
+  const m = /(?:(?:^|[^\w.])\d+(?:\.\d+)?|(?:^|[^\w])to)[ \t]+([A-Za-z][\w/]*)$/.exec(line);
+  return m ? m[1] : null;
+}
+
+/** R19.5: the catalogue units for `prefix`: symbols that start with it (exact case first), then names that do; at
+ *  most `max`. Nothing when the prefix is already a whole symbol and nothing longer starts with it. */
+export function unitMatches(units, prefix, max = 8) {
+  if (!prefix) return [];
+  const p = prefix.toLowerCase();
+  const exact = units.filter((u) => u.symbol.startsWith(prefix))
+    .sort((a, b) => (a.symbol === prefix ? 0 : 1) - (b.symbol === prefix ? 0 : 1)); // the whole symbol first
+  const loose = units.filter((u) => !exact.includes(u) && u.symbol.toLowerCase().startsWith(p));
+  const named = units.filter((u) => !exact.includes(u) && !loose.includes(u)
+    && u.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(p)));
+  const all = [...exact, ...loose, ...named];
+  if (all.length === 1 && all[0].symbol === prefix) return [];
+  return all.slice(0, max);
 }
 
 /** The block's lines for `body` (what the side editor holds). A code fence grows longer than any fence-like line in
@@ -52,7 +95,7 @@ export function sideLines({ kind, info = "" }, body) {
   return { lines: [`${marks}${info}`, ...lines, marks] };
 }
 
-const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code", yaml: "Front matter (YAML)" };
+const TITLES = { maths: "Maths", diagram: "Diagram", code: "Code", yaml: "Front matter (YAML)", calc: "Calculation" };
 // R18.2: the blocks and the Properties tab each have a panel; only one is open at a time (one #mdqr-side)
 let openPanel = null;
 
@@ -91,6 +134,15 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   preview.setAttribute("aria-label", "Preview");
   preview.setAttribute("aria-live", "polite");
   body.append(input, preview);
+  // R19.5: unit suggestions under the calc source (Tab or Enter takes one, arrows move, Esc closes them)
+  const suggest = document.createElement("div");
+  suggest.className = "side-units";
+  suggest.setAttribute("role", "listbox");
+  suggest.setAttribute("aria-label", "Units");
+  suggest.hidden = true;
+  let suggestions = []; // [{symbol, name, category}] shown
+  let picked = 0;
+  let unitList = null; // the catalogue, once loaded
 
   const error = document.createElement("div");
   error.className = "side-error";
@@ -117,7 +169,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
   done.textContent = "Done";
   done.title = "Write this block into the document (Cmd+Enter)";
   foot.append(del, hint, cancel, done);
-  panel.append(head, body, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
+  panel.append(head, body, suggest, error, foot); // put in `parent` while open only (nothing extra in the page otherwise)
 
   let current = null; // {kind, info, onDone(lines) -> string|null, onClose(), check(text) -> Promise<string|null>}
   let timer = null;
@@ -166,6 +218,50 @@ export function initSide(parent, { onNote = () => {} } = {}) {
       }
     } else if (current.kind === "yaml") {
       preview.replaceChildren(); // R18.2: no preview: the check below says whether mdq reads it
+    } else if (current.kind === "calc") { // R19.4: each line's result, as mdq computes the document with it
+      let got = null;
+      try {
+        got = current.evaluate ? await current.evaluate(text) : null;
+      } catch (err) {
+        got = { results: [], error: null, problem: String(err.message || err) };
+      }
+      if (mine !== drawn) return;
+      const table = document.createElement("table");
+      table.className = "side-calc";
+      table.setAttribute("aria-label", "Results");
+      const body = document.createElement("tbody");
+      for (const row of calcRows(text, got)) {
+        const tr = document.createElement("tr");
+        tr.dataset.line = String(row.line);
+        const src = document.createElement("td");
+        src.className = "side-calc-src";
+        src.textContent = row.text; // text, never HTML
+        const out = document.createElement("td");
+        out.className = row.error ? "side-calc-out bad" : "side-calc-out";
+        out.textContent = row.error ? row.error : row.result !== null ? `= ${row.result}` : "";
+        if (row.error) tr.classList.add("bad");
+        tr.append(src, out);
+        body.append(tr);
+      }
+      table.append(body);
+      const parts = [];
+      if (got?.uses?.length) { // R19.6: the document variables this block reads, each a way to it
+        const uses = document.createElement("div");
+        uses.className = "side-calc-uses";
+        uses.append("Uses: ");
+        for (const name of got.uses) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = name;
+          b.title = `Show the variable ${name}`;
+          b.addEventListener("click", () => current?.onVariable?.(name));
+          uses.append(b, " ");
+        }
+        parts.push(uses);
+      }
+      preview.replaceChildren(...parts, table);
+      if (got?.problem) problem = got.problem;
+      else if (got?.error && !table.querySelector("tr.bad")) problem = got.error.message; // not on one of its lines
     } else {
       const pre = document.createElement("pre");
       const code = document.createElement("code");
@@ -199,6 +295,7 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     clearTimeout(timer);
     drawn++;
     release();
+    closeUnits();
     panel.hidden = true;
     panel.remove();
     preview.replaceChildren();
@@ -246,10 +343,85 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     later();
   }
 
-  input.addEventListener("input", later);
+  function closeUnits() {
+    suggest.hidden = true;
+    suggest.replaceChildren();
+    suggestions = [];
+  }
+
+  function showUnits() {
+    if (current?.kind !== "calc" || !current.units || input.selectionStart !== input.selectionEnd) {
+      closeUnits();
+      return;
+    }
+    const prefix = unitPrefix(input.value.slice(0, input.selectionStart));
+    if (!prefix) {
+      closeUnits();
+      return;
+    }
+    if (!unitList) {
+      current.units().then((list) => {
+        unitList = list;
+        showUnits();
+      }).catch(() => {});
+      return;
+    }
+    suggestions = unitMatches(unitList, prefix);
+    picked = 0;
+    suggest.replaceChildren();
+    suggestions.forEach((u, i) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(i === 0));
+      option.dataset.symbol = u.symbol;
+      option.textContent = `${u.symbol} · ${u.name} (${u.category})`;
+      option.addEventListener("mousedown", (e) => e.preventDefault()); // the source keeps the focus
+      option.addEventListener("click", () => takeUnit(i));
+      suggest.append(option);
+    });
+    suggest.hidden = !suggestions.length;
+  }
+
+  function takeUnit(i) {
+    const u = suggestions[i];
+    if (!u) return;
+    const at = input.selectionStart;
+    const prefix = unitPrefix(input.value.slice(0, at)) || "";
+    input.focus();
+    input.setSelectionRange(at - prefix.length, at);
+    if (!document.execCommand("insertText", false, u.symbol)) {
+      input.setRangeText(u.symbol, at - prefix.length, at, "end");
+    }
+    closeUnits();
+    later();
+  }
+
+  function moveUnit(step) {
+    const options = [...suggest.children];
+    options[picked]?.setAttribute("aria-selected", "false");
+    picked = (picked + step + options.length) % options.length;
+    options[picked]?.setAttribute("aria-selected", "true");
+    options[picked]?.scrollIntoView({ block: "nearest" });
+  }
+
+  input.addEventListener("input", () => {
+    later();
+    showUnits();
+  });
+  input.addEventListener("blur", () => setTimeout(closeUnits, 0));
+  input.addEventListener("keydown", (e) => {
+    if (suggest.hidden || !suggestions.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") moveUnit(e.key === "ArrowDown" ? 1 : -1);
+    else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !(e.metaKey || e.ctrlKey))) takeUnit(picked);
+    else if (e.key === "Escape") closeUnits();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
   lang.addEventListener("input", () => {
     if (!current) return;
-    current.kind = lang.value.trim().toLowerCase() === "mermaid" ? "diagram" : "code";
+    current.kind = kindOf(lang.value);
     panel.dataset.kind = current.kind;
     title.textContent = TITLES[current.kind];
     later();
@@ -285,12 +457,18 @@ export function initSide(parent, { onNote = () => {} } = {}) {
     /** Open the panel for a block: `shape` is sideKind's answer (or a new block's); `onDone(lines)` writes them and
      *  answers null, or why it could not; `onClose()` runs when the panel closes either way. `templates`: optional
      *  [{label, text}] put in the source (R17.2, R17.3). `onDelete()` (R17.12, an existing block only): deletes the
-     *  block and answers null, or why it could not. */
-    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null } = {}) {
+     *  block and answers null, or why it could not. `evaluate(body)` (R19.4, calc): mdq's results for the body,
+     *  {results: [{line, name, display}], error: {line, message} | null, problem}, lines counted in the body.
+     *  `units()` (R19.5, calc): resolves to the unit catalogue [{symbol, name, category}] for suggestions.
+     *  R19.6: `evaluate` may answer `uses` (the document variables the block reads), shown as buttons calling
+     *  `onVariable(name)`; a template may be {atEnd} (a new last line) or {action, pressed} (writes nothing). */
+    open(shape, { onDone, onClose, onDelete = null, templates = [], check = null, evaluate = null, units = null,
+      onVariable = null } = {}) {
       if (openPanel && openPanel !== close) openPanel();
       close();
       openPanel = close;
-      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check };
+      current = { kind: shape.kind, info: shape.info || "", onDone, onClose, onDelete, check, evaluate, units,
+        onVariable };
       del.hidden = !onDelete;
       panel.dataset.kind = shape.kind;
       title.textContent = TITLES[shape.kind];
@@ -304,11 +482,24 @@ export function initSide(parent, { onNote = () => {} } = {}) {
         button.textContent = t.label;
         button.title = t.title || `Insert: ${t.label}`;
         button.setAttribute("aria-label", t.title || t.label);
+        if (t.pressed) button.setAttribute("aria-pressed", String(Boolean(t.pressed())));
         button.addEventListener("mousedown", (e) => e.preventDefault());
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
+          if (t.action) { // R19.6: a tool that writes nothing here (e.g. show calc in the page)
+            await t.action();
+            if (t.pressed) button.setAttribute("aria-pressed", String(Boolean(t.pressed())));
+            input.focus();
+            return;
+          }
           if (t.replace) {
             input.focus();
             input.select();
+          }
+          if (t.atEnd) { // R19.6: a new last line
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+            insert(input.value === "" || input.value.endsWith("\n") ? t.text : `\n${t.text}`);
+            return;
           }
           insert(t.text);
         });

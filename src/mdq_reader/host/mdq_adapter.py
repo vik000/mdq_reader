@@ -469,6 +469,11 @@ def fetch_source(root: str | os.PathLike[str], path: str, name: str, *, transpor
     return dict(entry)
 
 
+def unit_list() -> tuple[tuple[str, str, str], ...]:
+    """R19.5: every unit of mdq's catalogue as (symbol, name, category), in catalogue order (unit autocomplete)."""
+    return tuple((u.symbol, u.name, u.category) for u in _catalogue().units)
+
+
 def unit_catalogue_version() -> str:
     """The version of the unit catalogue this mdq evaluates with, e.g. "0.1.0-draft"."""
     return _catalogue().version
@@ -687,6 +692,73 @@ def edit_metadata(text: str, op: str, key: Sequence[str], value: object = None, 
     except mdq.MdqError as e:
         return None, _diagnostic(e)
     raise ValueError(f"unknown metadata operation {op!r}")
+
+
+@dataclass(frozen=True)
+class VariableUse:
+    """R19.3: one place the text names a variable (mdq.variable_uses): `start`/`end` are code point offsets of the
+    name as written (Python str indices), `line`/`column` 1-based. `kind`: text, attribute, condition, calc,
+    calc_result or calc_local (see mdq)."""
+
+    kind: str
+    name: str
+    start: int
+    end: int
+    line: int
+    column: int
+
+
+def variable_uses(text: str) -> tuple[tuple[VariableUse, ...], Diagnostic | None]:
+    """R19.3: every use of a variable in this one text, found by mdq (the reader never scans `{{` or calc itself).
+    A text mdq cannot read is the problem (with its line), and no uses: never a partial list."""
+    try:
+        found = mdq.variable_uses(text)
+    except mdq.MdqError as e:
+        return (), _diagnostic(e)
+    return tuple(VariableUse(u.kind, u.name, u.start, u.end, u.line, u.column) for u in found), None
+
+
+# R19.3: the kinds that name a document variable (not a calc result)
+VARIABLE_KINDS = ("text", "attribute", "condition", "calc")
+
+
+def uses_of(uses: Sequence[VariableUse], name: str) -> tuple[VariableUse, ...]:
+    """The uses of the document variable `name` (a dotted `{{name.key}}` is a use of `name`)."""
+    return tuple(u for u in uses if u.kind in VARIABLE_KINDS and (u.name == name or u.name.startswith(name + ".")))
+
+
+RESERVED_NAMES = ("document", "calc")
+
+
+def rename_variable(text: str, old: str, new: str, everywhere: bool = True) -> tuple[str | None, Diagnostic | None]:
+    """R19.3: `text` with the variable `old` (declared under `variables:` in this text) renamed `new`: the declaration
+    by mdq's front-matter editor and, with `everywhere`, every use mdq lists (the name as written, from the last to
+    the first, so offsets stay right). Refused (no text, a problem) when mdq cannot list the uses, or when `new` is
+    already a name here: a declared variable, a use, or a calc result (a calc line assigning it would capture the
+    renamed uses)."""
+    def refuse(message: str) -> tuple[None, Diagnostic]:
+        return None, Diagnostic("MDQ_READER_RENAME", message)
+
+    if new in RESERVED_NAMES:
+        return refuse(f"{new} is reserved by MDQ (document.*, calc.*)")
+    uses, problem = variable_uses(text)
+    if problem is not None:
+        return None, problem
+    meta, problem = read_metadata(text)
+    if problem is not None or meta is None:
+        return None, problem
+    declared = meta.get("variables")
+    if not isinstance(declared, dict) or old not in declared:
+        return refuse(f"{old} is not declared in this document's front matter")
+    if new in declared:
+        return refuse(f"There is already a variable named {new}")
+    if uses_of(uses, new) or any(u.name == f"calc.{new}" for u in uses):
+        return refuse(f"{new} is already used in this document: pick another name")
+    out = text
+    if everywhere:
+        for u in sorted(uses_of(uses, old), key=lambda u: u.start, reverse=True):
+            out = out[:u.start] + new + out[u.start + len(old):]
+    return edit_metadata(out, "rename", ["variables", old], new_name=new)
 
 
 @dataclass(frozen=True)

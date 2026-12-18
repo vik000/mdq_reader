@@ -112,3 +112,22 @@ def test_new_file_on_a_plain_page(serve5, open_page, tmp_path):  # noqa: F811
     section.get_by_role("button", name="document.md").click()
     expect(p.locator("#mdqr-document")).to_contain_text("Hello.")
     assert w.errors == [] and w.foreign == [] and w.dialogs == []
+
+
+@pytest.mark.browser
+def test_a_page_with_a_problem_still_offers_new_file(serve5, open_page, tmp_path):  # noqa: F811
+    """Victor's Mac run (2026-12-18): fartone.mdq waited for a value ("undefined variable smell"), so the page had no
+    HTML and the Package section was missing. It is shown whatever the page's state."""
+    root = tmp_path / "s"
+    root.mkdir()
+    (root / "fartone.mdq").write_text(PAGE)
+    w = open_page(serve5(root, "fartone.mdq"))
+    p = w.page
+    expect(p.locator("#mdqr-data")).to_contain_text("smell")  # waits for "smell": the page has no HTML yet
+    section = p.locator(".mdqr-data-section", has=p.get_by_role("heading", name="Package"))
+    section.get_by_role("button", name="New file…").click()
+    box = section.get_by_role("textbox", name="Name of the new file in fartone.mdq")
+    box.fill("notes")
+    box.press("Enter")
+    expect(p.locator("#mdqr-path")).to_have_text("fartone.mdq/notes.md")
+    assert "notes.md" in members((root / "fartone.mdq").read_bytes())

@@ -97,7 +97,8 @@ export function packageSection(result) {
   const pkg = result.package;
   if (!pkg) {
     const path = result.path || "";
-    const plain = path.toLowerCase().endsWith(".mdq") && !result.version && result.html; // R6.10
+    // R6.10: also while the page waits for values or has a problem (Victor's Mac run: it had none then)
+    const plain = path.toLowerCase().endsWith(".mdq") && !result.version;
     return plain ? plainPageSection(path) : null;
   }
   const parts = [el("p", "mdqr-package-path", pkg.path)];

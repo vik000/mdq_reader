@@ -2775,7 +2775,8 @@ update the roadmap and proceed", 2026-12-16).
 - A locked package says "Locked: open the package to unlock it"; a broken one points to its problems.
 
 ## R6.9 New file in a package
-- "New file…" is the last row of an unfolded package in the Explorer (not in Data > Package: one place to add).
+- "New file…" is under the files of the Package section in the Data pane (Victor, 2026-12-18: "create file
+  there") and the last row of an unfolded package in the Explorer. Both use the same control (`members.js`).
 - A name without a known ending gets `.md`; `/` makes folders. A document starts like New Document (`# name`, and
   for `.mdq` a title in its front matter); a text file starts empty. Images and other binary files are not added
   here (drag and drop into packages is not planned).

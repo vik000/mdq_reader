@@ -126,15 +126,17 @@ function fill(state, pkg) {
     empty.textContent = "This package has no files.";
     items.push(empty);
   }
-  if (!pkg.encrypted || pkg.key) items.push(newFileItem(state, pkg.path)); // R6.9
+  if (!pkg.encrypted || pkg.key) items.push(newFileItem(pkg.path, (answer) => fill(state, answer.package))); // R6.9
   state.list.replaceChildren(...items);
   mark();
 }
 
 // --- R6.9 New file in a package ---------------------------------------------------------------------------------
 
-/** The last row of an unfolded package: "New file…", which turns into a name box. */
-function newFileItem(state, pkg) {
+/** "New file…" for package `pkg`, which turns into a name box: the last row of an unfolded package in the
+ *  Explorer, and of the Package section in the Data pane (Victor, 2026-12-18: "create file there"). `onAdded(answer)`
+ *  runs once the file is in the package, before it opens. */
+export function newFileItem(pkg, onAdded = () => {}) {
   const li = document.createElement("li");
   li.className = "new-member";
   const button = document.createElement("button");
@@ -160,7 +162,7 @@ function newFileItem(state, pkg) {
     form.append(input);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      create(state, pkg, li, input);
+      create(pkg, li, input, onAdded);
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -188,7 +190,7 @@ function say(li, text) {
   p.textContent = text;
 }
 
-async function create(state, pkg, li, input) {
+async function create(pkg, li, input, onAdded) {
   const name = input.value.trim();
   if (!name) {
     input.focus();
@@ -198,7 +200,7 @@ async function create(state, pkg, li, input) {
   say(li, "Adding…");
   try {
     const answer = await newMember(pkg, name);
-    fill(state, answer.package);
+    onAdded(answer);
     if (/\.(md|mdq)$/i.test(answer.path)) await actions.openDocument(answer.path);
     else await actions.openSource(answer.path);
   } catch (err) {

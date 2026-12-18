@@ -194,3 +194,29 @@ def test_an_unlocked_encrypted_package_stays_encrypted(tmp_path):
     assert b"private notes" not in data  # written encrypted
     inner = members(age_decrypt(data, passphrase="harbour cafe"))
     assert inner["private notes.md"] == b"# private notes\n\n"
+
+
+@pytest.mark.browser
+def test_new_file_from_the_data_pane(serve5, open_page, tmp_path):  # noqa: F811
+    """Victor (2026-12-18): "create file there", in the Package section of the Data pane on the right."""
+    root = tmp_path / "s"
+    root.mkdir()
+    (root / "report.mdq").write_bytes(report())
+    w = open_page(serve5(root, "report.mdq"))
+    p = w.page
+    section = p.locator(".mdqr-data-section", has=p.get_by_role("heading", name="Package"))
+    expect(section.locator(".mdqr-members li")).to_have_count(5)  # the files; New file is below them
+    section.get_by_role("button", name="New file…").click()
+    box = section.get_by_role("textbox", name="Name of the new file in report.mdq")
+    box.fill("ideas")
+    box.press("Enter")
+    expect(p.locator("#mdqr-path")).to_have_text("report.mdq/ideas.md")
+    expect(p.locator("#mdqr-document h1")).to_have_text("ideas")
+    section = p.locator(".mdqr-data-section", has=p.get_by_role("heading", name="Package"))
+    expect(section.locator(".mdqr-members li")).to_have_count(6)
+    expect(section.get_by_role("button", name="ideas.md")).to_have_attribute("aria-current", "page")
+    assert "ideas.md" in members((root / "report.mdq").read_bytes())
+    # the Explorer's list follows
+    row = p.locator(".tree li.package", has=p.locator(".row .file", has_text="report.mdq"))
+    expect(row.locator(".members .file", has_text="ideas.md")).to_be_visible()
+    assert w.errors == [] and w.foreign == [] and w.dialogs == []

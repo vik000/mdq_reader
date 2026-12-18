@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-18. Package follow-up (R6.7-R6.9) being built on branch `r6-members`: Outline tab always clickable, package files in the Explorer, new files in a package. Before that: R19 Variables and calc done (PR 199).
+**Last update:** 2026-12-18. Package follow-up (R6.7-R6.10) being built on branch `r6-members`: Outline tab always clickable, package files in the Explorer, new files in a package (Data pane and Explorer), a plain `.mdq` page becomes a package when a file is added. Before that: R19 Variables and calc done (PR 199).
 
 ## Milestones
 
@@ -110,6 +110,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.7 Outline tab always clickable: a page with no headings says how to add some; a short outline opens only when picked (Victor, 2026-12-17) | done | | 0 |
 | R6.8 Package files in the Explorer: a package expands to its files; a click opens a document member (editable, R13.7) or shows a text member | done | | 0 |
 | R6.9 New file in a package: add a document or text member; the reader-side writer adds it, mdq checks the package before it is saved | done | | 0 |
+| R6.10 A plain `.mdq` page becomes a package when a file is added (Data pane, Package section): manifest + the page as `document.md` + the new file; refused if the page reads files beside it | done | | 0 |
 | **Total** | | | **0** |
 
 ## R7 features

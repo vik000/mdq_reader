@@ -310,6 +310,12 @@ export function packageInfo(path) {
   return call("POST", "/api/package", { path });
 }
 
+/** R6.9: add the new file `name` to the package `path` (or the package it is in). Resolves to {path, package}: the
+ *  new file's path and the package's new view; 409 if the name is taken. */
+export function newMember(path, name) {
+  return call("POST", "/api/packages/members", { path, name });
+}
+
 /** Forget an encrypted package's key and its decrypted contents. Resolves to {path, locked}. */
 export function lockPackage(path) {
   return call("POST", "/api/lock", { path });

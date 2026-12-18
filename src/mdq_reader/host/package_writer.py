@@ -10,6 +10,8 @@ mdq reads packages but has no writer yet, so the reader rewrites the ZIP archive
   comment; their contents are copied as they are (decompressed and compressed again: the bytes inside are the same).
 - Only an existing member is replaced: a save never adds or renames a member, except the reader's own data under
   `.mdq-reader/` (R14: the package's history), which it adds, replaces and removes.
+- R6.8 (Victor, 2026-12-17): `add_member` adds ONE new member the user named ("New file in package"). It never
+  replaces one, and refuses names mdq or `zipfile` could read differently (see `member_name`).
 - The archive was already checked by mdq when the user opened it; this module still bounds what it expands
   (MAX_EXPANDED_BYTES) and refuses names that `zipfile` would treat differently from mdq (duplicates).
 """
@@ -20,7 +22,8 @@ import zipfile
 import zlib
 from collections.abc import Mapping
 
-__all__ = ["MAX_EXPANDED_BYTES", "READER_DIR", "PackageWriteError", "is_encrypted", "replace_member", "rewrite", "strip_reader_data"]
+__all__ = ["MAX_EXPANDED_BYTES", "READER_DIR", "PackageWriteError", "add_member", "is_encrypted", "member_name",
+           "replace_member", "rewrite", "strip_reader_data"]
 
 MAX_EXPANDED_BYTES = 512 * 1024 * 1024  # all members together, decompressed
 READER_DIR = ".mdq-reader/"  # R14: the reader's own data inside a package (its history)
@@ -47,6 +50,43 @@ def replace_member(data: bytes, member: str, content: bytes) -> bytes:
     return rewrite(data, {member: content})
 
 
+MAX_MEMBER_NAME = 255  # bytes of UTF-8, like a file name on disk
+_BAD_CHARS = set('\\:*?"<>|') | {chr(c) for c in range(32)} | {chr(127)}
+
+
+def member_name(name: str) -> str:
+    """R6.9: `name` (typed by the user) as a new member name, or PackageWriteError. `/` makes folders
+    (`notes/day1.md`). Refused: an absolute path, `.` or `..` or empty parts, a backslash, a colon (mdq reads it as
+    a scheme or drive), control characters, characters some systems cannot store, parts that start or end with a
+    space or end with a dot, the package's manifest and the reader's own folder."""
+    name = name.strip()
+    parts = name.split("/")
+    if (not name or len(name.encode()) > MAX_MEMBER_NAME or name.startswith("/")
+            or any(p in ("", ".", "..") or p != p.strip() or p.endswith(".") for p in parts)
+            or any(c in _BAD_CHARS for c in name)):
+        raise PackageWriteError("MDQ_READER_BAD_NAME", f"not a file name a package can hold: {name!r}")
+    if name.lower() == "manifest.yaml" or (name + "/").lower().startswith(READER_DIR):
+        raise PackageWriteError("MDQ_READER_BAD_NAME", f"{name} is kept for the package itself")
+    return name
+
+
+def add_member(data: bytes, name: str, content: bytes) -> bytes:
+    """R6.9: the package `data` with a NEW member `name` holding `content`, at the end; 409-like error if a member
+    (or a folder of members) already has that name, whatever the letter case."""
+    name = member_name(name)
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as source:
+            names = [i.filename for i in source.infolist()]
+    except zipfile.BadZipFile as e:
+        raise PackageWriteError("MDQ_READER_BAD_PACKAGE", f"not a ZIP archive: {e}") from None
+    lower = name.lower()
+    for n in names:
+        n = n.lower()
+        if n == lower or n.startswith(lower + "/") or lower.startswith(n.rstrip("/") + "/"):
+            raise PackageWriteError("MDQ_READER_NAME_TAKEN", f"the package already has {name} (or a file in its way)")
+    return rewrite(data, {name: content}, added=True)
+
+
 def _compress_type(body: bytes) -> int:
     """How to store a new member: deflated, unless it would compress more than READER_RATIO times (mdq refuses a
     member whose ratio passes its limit, 100, as a zip bomb), then stored as it is."""
@@ -57,10 +97,11 @@ def _compress_type(body: bytes) -> int:
     return zipfile.ZIP_STORED if size * READER_RATIO < len(body) else zipfile.ZIP_DEFLATED
 
 
-def rewrite(data: bytes, changes: Mapping[str, bytes | None]) -> bytes:
+def rewrite(data: bytes, changes: Mapping[str, bytes | None], *, added: bool = False) -> bytes:
     """The package `data` with `changes` made: a name with bytes replaces that member (or, under `.mdq-reader/`
     only, adds it at the end); a name with None removes that member (only under `.mdq-reader/`). R14: the history
-    a package keeps inside it lives there, and is the only thing the reader adds or removes."""
+    a package keeps inside it lives there, and is the only thing the reader adds or removes. `added` (R6.9, only
+    from `add_member`, which checked the name): new members outside `.mdq-reader/` may be added too."""
     if data.startswith(_AGE_MAGIC):
         raise PackageWriteError("MDQ_READER_NOT_SAVED",
                                 "an encrypted package is rewritten only once decrypted (R14.4)")
@@ -75,7 +116,7 @@ def rewrite(data: bytes, changes: Mapping[str, bytes | None]) -> bytes:
             raise PackageWriteError("MDQ_READER_BAD_PACKAGE", "the package has two members with the same name")
         for name, body in changes.items():
             ours = name.startswith(READER_DIR)
-            if name not in names and not (ours and body is not None):
+            if name not in names and not ((ours or added) and body is not None):
                 raise PackageWriteError("MDQ_READER_NOT_FOUND", f"no member {name} in the package")
             if body is None and not ours:
                 raise PackageWriteError("MDQ_READER_NOT_SAVED", f"only the reader's own data is removed: {name}")

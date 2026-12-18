@@ -13,6 +13,7 @@ Routes:
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
 - `POST /api/package`: a package's files, for the Explorer (R6.8). A locked or broken package lists none.
+- `POST /api/packages/members`: add a new file to a package (R6.9), checked by mdq before it is written.
 - `POST /api/documents`, `GET /api/recent-documents`: a new document; the most recently changed ones (R13.6).
 - `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
   project (R9.5). Never overwrite: a taken name becomes "name 2".
@@ -63,7 +64,15 @@ from mdq_reader.host.audit import AuditLog
 from mdq_reader.host.compare import TEXT_SUFFIXES, diff_files
 from mdq_reader.host.diagnostics import Diagnostic
 from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
-from mdq_reader.host.files import MAX_COPY_BYTES, CopyError, make_folder, new_document, recent_documents, save_file
+from mdq_reader.host.files import (
+    MAX_COPY_BYTES,
+    CopyError,
+    make_folder,
+    new_document,
+    recent_documents,
+    save_file,
+    skeleton,
+)
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -93,6 +102,7 @@ from mdq_reader.host.mdq_adapter import (
 from mdq_reader.host.package_writer import (
     READER_DIR,
     PackageWriteError,
+    add_member,
     is_encrypted,
     replace_member,
     rewrite,
@@ -416,6 +426,15 @@ class HistoryKeyRequest(BaseModel):
         return f"HistoryKeyRequest(path={self.path!r})"
 
 
+class NewMemberRequest(BaseModel):
+    """R6.9: a new file `name` (`/` makes folders) in the package `path` (or the package a document is in)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    name: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+
+
 class ShareRequest(BaseModel):
     """R14.3: a package (or any document in it) to copy without its history."""
 
@@ -486,6 +505,8 @@ def _inside(root: Path, rel: str) -> bool:
 
 
 USER_AGENT = f"mdq-reader/{__version__}"
+# R6.9: the endings a new package file may have; another name gets `.md` (the reader shows these: documents, text)
+MEMBER_SUFFIXES = (".md", ".mdq", ".yaml", ".yml", ".json", ".bib", ".csv", ".tsv", ".txt", ".toml")
 
 
 
@@ -1267,6 +1288,47 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
                                                status=403))
         _history_key(package, req.passphrase)
         return JSONResponse({"path": package, "unlocked": True})
+
+    @app.post("/api/packages/members")
+    def new_member(req: NewMemberRequest) -> JSONResponse:
+        """R6.9 (Victor, 2026-12-17): add a new file to a package. A name without a known ending gets `.md`. A document
+        starts with its title (like New Document), a text file empty. The package is written again with the new
+        member at the end, then mdq must open it and read the member back as written; otherwise nothing is written.
+        An encrypted package must be unlocked and stays encrypted to the same key. Answers {path, package} (the
+        new member's root-relative path and the package's new Package view); 409 if the name is taken."""
+        package = store.locate(req.path).package if _inside(root, req.path) else None
+        if package is None:
+            return _version_error(VersionError("MDQ_READER_NOT_FOUND", f"not a package: {req.path}", status=404))
+        name = req.name.strip()
+        lower = name.lower()
+        if not lower.endswith(MEMBER_SUFFIXES):
+            name += ".md"
+        content = skeleton(name.rsplit("/", 1)[-1]) if name.lower().endswith((".md", ".mdq")) else b""
+        try:
+            data, archive, seal = _package_zip(package)
+            new = seal(add_member(archive, name, content))
+        except VersionError as e:
+            return _version_error(e)
+        except PackageWriteError as e:
+            status = 409 if e.code == "MDQ_READER_NAME_TAKEN" else 400
+            return _version_error(VersionError(e.code, str(e), status=status))
+        cred = store.credential(package) if new is not archive else None
+        checked = open_package(package, new, passphrase=cred.passphrase if cred else None,
+                               identities=cred.identities if cred else ())
+        if isinstance(checked, Diagnostic):
+            return _version_error(VersionError("MDQ_READER_BAD_PACKAGE",
+                                               f"mdq would not open the package with {name}: {checked.message}",
+                                               status=400))
+        if checked.read(name) != content:
+            return _version_error(VersionError("MDQ_READER_BAD_PACKAGE", f"{name} did not read back as written",
+                                               status=400))
+        try:
+            versions.write(package, new, base=sha256(data))
+        except VersionError as e:
+            return _version_error(e)
+        view = package_view(store, f"{package}/{name}")
+        return JSONResponse({"path": f"{package}/{name}", "package": None if view is None else asdict(view)},
+                            status_code=201)
 
     @app.post("/api/packages/share")
     async def share_package(req: ShareRequest) -> JSONResponse:

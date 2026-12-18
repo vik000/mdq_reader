@@ -7,12 +7,12 @@
 // Packages unfolded in this tab are remembered while the tab lives (sessionStorage); the package of the document
 // shown unfolds by itself. A render answer carries the same Package view, so the list is refreshed from it without
 // asking the server again.
-import { packageInfo } from "./api.js";
+import { newMember, packageInfo } from "./api.js";
 import { icon } from "./explorer.js";
 
 const STORE_KEY = "mdq-reader-open-packages";
 const shown = new Map(); // package path -> {li, toggle, list, path}
-let actions = { openDocument: () => {}, openSource: () => {} };
+let actions = { openDocument: () => {}, openSource: () => {}, unsavedIn: () => false };
 let current = null; // the path shown in the reader
 
 function opened() {
@@ -35,7 +35,8 @@ function remember(path, open) {
   }
 }
 
-/** `openDocument(path)` opens a document member, `openSource(path)` shows a text member. */
+/** `openDocument(path)` opens a document member, `openSource(path)` shows a text member, `unsavedIn(pkg)` says
+ *  whether the editor holds unsaved changes to a file of package `pkg` (R6.9: save them before adding a file). */
 export function initMembers(callbacks) {
   actions = { ...actions, ...callbacks };
 }
@@ -119,9 +120,92 @@ function fill(state, pkg) {
     li.append(item);
     return li;
   });
-  if (!items.length) note(state, "This package has no files.");
-  else state.list.replaceChildren(...items);
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.className = "note";
+    empty.textContent = "This package has no files.";
+    items.push(empty);
+  }
+  if (!pkg.encrypted || pkg.key) items.push(newFileItem(state, pkg.path)); // R6.9
+  state.list.replaceChildren(...items);
   mark();
+}
+
+// --- R6.9 New file in a package ---------------------------------------------------------------------------------
+
+/** The last row of an unfolded package: "New file…", which turns into a name box. */
+function newFileItem(state, pkg) {
+  const li = document.createElement("li");
+  li.className = "new-member";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "new-file";
+  button.textContent = "New file…";
+  button.title = `Add a new file to ${pkg}`;
+  button.addEventListener("click", () => {
+    if (actions.unsavedIn(pkg)) {
+      say(li, "Save your changes in this package first.");
+      return;
+    }
+    const form = document.createElement("form");
+    form.className = "new-member-form";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.name = "name";
+    input.placeholder = "notes.md";
+    input.setAttribute("aria-label", `Name of the new file in ${pkg}`);
+    input.title = "A document (.md) unless you type another ending (.yaml, .json, .csv, .txt…); / makes folders";
+    input.maxLength = 255;
+    input.spellcheck = false;
+    form.append(input);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      create(state, pkg, li, input);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        li.replaceChildren(button);
+        button.focus();
+      }
+    });
+    li.replaceChildren(form);
+    input.focus();
+  });
+  li.append(button);
+  return li;
+}
+
+function say(li, text) {
+  let p = li.querySelector(".note");
+  if (!p) {
+    p = document.createElement("p");
+    p.className = "note";
+    p.setAttribute("role", "status");
+    li.append(p);
+  }
+  p.textContent = text;
+}
+
+async function create(state, pkg, li, input) {
+  const name = input.value.trim();
+  if (!name) {
+    input.focus();
+    return;
+  }
+  input.disabled = true;
+  say(li, "Adding…");
+  try {
+    const answer = await newMember(pkg, name);
+    fill(state, answer.package);
+    if (/\.(md|mdq)$/i.test(answer.path)) await actions.openDocument(answer.path);
+    else await actions.openSource(answer.path);
+  } catch (err) {
+    input.disabled = false;
+    say(li, `Not added: ${err.message}`);
+    input.focus();
+  }
 }
 
 /** Mark the member shown in the reader. */

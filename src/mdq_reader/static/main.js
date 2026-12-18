@@ -13,6 +13,7 @@ import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import "./appearance.js"; // R10.2: Light, Dark or System
 import { toggleSidePane } from "./activity.js";
 import { foldedFolders, icon, saveFolded } from "./explorer.js";
+import { addMembers, initMembers, resetMembers, showCurrent, updateMembers } from "./members.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
 import { initVersions, restoreShown, showCompare, showVersions, when } from "./versions.js";
@@ -364,6 +365,7 @@ function markCurrentFile() {
     if (path === currentPath || inside) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  showCurrent(currentPath); // R6.8: the member shown, in its unfolded package
 }
 
 // --- files list ---------------------------------------------------------------------------------------------
@@ -401,6 +403,7 @@ function fileEntry(entry, name) {
 function buildTree(entries) {
   fileButtons.clear();
   folderDetails.clear();
+  resetMembers();
   const lists = new Map([["", ui.tree]]); // folder path -> the <ul> holding its children
   ui.tree.replaceChildren();
   for (const entry of entries) {
@@ -428,7 +431,16 @@ function buildTree(entries) {
       folderDetails.set(entry.path, details);
     } else {
       li.className = entry.kind === "package" ? "doc package" : entry.kind === "doc" ? "doc" : entry.kind;
-      li.append(fileEntry(entry, name));
+      if (entry.kind === "package") {
+        // R6.8: a package row folds open to list its files
+        const row = document.createElement("div");
+        row.className = "row";
+        row.append(fileEntry(entry, name));
+        li.append(row);
+        addMembers(li, row, entry.path);
+      } else {
+        li.append(fileEntry(entry, name));
+      }
     }
     parent.append(li);
   }
@@ -1212,6 +1224,7 @@ onSettingsSaved(() => load({ keepScroll: true })); // the open document's permis
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
 // R6.3: members listed in the Package section open like files of the project
 initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
+initMembers({ openDocument: (path) => openDocument(path), openSource: (path) => openSource(path) }); // R6.8
 initUnlock({ onChanged: () => load({ keepScroll: true }) }); // R6.4
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view
@@ -1263,6 +1276,7 @@ async function load({ keepScroll = false, anchor = null, live = false } = {}) {
     shownProfile = profile;
     shownFiles = result.files || {};
     shownPackage = result.package || null; // R13.7
+    updateMembers(shownPackage); // R6.8: the Explorer's list of its files
     watchFiles();
     if (editing) showFilePicker();
     dataAvailable = showData(ui.data, result, {

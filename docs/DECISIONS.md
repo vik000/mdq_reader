@@ -2762,3 +2762,14 @@ update the roadmap and proceed", 2026-12-16).
   once the user clicks Outline for that document; opening another document goes back to the old choice.
 - Decision (Victor, 2026-12-18): the package follow-up (R6.7-R6.9) is built after R19 merged. "Make a plain .mdq a
   package" was not chosen: a plain text `.mdq` (what New Document makes) still cannot hold other files.
+
+## R6.8 Package files in the Explorer
+- Replaces the parked `r6.6-explorer` branch (built before the R9 Explorer; not revived, rewritten in `members.js`).
+- A package row gets a fold arrow; the row itself still opens the package's first page. Unfolded, it lists the
+  members from `POST /api/package` (the same Package view as Data > Package; never writes). `.mdq-reader/` (the
+  reader's history inside the package) is not listed.
+- Unfolded packages are remembered for the tab (sessionStorage), not across launches. The package of the document
+  shown unfolds by itself. A render answer refreshes the list (no second request).
+- Members are listed by their full member name (`sections/team.md`), flat, not as nested folders: packages are
+  meant to be one page with a few files (Victor, 2026-12-13).
+- A locked package says "Locked: open the package to unlock it"; a broken one points to its problems.

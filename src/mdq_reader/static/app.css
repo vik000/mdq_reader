@@ -87,7 +87,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree .file:hover { background: var(--hover); }
 .tree .file[aria-current="page"] { background: var(--selected); color: var(--accent); font-weight: 600; }
-.tree .package .file::after { content: "package"; margin-left: 0.4rem; padding: 0 0.3rem; font-size: 0.7rem;
+.tree .package > .row > .file::after { content: "package"; margin-left: 0.4rem; padding: 0 0.3rem; font-size: 0.7rem;
   font-weight: normal; color: var(--muted); border: 1px solid var(--line); border-radius: 0.6rem; }
 
 .problems { max-width: 48rem; margin: 1rem auto 0; padding: 0.6rem 1rem; border: 1px solid var(--bad);
@@ -718,3 +718,16 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .prop-uses li { overflow-wrap: anywhere; }
 .prop-used-lines { margin-top: 0.2rem; font-size: 0.9em; }
 .prop-others button.prop-remove { padding: 0 0.4rem; line-height: 1.2; font-size: 0.9em; }
+
+/* R6.8 Package files in the Explorer: a fold arrow beside the package, its files under it */
+.tree .package > .row { display: flex; align-items: center; }
+.tree .package > .row > .file { flex: 1 1 auto; min-width: 0; padding-left: 0.2rem; }
+.tree .fold { flex: 0 0 auto; width: 0.9rem; padding: 0; border: 0; background: none; color: var(--muted);
+              font: inherit; cursor: pointer; border-radius: 3px; }
+.tree .fold::before { content: "\25B8"; display: inline-block; transition: transform 80ms ease-out; }
+.tree .fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+.tree .fold:hover { background: var(--hover); color: var(--fg); }
+.tree .members { padding-left: 1.1rem; }
+.tree .members .file { padding-left: 0.3rem; }
+.tree .members .note { color: var(--muted); font-style: italic; padding: 0.1rem 0.3rem; }
+.tree .members .data-file[aria-current="page"] { background: var(--selected); color: var(--accent); font-weight: 600; }

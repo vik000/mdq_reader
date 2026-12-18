@@ -12,6 +12,7 @@ Routes:
 - `POST /api/permission`, `POST /api/revoke`: approve or withdraw a document's network request (R5.3).
 - `POST /api/refresh`: the only route that uses the network, and only for an approved document (R5.4).
 - `GET /api/audit`: the user's audit log of policy changes and network use (R5.5).
+- `POST /api/package`: a package's files, for the Explorer (R6.8). A locked or broken package lists none.
 - `POST /api/documents`, `GET /api/recent-documents`: a new document; the most recently changed ones (R13.6).
 - `POST /api/files`, `POST /api/folders`: copy a dropped file (raw body) or create a dropped folder in the
   project (R9.5). Never overwrite: a taken name becomes "name 2".
@@ -1765,6 +1766,13 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         if where.package is None:
             raise HTTPException(status_code=404)
         return where.package
+
+    @app.post("/api/package")
+    def package_info(req: SourceRequest) -> dict[str, object]:
+        """R6.8: the Package view of the package `path` is (or is in): its files, for the Explorer; null when `path` is
+        in no package. A locked or broken package lists no files. Nothing is written."""
+        view = package_view(store, req.path) if _inside(root, req.path) else None
+        return {"path": req.path, "package": None if view is None else asdict(view)}
 
     @app.post("/api/unlock")
     def unlock(req: UnlockRequest) -> dict[str, object]:

@@ -301,3 +301,4 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R19.6 Calc toolbar: Add line, Show in page (the calc switch, writes nothing), and Uses: the document variables a block reads (from mdq), each shown in Properties with a click | done | | 0 |
 | R19.7 Gate: on every sample, the calc results shown equal `mdq.evaluate`; the uses listed are mdq's; renaming each declared variable everywhere compiles the same and renaming back is byte exact; the API writes nothing | done | | 0 |
 | R19.8 Variable values typed as whole numbers go to the server as decimal text too (no JS number holds a value; R4.6 rule) | done | | 0 |
+| R19.9 mdq pinned to the merge of PR 9 (87581fc); library vectors synced | done | | 0 |

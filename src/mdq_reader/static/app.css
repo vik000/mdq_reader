@@ -259,6 +259,15 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 /* R9.2 Explorer */
 .pane-head { display: flex; align-items: center; gap: 0.4rem; }
 .pane-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* R20.2 project switcher: the project's name heads the Files pane and opens a menu of projects */
+.pane-head .switcher { font: inherit; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; padding: 0.1rem 0.35rem; margin-left: -0.35rem; border: 0; border-radius: 4px;
+  background: none; cursor: pointer; }
+.pane-head .switcher::after { content: " \25BE"; color: var(--muted); }
+.pane-head .switcher:hover, .pane-head .switcher[aria-expanded="true"] { background: var(--hover); }
+.mdqr-menu .menu-label { padding: 0.3rem 0.6rem 0.1rem; font-size: 0.75rem; color: var(--muted); }
+.mdqr-menu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0.25rem 0; }
+.mdqr-menu button[aria-current="true"] { font-weight: 600; }
 .pane-head .tool { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-bottom: 0.4rem;
                    border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
 .pane-head .tool:hover { background: var(--hover); color: var(--fg); }
@@ -301,14 +310,6 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .project-actions button { font: inherit; text-align: left; padding: 0.35rem 0.6rem; border: 1px solid var(--line);
                           border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
 .project-actions button:hover { background: var(--hover); }
-/* R13.6 Files view: the new-document form */
-.new-doc { display: flex; flex-direction: column; gap: 0.3rem; margin: 0 0 1rem; }
-.new-doc label { font-size: 0.8rem; color: var(--muted); }
-.new-doc input, .new-doc select { font: inherit; min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid var(--line);
-                                   border-radius: 6px; background: var(--bg); color: var(--fg); }
-.new-doc button { font: inherit; margin-top: 0.3rem; padding: 0.35rem 0.6rem; border: 1px solid var(--accent);
-                  border-radius: 6px; background: var(--selected); color: var(--fg); cursor: pointer; }
-.new-doc .note { margin: 0; font-size: 0.85rem; }
 .sidebar .recent-head { margin: 0 0 0.3rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
                         color: var(--muted); }
 .mdqr-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 11rem; padding: 0.25rem;
@@ -746,3 +747,28 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .mdqr-add-member .new-member-form input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9em; }
 .mdqr-add-member .new-member .note { margin: 0.1rem 0; font-size: 0.85em; color: var(--muted); font-style: italic;
                                   font-family: system-ui, sans-serif; }
+
+/* R20.4 the + menu's name box, shown in the tree where the new item goes */
+.tree .new-entry input { width: 100%; box-sizing: border-box; font: inherit; padding: 0.15rem 0.35rem;
+  border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.files .note[role="status"]:not([hidden]) { margin-top: 0.4rem; }
+.tree input.rename { width: calc(100% - 1.6rem); box-sizing: border-box; font: inherit; padding: 0.1rem 0.3rem;
+  border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--fg); }
+/* R20.5 a menu item's shortcut, on the right */
+.mdqr-menu button .keys { float: right; margin-left: 1.5rem; color: var(--muted); font-size: 0.8em; }
+/* R20.6 moving in the tree: the folder under the dragged row, and the "links would break" panel */
+.tree li.move-target > details > summary { background: var(--selected); outline: 1px dashed var(--accent); }
+.move-confirm { margin: 0 0 0.6rem; padding: 0.5rem 0.6rem; border: 1px solid var(--warn);
+  border-radius: 6px; background: var(--bg); font-size: 0.85rem; }
+.move-confirm p { margin: 0 0 0.3rem; }
+.move-confirm ul { margin: 0 0 0.3rem; padding-left: 1.1rem; max-height: 10rem; overflow: auto; }
+.move-confirm li { overflow-wrap: anywhere; }
+.move-confirm .buttons { display: flex; gap: 0.4rem; }
+.move-confirm button { font: inherit; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--fg); cursor: pointer; }
+.move-confirm button:first-child { border-color: var(--accent); }
+.move-menu { max-height: 60vh; overflow: auto; }
+/* R20.3 a picture of the project, shown on its own */
+.source-text img.file-image { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; }
+.tree .image-file, .tree .other-file.opens { font: inherit; color: inherit; background: none; border: 0; padding: 0;
+  cursor: pointer; text-align: left; }

@@ -97,6 +97,83 @@ async function refresh() {
   }
 }
 
+// --- R20.2 project switcher -----------------------------------------------------------------------------------
+// The project's name heads the Files pane. A click opens a menu: the recent projects (this one marked), then
+// New project… and Open folder…. A pick shows that project in this window; Cmd/Ctrl+click opens a new window.
+const switcher = document.getElementById("mdqr-root");
+
+function menuButton(label, onPick, { current = false, disabled = false, title = "" } = {}) {
+  const item = document.createElement("button");
+  item.type = "button";
+  item.setAttribute("role", "menuitem");
+  item.textContent = label;
+  item.disabled = disabled;
+  if (title) item.title = title;
+  if (current) item.setAttribute("aria-current", "true");
+  item.addEventListener("click", (e) => {
+    closeMenu();
+    onPick(e.metaKey || e.ctrlKey || e.shiftKey);
+  });
+  return item;
+}
+
+async function openSwitcher() {
+  closeMenu();
+  let result = { projects: [], can_switch: false };
+  try {
+    result = await projects();
+  } catch {
+    // the menu still offers what it can
+  }
+  menu = document.createElement("div");
+  menu.className = "mdqr-menu";
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", "Projects");
+  const label = document.createElement("div");
+  label.className = "menu-label";
+  label.textContent = result.can_switch ? "Projects" : "Projects (switching works in the desktop app)";
+  menu.append(label);
+  for (const p of result.projects) {
+    menu.append(menuButton(p.current ? `${p.name} ✓` : p.name, (newWindow) => show(p, newWindow), {
+      current: p.current, disabled: p.missing || !result.can_switch || p.current,
+      title: p.missing ? `${p.path} (not found)` : p.path,
+    }));
+  }
+  if (result.can_switch) {
+    menu.append(document.createElement("hr"));
+    menu.append(menuButton("New project…", () => askDesktop("new-project")));
+    menu.append(menuButton("Open folder…", () => askDesktop("open-folder")));
+  }
+  const box = switcher.getBoundingClientRect();
+  menu.style.left = `${box.left}px`;
+  menu.style.top = `${box.bottom + 2}px`;
+  document.body.append(menu);
+  switcher.setAttribute("aria-expanded", "true");
+  const watch = new MutationObserver(() => {
+    if (!menu || !menu.isConnected) {
+      switcher.setAttribute("aria-expanded", "false");
+      watch.disconnect();
+    }
+  });
+  watch.observe(document.body, { childList: true });
+  (menu.querySelector("button:not([disabled])") || switcher).focus();
+}
+
+switcher.addEventListener("click", (e) => {
+  e.stopPropagation(); // the document's click handler would close the menu at once
+  if (menu) closeMenu();
+  else openSwitcher();
+});
+// Arrow keys move through the open menu, as in a native menu.
+document.addEventListener("keydown", (e) => {
+  if (!menu || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+  const items = [...menu.querySelectorAll("button:not([disabled])")];
+  if (!items.length) return;
+  e.preventDefault();
+  const at = items.indexOf(document.activeElement);
+  items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+});
+
 document.getElementById("mdqr-new-project").addEventListener("click", () => askDesktop("new-project"));
 document.getElementById("mdqr-open-folder").addEventListener("click", () => askDesktop("open-folder"));
 onViewShown("projects", refresh);

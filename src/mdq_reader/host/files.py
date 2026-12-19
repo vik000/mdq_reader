@@ -22,7 +22,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-__all__ = ["MAX_COPY_BYTES", "MAX_NAME_BYTES", "Copied", "CopyError", "check_name", "make_folder", "new_document",
+__all__ = ["MAX_COPY_BYTES", "MAX_NAME_BYTES", "Copied", "CopyError", "check_name", "document_name", "make_folder",
+           "new_document",
            "recent_documents", "save_file", "skeleton", "target_folder", "unique_names"]
 
 MAX_COPY_BYTES = 200 * 1024 * 1024  # one dropped file; bigger ones are refused, not cut short
@@ -96,10 +97,19 @@ def _relative(root: Path, path: Path) -> str:
     return path.relative_to(Path(root).resolve()).as_posix()
 
 
-def make_folder(root: Path, folder: str, name: str) -> Copied:
-    """Create folder `name` in `folder`, under a new name if it is taken."""
+def make_folder(root: Path, folder: str, name: str, *, exact: bool = False) -> Copied:
+    """Create folder `name` in `folder`, under a new name if it is taken. `exact` (R20.4, a name the user typed in
+    the + menu): a taken name is refused instead (409), as for new documents."""
     parent = target_folder(root, folder)
+    name = name.strip() if exact else name
     check_name(name)
+    if exact:
+        try:
+            (parent / name).mkdir()
+        except FileExistsError:
+            raise CopyError("MDQ_READER_NAME_TAKEN", f"there is already something called {name} here",
+                            status=409) from None
+        return Copied(_relative(root, parent / name), renamed=False)
     for i, candidate in enumerate(unique_names(name)):
         try:
             (parent / candidate).mkdir()
@@ -161,22 +171,32 @@ def skeleton(name: str) -> bytes:
     return f"# {stem}\n\n".encode()
 
 
-def new_document(root: Path, folder: str, name: str) -> Copied:
-    """Create the document `name` in `folder` with its first text. `name` without .mdq or .md gets .mdq. A name
-    that is taken is refused (unlike a drop, the user typed this name: a silent "name 2" would surprise)."""
-    parent = target_folder(root, folder)
+def document_name(name: str, *, package: bool = False) -> str:
+    """The file name a typed document name becomes: .mdq added unless it ends in .mdq or .md (a package always
+    ends in .mdq); checked as a plain name without a colon."""
     name = name.strip()
-    if not name.lower().endswith(NEW_SUFFIXES):
+    suffixes = (".mdq",) if package else NEW_SUFFIXES
+    if not name.lower().endswith(suffixes):
         name += DEFAULT_SUFFIX
     check_name(name)
     if ":" in name:
         # mdq reads "a:b" as a scheme or drive letter and refuses it, so such a document could not be opened
         raise CopyError("MDQ_READER_BAD_NAME", f"a document name cannot have a colon: {name}")
+    return name
+
+
+def new_document(root: Path, folder: str, name: str, *, content: bytes | None = None,
+                 package: bool = False) -> Copied:
+    """Create the document `name` in `folder` with its first text. `name` without .mdq or .md gets .mdq. A name
+    that is taken is refused (unlike a drop, the user typed this name: a silent "name 2" would surprise).
+    R20.4: `content` replaces the first text (a new package's bytes); `package` makes the name end in .mdq."""
+    parent = target_folder(root, folder)
+    name = document_name(name, package=package)
     final = parent / name
     fd, temp = tempfile.mkstemp(prefix=TEMP_PREFIX, dir=parent)  # hidden: the Explorer never lists it
     try:
         with os.fdopen(fd, "wb") as out:
-            out.write(skeleton(name))
+            out.write(skeleton(name) if content is None else content)
             out.flush()
             os.fsync(out.fileno())
         os.chmod(temp, 0o644)

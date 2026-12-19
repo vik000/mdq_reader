@@ -73,7 +73,8 @@ def test_file_content_is_written_only_by_the_version_store_and_new_documents():
     writers = {py.relative_to(SRC).as_posix() for py in SRC.rglob("*.py")
                if re.search(r"_write_atomic\(|os\.replace\(|\.write_bytes\(|\.write_text\(", py.read_text())}
     assert writers <= {"cli.py", "host/versions.py", "host/drafts.py", "host/files.py", "host/snapshots.py",
-                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py"}, writers
+                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py",
+                       "host/manage.py"}, writers  # R20.5: renamed files keep their versions
 
 
 def test_a_save_round_trip_keeps_every_byte(project):
@@ -103,7 +104,7 @@ def test_an_editing_session(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_have_text("Home")
     # a new document, typed into with a live preview, saved
     p.keyboard.press("ControlOrMeta+Alt+KeyN")
-    expect(p.locator("#mdqr-new-name")).to_be_focused()
+    expect(p.locator("#mdqr-tree li.new-entry input")).to_be_focused()  # R20.4: named in place in the tree
     p.keyboard.type("Diary")
     p.keyboard.press("Enter")
     expect(editor(p)).to_be_focused()
@@ -117,7 +118,7 @@ def test_an_editing_session(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_have_text("Changed elsewhere")
     expect(editor(p)).to_contain_text("# Changed elsewhere")
     # a package member, saved into its package
-    p.locator('#mdqr-activity button[data-view="explorer"]').click()
+    expect(p.locator("#mdqr-tree")).to_be_visible()  # R20.4: new pages are made in the Files pane itself
     p.locator('#mdqr-tree li[data-path="report.mdq"] .file').click()
     expect(p.locator("#mdqr-edit-file")).to_have_value("report.mdq/document.md")
     editor(p).click()

@@ -46,6 +46,8 @@ def pyinstaller_args(out: Path = OUT, work: Path | None = None) -> list[str]:
         "--collect-data", "mdq_reader",
         # uvicorn picks its event loop and HTTP protocol by name at run time.
         "--collect-submodules", "uvicorn",
+        # R20.7: send2trash picks its platform module at run time (macOS: through pyobjc's Foundation).
+        "--collect-submodules", "send2trash",
         # mdq: the compiled core plus any data files it ships (unit catalogue, ...).
         "--collect-all", "mdq",
         # Dev-only and test-only packages never go in the app.

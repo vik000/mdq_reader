@@ -50,3 +50,17 @@ export function saveFolded(root, folded) {
     // storage full or off: not remembered
   }
 }
+
+// R20.3: kinds of file the desktop app opens in their own app (the same list as SAFE_TO_OPEN in the shell's
+// lib.rs, which decides): none of them can run anything. Other files are only listed (Reveal in Finder shows them).
+export const OPENS_IN_APP = new Set([
+  "pdf", "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "tif", "tiff", "bmp",
+  "mp3", "m4a", "wav", "aiff", "flac", "ogg", "mp4", "mov", "m4v", "webm",
+  "txt", "csv", "tsv", "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "pages", "numbers", "key", "epub",
+]);
+
+/** True if the desktop app opens `name` in its own app (R20.3). */
+export function opensInApp(name) {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && OPENS_IN_APP.has(name.slice(dot + 1).toLowerCase());
+}

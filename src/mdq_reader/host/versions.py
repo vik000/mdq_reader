@@ -278,6 +278,7 @@ class VersionStore:
         self.root = Path(root).resolve()
         self.clock = clock
         self._lock = threading.Lock()  # FastAPI runs requests on several threads: one save at a time
+        self.lock = self._lock  # R20.5: renames and moves hold it too, so no save lands half-way
 
     # --- the file itself ----------------------------------------------------------------------------------------
 

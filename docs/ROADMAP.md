@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-18. Package follow-up (R6.7-R6.10) being built on branch `r6-members`: Outline tab always clickable, package files in the Explorer, new files in a package (Data pane and Explorer), a plain `.mdq` page becomes a package when a file is added. Before that: R19 Variables and calc done (PR 199).
+**Last update:** 2026-12-19. R20 Explorer and project files built on branch `r20` (R20.1-R20.8 done; epic PR to main awaits Victor's Mac run) (UI revamp R20-R25, moved ahead of every other feature by Victor on 2026-12-19; later epics renumbered R26-R38, see the Roadmap 2 doc). Before that: package follow-up R6.7-R6.10 merged (PRs 201-204), R19 done (PRs 199, 200).
 
 ## Milestones
 
@@ -26,6 +26,8 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R16 Layout blocks | done (PR 156) | none: the outline already lists containers with their nesting |
 | R17 Maths, diagrams and references | done (PRs 171, 178, 179) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
 | R18 Properties and sources | done (PR 185) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
+| R19 Variables and calc | done (PRs 199, 200) | public `mdq.variable_uses()` (mdq PR 9, E8.1k): mdq 87581fc |
+| R20 Explorer and project files (UI revamp) | review (branch `r20`, epic PR) | none: the reader's own file writer |
 
 ## R1 features
 
@@ -306,3 +308,18 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R19.7 Gate: on every sample, the calc results shown equal `mdq.evaluate`; the uses listed are mdq's; renaming each declared variable everywhere compiles the same and renaming back is byte exact; the API writes nothing | done | | 0 |
 | R19.8 Variable values typed as whole numbers go to the server as decimal text too (no JS number holds a value; R4.6 rule) | done | | 0 |
 | R19.9 mdq pinned to the merge of PR 9 (87581fc); library vectors synced | done | | 0 |
+
+## R20 features (Roadmap 2: Explorer and project files, UI revamp, 2026-12-19)
+
+Design: the UX wireframe canvas (boards 1, 9, 10, 12). Takes in the old Project files epic (word search moves to R29).
+
+| Feature | Status | Commit | Sessions left |
+|---|---|---|---|
+| R20.1 Activity bar with the board-10 icons: Projects (layers), Files (the Explorer, a folder), Settings (gear); the old Files view is "New" until R20.4 replaces it | done | | 0 |
+| R20.2 Project switcher: the project's name heads the Files pane; its menu lists recent projects, New project and Open folder; Cmd+click opens a new window | done | | 0 |
+| R20.3 One tree: every file in the project; images and data files open in the page; other files open in their own app | done | | 0 |
+| R20.4 One + menu (New page, New folder, New package, Import files) and drop anywhere; replaces the New view | done | | 0 |
+| R20.5 Rename and Duplicate in the tree (versions follow a renamed file) | done | | 0 |
+| R20.6 Move by dragging into folders, with a warning listing the documents whose links would break | done | | 0 |
+| R20.7 Delete to the system Trash; Reveal in Finder | done | | 0 |
+| R20.8 Gate: nothing written or deleted outside the root, nothing overwritten, every write versioned | done | | 0 |

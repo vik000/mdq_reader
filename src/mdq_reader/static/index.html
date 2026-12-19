@@ -35,39 +35,24 @@
 </header>
 <div class="layout">
   <nav id="mdqr-activity" class="activity" aria-label="Side views">
-    <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: your project folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 2 8l10 5 10-5zM2 12.5l10 5 10-5M2 17l10 5 10-5"/></svg><span>Projects</span></button>
-    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Explorer: this project's files (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4"/></svg><span>Explorer</span></button>
-    <button type="button" data-view="files" aria-pressed="false" aria-controls="mdqr-pane-files" title="Files: new documents and the ones changed lately (Cmd+Option+N: new document)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg><span>Files</span></button>
-    <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+    <button type="button" data-view="projects" aria-pressed="false" aria-controls="mdqr-pane-projects" title="Projects: open, make or switch projects"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Projects</span></button>
+    <button type="button" data-view="explorer" aria-pressed="true" aria-controls="mdqr-pane-explorer" title="Files: this project's files and folders (B hides or shows the side pane)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></button>
+    <button type="button" id="mdqr-activity-settings" class="bottom" aria-pressed="false" title="Settings (,)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button>
   </nav>
   <aside id="mdqr-sidebar" class="sidebar">
     <div id="mdqr-pane-explorer" class="pane">
     <nav id="mdqr-files" class="files" aria-label="Files">
       <div class="pane-head">
-        <h2 id="mdqr-root" class="root">Files</h2>
+        <h2 class="root"><button id="mdqr-root" class="switcher" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch project (Cmd+click: open in a new window)">Files</button></h2>
+        <button id="mdqr-plus" class="tool" type="button" title="New page, folder or package, or import files" aria-label="New" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+        <input id="mdqr-import-files" type="file" multiple hidden>
         <button id="mdqr-collapse" class="tool" type="button" title="Collapse folders" aria-label="Collapse folders"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4zM8 12h8"/></svg></button>
       </div>
       <ul id="mdqr-tree" class="tree"></ul>
       <p id="mdqr-tree-note" class="note" hidden></p>
+      <p id="mdqr-new-note" class="note" role="status" hidden></p>
       <p id="mdqr-drop-note" class="note drop-note" role="status" hidden></p>
     </nav>
-    </div>
-    <div id="mdqr-pane-files" class="pane" hidden>
-      <h2>Files</h2>
-      <form id="mdqr-new-doc" class="new-doc">
-        <label for="mdqr-new-name">New document</label>
-        <input id="mdqr-new-name" type="text" maxlength="255" placeholder="Untitled.mdq" autocomplete="off" spellcheck="false">
-        <label for="mdqr-new-folder">In folder</label>
-        <select id="mdqr-new-folder"></select>
-        <button id="mdqr-new-create" type="submit" title="Create it and start editing (Cmd+Option+N)">Create and edit</button>
-        <p id="mdqr-new-note" class="note" role="status"></p>
-      </form>
-      <div id="mdqr-files-actions" class="project-actions" hidden>
-        <button id="mdqr-files-new-project" type="button" title="Make a new project folder (Cmd+Shift+N)">New project…</button>
-      </div>
-      <h3 class="recent-head">Changed lately</h3>
-      <ul id="mdqr-recent-docs" class="projects"></ul>
-      <p id="mdqr-recent-note" class="note"></p>
     </div>
     <div id="mdqr-pane-projects" class="pane" hidden>
       <h2>Projects</h2>

@@ -147,6 +147,12 @@ def self_test() -> dict[str, object]:
             raise RuntimeError("this mdq build has no rich export profile")
         return f"rich profile, unit catalogue {unit_catalogue_version()}"
 
+    def trash() -> str:
+        # R20.7: Delete to Trash needs send2trash's module for this system (on macOS, pyobjc's Foundation)
+        from send2trash import send2trash
+
+        return f"{send2trash.__module__}"
+
     def page() -> str:
         from mdq_reader.api.app import STATIC_DIR
 
@@ -185,6 +191,7 @@ def self_test() -> dict[str, object]:
     check("render", renders)
     check("server", server_stack)
     check("https", https)
+    check("trash", trash)
     return {"ok": all(c["ok"] for c in checks.values()), "version": __version__,
             "python": sys.version.split()[0], "frozen": bool(getattr(sys, "frozen", False)), "checks": checks}
 

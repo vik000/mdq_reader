@@ -1,6 +1,7 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
-import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, tree } from "./api.js";
+import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, trashEntry, tree } from "./api.js";
+import { askDesktop, inDesktopApp } from "./desktop.js";
 import { showData } from "./data.js";
 import { usesSection } from "./uses.js";
 import { enhance } from "./rich.js";
@@ -12,7 +13,7 @@ import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import "./appearance.js"; // R10.2: Light, Dark or System
 import { toggleSidePane } from "./activity.js";
-import { foldedFolders, icon, saveFolded } from "./explorer.js";
+import { foldedFolders, icon, opensInApp, saveFolded } from "./explorer.js";
 import { addMembers, initMembers, resetMembers, showCurrent, updateMembers } from "./members.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
@@ -20,6 +21,8 @@ import { initVersions, restoreShown, showCompare, showVersions, when } from "./v
 import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
+import { initTreeMenu, rowOf } from "./treemenu.js";
+import { initMove, openMoveMenu } from "./move.js";
 import { hasBlocks, initBlocks } from "./blocks.js";
 import { initProperties } from "./properties.js";
 import { initSide } from "./side.js";
@@ -371,7 +374,8 @@ function markCurrentFile() {
 // --- files list ---------------------------------------------------------------------------------------------
 
 // R9.2 Explorer: every file and folder of the project, at any depth, each with an icon. Documents (and packages)
-// open in the reader, data files in the source view; images and other files are listed but not opened. Folders
+// open in the reader, data files in the source view, pictures in the page (R20.3); other files open in their
+// own app in the desktop app when harmless, else they are only listed. Folders
 // fold and unfold; the folded ones are remembered per project, and the current document's folders always open.
 let projectName = "";
 let folded = new Set();
@@ -379,25 +383,59 @@ const folderDetails = new Map(); // folder path -> its <details>
 
 function fileEntry(entry, name) {
   const opens = entry.kind === "doc" || entry.kind === "package";
-  const item = document.createElement(opens || entry.kind === "data" ? "button" : "span");
+  // R20.3: pictures show in the page; other files open in their own app (desktop app, harmless kinds only)
+  const inApp = entry.kind === "other" && desktopApp && opensInApp(name);
+  const clickable = opens || entry.kind === "data" || entry.kind === "image" || inApp;
+  const item = document.createElement(clickable ? "button" : "span");
   item.append(icon(entry.kind, name), document.createTextNode(name));
+  if (clickable) item.type = "button";
   if (opens) {
-    item.type = "button";
     item.className = "file";
     item.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
     item.dataset.package = String(entry.kind === "package");
     item.addEventListener("click", () => openDocument(entry.path));
     fileButtons.set(entry.path, item);
   } else if (entry.kind === "data") {
-    item.type = "button";
     item.className = "data-file";
     item.title = `${entry.path} (shown as text)`;
     item.addEventListener("click", () => openSource(entry.path));
+  } else if (entry.kind === "image") {
+    item.className = "image-file";
+    item.title = `${entry.path} (shown in the page)`;
+    item.addEventListener("click", () => openImage(entry.path));
+  } else if (inApp) {
+    item.className = "other-file opens";
+    item.title = `${entry.path} (opens in its own app)`;
+    item.addEventListener("click", () => askDesktop("open-file", { path: entry.path }));
   } else {
     item.className = "other-file";
-    item.title = `${entry.path} (not shown by the reader)`;
+    item.title = `${entry.path} (not shown by the reader${desktopApp ? "; right-click: Reveal in Finder" : ""})`;
   }
   return item;
+}
+
+/** R20.3: show the picture `path` of the project in the source pane (read-only, like a data file). */
+function openImage(path) {
+  closeEdit();
+  closeSettings();
+  closeCompare();
+  ++sourceRequest;
+  shownSource = null;
+  ui.sourcePath.textContent = path;
+  ui.sourceNote.textContent = "Picture";
+  ui.sourceEdit.hidden = true;
+  const img = document.createElement("img");
+  img.className = "file-image";
+  img.alt = path.slice(path.lastIndexOf("/") + 1);
+  img.src = `/doc/${path.split("/").map(encodeURIComponent).join("/")}`;
+  img.addEventListener("error", () => {
+    ui.sourceNote.textContent = "Cannot show this picture.";
+  });
+  ui.sourceText.replaceChildren(img);
+  ui.doc.hidden = !split;
+  ui.source.hidden = false;
+  showView();
+  if (!split) window.scrollTo(0, 0);
 }
 
 function buildTree(entries) {
@@ -412,6 +450,7 @@ function buildTree(entries) {
     const name = entry.path.slice(slash + 1);
     const li = document.createElement("li");
     li.dataset.path = entry.path;
+    li.draggable = true; // R20.6: drag a row onto a folder to move it
     if (entry.kind === "dir") {
       li.className = "dir";
       const details = document.createElement("details");
@@ -516,6 +555,7 @@ async function openSource(path, line = null, column = null) {
   closeCompare();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
+  ui.sourceEdit.hidden = false; // R20.3: hidden while a picture is shown
   ui.sourcePath.textContent = path;
   ui.sourceNote.textContent = "Loading…";
   ui.sourceText.replaceChildren();
@@ -1584,11 +1624,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// R13.6: the Files view makes new documents; a new one opens in the editor, ready to type under its title.
+// R13.6, R20.4: the Files pane's + menu makes pages, folders and packages; a new page opens in the editor, ready to
+// type under its title; a new package opens like any document.
 initFiles({
-  async onCreated(path) {
+  async onCreated(path, kind) {
     await loadTree();
     await openDocument(path);
+    if (kind === "package") return;
     // R15.1: typed into as source, beside its live preview, until the blocks can be typed into (R15.3)
     if (!editing) {
       setSplit(true);
@@ -1601,9 +1643,74 @@ initFiles({
     editor.goTo(lines, 1);
     editor.focus();
   },
-  onOpen: (path) => openDocument(path),
+  refresh: () => loadTree(),
+  rootName: () => projectName,
   currentFolder: () => (currentPath && currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : ""),
 });
+
+// R20.5: the tree's menu (right-click, F2): rename and duplicate files and folders.
+const under = (path, top) => path === top || path.startsWith(`${top}/`);
+function canChange(path) {
+  const shownEdits = editing && editor.dirty() && currentPath && under(currentPath, path);
+  const kept = [...otherEdits.keys()].find((p) => under(p, path));
+  if (shownEdits || kept) return `Save or undo the changes to ${kept || currentPath} first.`;
+  return true;
+}
+async function afterMove(old, now) {
+  await loadTree();
+  if (currentPath && under(currentPath, old)) await openDocument(now + currentPath.slice(old.length));
+}
+initTreeMenu({
+  canChange,
+  onRenamed: afterMove,
+  onDuplicated: () => loadTree(),
+  extraItems: (row) => {
+    const path = row.dataset.path;
+    const items = [["Move to…", () => {
+      const box = row.getBoundingClientRect();
+      openMoveMenu(path, box.left + 24, box.bottom);
+    }], ["Move to Trash", () => moveToTrash(path), "⌘⌫"]];
+    if (desktopApp) items.push(["Reveal in Finder", () => askDesktop("reveal", { path })]);
+    return items;
+  },
+});
+
+// R20.7: Move to Trash (the menu, or Cmd+Backspace on a row of the tree). Nothing is deleted for good.
+let desktopApp = false;
+inDesktopApp().then((yes) => {
+  desktopApp = yes;
+  if (yes) loadTree(); // R20.3: other files in the tree can now open in their own app
+});
+async function moveToTrash(path) {
+  const reason = canChange(path);
+  const note = document.getElementById("mdqr-new-note");
+  note.hidden = false;
+  if (reason !== true) {
+    note.textContent = reason;
+    return;
+  }
+  try {
+    await trashEntry(path);
+    note.textContent = `Moved ${path} to the Trash.`;
+    const wasShown = currentPath && under(currentPath, path);
+    await loadTree();
+    if (wasShown) {
+      const next = [...fileButtons.keys()][0];
+      if (next) await openDocument(next);
+    }
+  } catch (err) {
+    note.textContent = `Not moved to the Trash: ${err.message}`;
+  }
+}
+document.getElementById("mdqr-tree").addEventListener("keydown", (e) => {
+  if (e.key !== "Backspace" || !(e.metaKey || e.ctrlKey)) return;
+  const row = rowOf(e.target);
+  if (!row) return;
+  e.preventDefault();
+  moveToTrash(row.dataset.path);
+});
+// R20.6: drag rows onto folders, or "Move to…", with a warning when links would break.
+initMove({ canChange, onMoved: afterMove, rootName: () => projectName });
 
 // R9.5: drop files and folders on the Explorer to copy them into the project.
 initDrop({

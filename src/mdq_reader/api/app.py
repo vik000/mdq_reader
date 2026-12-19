@@ -57,7 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
-from mdq_reader.check import Checker
+from mdq_reader.check import Checker, links_across
 from mdq_reader.host import package_history
 from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
@@ -67,12 +67,14 @@ from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
 from mdq_reader.host.files import (
     MAX_COPY_BYTES,
     CopyError,
+    document_name,
     make_folder,
     new_document,
     recent_documents,
     save_file,
     skeleton,
 )
+from mdq_reader.host.manage import Moved, duplicate, move, rename, source_entry, trash
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -428,6 +430,17 @@ class HistoryKeyRequest(BaseModel):
 
     def __repr__(self) -> str:  # never print a key
         return f"HistoryKeyRequest(path={self.path!r})"
+
+
+class ManageRequest(BaseModel):
+    """R20.5, R20.6: change the file or folder `path` from the Explorer: a new `name` (rename) or a `folder` to
+    move into ("" = the project's top)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    folder: Annotated[str, StringConstraints(max_length=1024)] | None = None
 
 
 class NewMemberRequest(BaseModel):
@@ -1509,20 +1522,89 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return JSONResponse(asdict(copied), status_code=201)
 
     @app.post("/api/folders")
-    def copy_folder(name: str, folder: str = "") -> JSONResponse:
-        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one)."""
+    def copy_folder(name: str, folder: str = "", exact: bool = False) -> JSONResponse:
+        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one). R20.4 `exact`:
+        New folder from the + menu, where a taken name is refused (409) instead of numbered."""
         try:
-            copied = make_folder(root, folder, name)
+            copied = make_folder(root, folder, name, exact=exact)
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse(asdict(copied), status_code=201)
 
+    def _managed(moved: Moved, status: int = 200) -> JSONResponse:
+        return JSONResponse(asdict(moved), status_code=status)
+
+    def _manage_error(e: CopyError) -> JSONResponse:
+        return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+
+    @app.post("/api/files/rename")
+    def rename_entry(req: ManageRequest) -> JSONResponse:
+        """R20.5: rename a file or folder in place; its versions, draft and recorded values follow it. A taken name
+        is refused (409); nothing is overwritten."""
+        if req.name is None:
+            return _manage_error(CopyError("MDQ_READER_BAD_NAME", "a name is needed"))
+        try:
+            return _managed(rename(root, req.path, req.name, guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/move-check")
+    def move_check(req: ManageRequest) -> JSONResponse:
+        """R20.6: before a move, the links that cross the edge of `path` (they would break): from documents outside
+        it into it, and from documents inside it to the rest. Reads only; compiles each document once. R20.8: a
+        path the Explorer may not change is refused here too, as the move itself would be."""
+        try:
+            source_entry(root, req.path)
+        except CopyError as e:
+            return _manage_error(e)
+        found, complete = links_across(root, req.path, store, folder=req.folder)
+        return JSONResponse({"links": [asdict(x) for x in found], "complete": complete})
+
+    @app.post("/api/files/move")
+    def move_entry(req: ManageRequest) -> JSONResponse:
+        """R20.6: move a file or folder into `folder` ("" = the top), keeping its name; its versions and draft
+        follow. A taken name there is refused (409); nothing is overwritten. The page asks /api/files/move-check
+        first and warns about links that would break."""
+        try:
+            return _managed(move(root, req.path, req.folder or "", guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/trash")
+    def trash_entry(req: ManageRequest) -> JSONResponse:
+        """R20.7: move a file or folder to the system Trash (never deleted for good); its versions stay in
+        `.mdq-reader`, so putting it back from the Trash keeps its history."""
+        try:
+            return _managed(trash(root, req.path, guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/duplicate")
+    def duplicate_entry(req: ManageRequest) -> JSONResponse:
+        """R20.5: copy a file or folder beside itself as "name copy" (numbered if taken); no versions are copied."""
+        try:
+            return _managed(duplicate(root, req.path), status=201)
+        except CopyError as e:
+            return _manage_error(e)
+
     @app.post("/api/documents")
     def create_document(name: Annotated[str, StringConstraints(min_length=1, max_length=255)],
-                        folder: str = "") -> JSONResponse:
-        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken."""
+                        folder: str = "", kind: str = "page") -> JSONResponse:
+        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken.
+        R20.4 `kind=package`: a new .mdq package instead (manifest.yaml + document.md holding the same first text),
+        checked by mdq before it is written."""
+        if kind not in ("page", "package"):
+            return JSONResponse({"error": {"code": "MDQ_READER_BAD_KIND", "message": f"unknown kind: {kind}"}},
+                                status_code=400)
         try:
-            made = new_document(root, folder, name)
+            content = None
+            if kind == "package":
+                file_name = document_name(name, package=True)
+                content = package_from_page(skeleton(file_name))
+                checked = open_package(file_name, content)
+                if isinstance(checked, Diagnostic):  # never expected: the reader's own minimal package
+                    raise CopyError("MDQ_READER_BAD_PACKAGE", f"mdq would not open the new package: {checked.message}")
+            made = new_document(root, folder, name, content=content, package=kind == "package")
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse({"path": made.path}, status_code=201)

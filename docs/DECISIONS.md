@@ -2806,3 +2806,63 @@ update the roadmap and proceed", 2026-12-16).
   Versions. From then on, member saves follow R14 (history inside the package).
 - Known limit: recorded source values (R5 snapshot) are kept per document path; after the change the page's path is
   `<name>.mdq/document.md`, so a sourced page may ask to refresh its values again.
+
+## R20 Explorer and project files (UI revamp, 2026-12-19)
+- Victor moved a UI revamp ahead of every other feature (2026-12-19): epics R20-R25, designed on the UX wireframe
+  canvas; the later epics were renumbered R26-R38 (Roadmap 2 doc). R20 takes in the old Project files epic.
+- R20.1: the activity bar uses the icons Victor agreed on board 10: Projects (two layers) first, Files (a folder:
+  the Explorer, renamed), Settings (gear) at the bottom. Search, Tags and Links get their icons with their epics
+  (R29, R32), not as empty panes now.
+- R20.2: the project's name heads the Files pane and opens a menu of projects (this one marked), New project… and
+  Open folder…. Same desktop requests as the Projects view (R11.3), so the shell needed no change. In a plain browser
+  the list shows but cannot switch.
+- R20.4: one + menu in the Files pane: New page, New folder, New package, Import files…. It replaces R13.6's Files
+  view. A new item is named in place in the tree (VS Code style) in the folder last clicked, or the current
+  document's folder. Typed names are never numbered: a taken name is refused (409), for folders too (R9.5 drops still
+  number). New package = manifest.yaml + document.md holding the same first text as a new page, opened by mdq before
+  it is written. Import files copies like a drop (a taken name gets a number: the user did not type it).
+- R20.4 leaves out "Add link" (a web bookmark), drawn on the canvas: what file it makes is still open with Victor.
+  "Changed lately" (the old Files view's list) goes to the project dashboard (R23).
+- R20.5 Rename and Duplicate (right-click a file or folder in the tree; F2 renames). Rename is in place and never
+  replaces anything: a file is renamed by a hard link then removing the old name (`os.rename` would silently
+  replace); a folder is renamed after a check, under a lock. A change of case only works on case-insensitive disks.
+  The reader's data follows the path: versions, drafts and recorded source values are moved, and the JSON that
+  names the path inside them is rewritten (each store checks it). If data of an earlier file with the new name is
+  in the way, both are left as they are and the reply says so (`history_kept: false`). Approvals (R5.3) are kept
+  per absolute path, so a renamed document with sources asks again.
+- R20.5 Duplicate makes "name copy.ext" ("name copy 2.ext", ...), beside the original, with no versions (its first
+  save keeps its original like any new file). Symbolic links inside a duplicated folder are left out. Package
+  members are not renamed from the tree (a package is changed whole). A file with unsaved edits in the editor must be
+  saved or undone first.
+- R20.6 Move: drag a row of the Files tree onto a folder (onto a file: beside it; onto the empty part of the pane:
+  the top), or "Move to…" in the tree's menu. The move itself follows R20.5's rules (never replaces; reader data
+  follows). Before it, `POST /api/files/move-check` compiles every document once (at most 500) and lists the links
+  that cross the edge of what moves: from documents outside into it, and from moved documents to the rest, unless
+  they still lead to the same file from the new place. It covers Markdown links and images (R2.5's link reading)
+  and everything mdq reads (imports, `[[links]]`, embeds, metadata files). Links written from the top (`/x.md`) are
+  left out. If any would break, a panel in the Files pane lists them with Move anyway / Cancel (not a browser
+  dialog). R20.6 only warns: updating the links is not done (it would rewrite other documents; a later choice for
+  Victor, e.g. with R32 Backlinks).
+- R20.7 Move to Trash (tree menu, or Cmd+Backspace on a row; no confirmation, as in Finder, since it can be put
+  back). The server uses `send2trash` (new dependency; on macOS through `pyobjc-framework-Cocoa`'s NSFileManager,
+  bundled with `--collect-submodules send2trash` and checked by the sidecar's `--self-test` "trash"). It never
+  deletes for good: no Trash for the file means an error and nothing changes. The file's versions stay in
+  `.mdq-reader`, so a file put back from the Trash keeps its history.
+- R20.7 Reveal in Finder (desktop app only): the page asks `/_desktop/reveal?path=P`; the shell resolves P against
+  the asking window's project and refuses `..`, hidden parts, absolute paths and links leading out
+  (`inside_project`), then calls tauri-plugin-opener's `reveal_item_in_dir`. The same check guards R20.3's
+  `/_desktop/open-file`, which also opens only kinds of file that cannot run anything (`SAFE_TO_OPEN`).
+- R20.3 Pictures in the tree open in the page (the source pane, read-only, served by `/doc/<path>` like a picture
+  in a document; an `<img>` never runs a script, SVG included). Other files open in their own app only in the
+  desktop app and only for harmless kinds (PDF, pictures, media, text, office files without macros; `SAFE_TO_OPEN`
+  in lib.rs decides, the page's `OPENS_IN_APP` mirrors it and a test keeps them equal). SVG is NOT on the list:
+  its default app is often a browser, which would run scripts inside it. Everything else (scripts, apps, HTML,
+  macro documents) is only listed; Reveal in Finder shows it. In a plain browser no file opens outside the page.
+- R20.8 Gate (tests/test_r20_8_gate.py): every R20 write endpoint refuses `..`, absolute paths, hidden parts, `\`,
+  NUL and paths through symbolic links, and changes nothing inside or outside the root when it does; nothing
+  existing is overwritten (taken names: 409, new pages get a new name); a renamed then moved file keeps its
+  versions; Duplicate leaves out links. Fixed on the way: `/api/files/move-check` now refuses paths the Explorer
+  may not change (it only read before, but answered for any path); moved reader data is retargeted in its text,
+  so numbers are never re-read as floats (R4.6). `host/manage.py` joins the allowed writers (the reader's own
+  data follows a moved file). Known failures, as on main: test_r10_3 maths colour (container fonts) and the
+  flaky test_r18_6 front-matter race.

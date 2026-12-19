@@ -19,7 +19,7 @@ def test_source_then_split_shows_both(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
-    p.get_by_role("button", name="Source").click()
+    p.get_by_role("button", name="Source", exact=True).click()
     expect(p.locator("#mdqr-source")).to_be_visible()
     p.locator("#mdqr-split").click()
     expect(p.locator("#mdqr-source")).to_be_visible()
@@ -27,7 +27,7 @@ def test_source_then_split_shows_both(serve, open_page, project):
     expect(p.locator("#mdqr-view")).to_have_attribute("data-view", "source")  # Source stays picked
     expect(p.locator("#mdqr-split")).to_have_attribute("aria-pressed", "true")
 
-    p.get_by_role("button", name="Source").click()  # picking Source again keeps the split
+    p.get_by_role("button", name="Source", exact=True).click()  # picking Source again keeps the split
     expect(p.locator("#mdqr-document h1")).to_be_visible()
     expect(p.locator("#mdqr-split")).to_have_attribute("aria-pressed", "true")
     assert w.errors == []
@@ -38,7 +38,7 @@ def test_editing_source_then_split(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
-    p.get_by_role("button", name="Source").click()
+    p.get_by_role("button", name="Source", exact=True).click()
     p.locator("#mdqr-lock").click()
     expect(p.locator("#mdqr-editor .cm-content")).to_be_visible()
     expect(p.locator("#mdqr-document")).to_be_hidden()

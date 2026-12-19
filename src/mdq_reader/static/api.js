@@ -330,8 +330,40 @@ export function health() {
  *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
 /** R13.6: create document `name` (.mdq added when it has neither .mdq nor .md) in root-relative `folder` ("" = the
  *  project's top), with a title to start from. Never overwrites: a taken name is ApiError 409. Resolves to {path}. */
-export function newDocument(folder, name) {
-  return call("POST", `/api/documents?${query(folder, name)}`);
+export function newDocument(folder, name, kind = "page") {
+  // R20.4: kind "package" makes a new .mdq package (manifest.yaml + document.md) instead of a plain page
+  return call("POST", `/api/documents?${query(folder, name)}${kind === "package" ? "&kind=package" : ""}`);
+}
+
+/** R20.5: rename the file or folder `path` to `name` (same folder); its versions and draft follow it. A taken name
+ *  is ApiError 409. Resolves to {path, kind, history_kept}. */
+export function renameEntry(path, name) {
+  return call("POST", "/api/files/rename", { path, name });
+}
+
+/** R20.6: the links a move of `path` into `folder` would break: {links: [{document, written, target}], complete}. */
+export function moveCheck(path, folder) {
+  return call("POST", "/api/files/move-check", { path, folder });
+}
+
+/** R20.6: move the file or folder `path` into `folder` ("" = the top). A taken name is ApiError 409. {path, kind} */
+export function moveEntry(path, folder) {
+  return call("POST", "/api/files/move", { path, folder });
+}
+
+/** R20.7: move the file or folder `path` to the system Trash. Resolves to {path, kind}. */
+export function trashEntry(path) {
+  return call("POST", "/api/files/trash", { path });
+}
+
+/** R20.5: copy the file or folder `path` beside itself as "name copy". Resolves to {path, kind}. */
+export function duplicateEntry(path) {
+  return call("POST", "/api/files/duplicate", { path });
+}
+
+/** R20.4: New folder `name` in `folder`; a taken name is ApiError 409 (unlike a dropped folder). {path, renamed} */
+export function newFolder(folder, name) {
+  return call("POST", `/api/folders?${query(folder, name)}&exact=true`);
 }
 
 /** R13.6: the project's documents changed most recently: {documents: [{path, changed}]}, newest first. */

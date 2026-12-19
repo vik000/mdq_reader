@@ -79,7 +79,8 @@ def test_the_writers_are_unchanged():
     writers = {py.relative_to(SRC).as_posix() for py in SRC.rglob("*.py")
                if re.search(r"_write_atomic\(|os\.replace\(|\.write_bytes\(|\.write_text\(", py.read_text())}
     assert writers <= {"cli.py", "host/versions.py", "host/drafts.py", "host/files.py", "host/snapshots.py",
-                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py"}, writers
+                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py",
+                       "host/manage.py"}, writers  # R20.5: renamed files keep their versions
 
 
 def test_no_plaintext_of_an_encrypted_package_is_ever_written(project):

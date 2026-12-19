@@ -84,7 +84,7 @@ def test_unlocking_source_edits_it_alone(serve, open_page, project):
     from playwright.sync_api import expect
     w = open_page(serve(project, "index.md"))
     p = w.page
-    p.get_by_role("button", name="Source").click()
+    p.get_by_role("button", name="Source", exact=True).click()
     expect(p.locator("#mdqr-source")).to_be_visible()
     p.locator("#mdqr-lock").click()
     expect(editor(p)).to_be_visible()

@@ -78,6 +78,7 @@ def test_the_writers_are_unchanged():
                if re.search(r"_write_atomic\(|os\.replace\(|\.write_bytes\(|\.write_text\(", py.read_text())}
     assert writers <= {"cli.py", "host/versions.py", "host/drafts.py", "host/files.py", "host/snapshots.py",
                        "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py",
+                       "host/manage.py",  # R20.5: renamed files keep their versions
                        "host/package_history.py", "host/package_writer.py"}, writers
 
 

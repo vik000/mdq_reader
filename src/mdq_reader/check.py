@@ -17,6 +17,7 @@ never by host/ or render/.
 from __future__ import annotations
 
 import os
+import posixpath
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,7 +31,8 @@ from mdq_reader.host.snapshots import recorded
 from mdq_reader.render.html import element_ids, references, render
 from mdq_reader.render.links import Target, folder_of, resolve
 
-__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "LOCKED", "MAX_DOCUMENTS", "Checker", "check_project"]
+__all__ = ["BROKEN_IMAGE", "BROKEN_LINK", "LOCKED", "MAX_DOCUMENTS", "Checker", "LinkAcross", "check_project",
+           "links_across"]
 
 BROKEN_LINK = "MDQ_READER_BROKEN_LINK"
 BROKEN_IMAGE = "MDQ_READER_BROKEN_IMAGE"
@@ -209,3 +211,65 @@ def check_project(root: str | os.PathLike[str], entry: str | None = None, store:
                 if path is not None and is_document(path) and path not in results:
                     queue.append(path)
     return results
+
+
+# --- R20.6 links a move would break -----------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LinkAcross:
+    document: str  # the document holding the link (root-relative; a package's own path for its pages)
+    written: str  # the link as written (a Markdown link or image), or the path mdq read (an import, [[link]], ...)
+    target: str  # root-relative path it leads to now
+
+
+def _under(path: str, top: str) -> bool:
+    return path == top or path.startswith(f"{top}/")
+
+
+def _still_leads(written: str, target: str, document: str, new_document: str, from_mdq: bool) -> bool:
+    """True if a link of `document`, written `written` and leading to `target`, still leads there when the document
+    is at `new_document` (a link written relative to the document)."""
+    if from_mdq:
+        written = posixpath.relpath(target, folder_of(document) or ".")  # mdq reports the path it read
+    path = unquote(written.split("#", 1)[0].split("?", 1)[0])
+    return posixpath.normpath(posixpath.join(folder_of(new_document), path)) == target
+
+
+def links_across(root: str | os.PathLike[str], moved: str, store: PackageStore | None = None,
+                 limit: int = MAX_DOCUMENTS, folder: str | None = None) -> tuple[tuple[LinkAcross, ...], bool]:
+    """The links that cross the edge of `moved` (a file or folder about to move): from a document outside it to a
+    path inside it, or from a document inside it to a path outside it. Those are the links a move would break,
+    since links are relative to their document. Links written from the project's top (`/x.md`) are left out: a move
+    does not change them. Covers Markdown links and images and everything mdq reads (imports, `[[links]]`, embeds,
+    metadata files). With `folder` (where `moved` goes), links of moved documents that still lead to the same place
+    from there are left out. Returns (links, complete): complete is False when only the first `limit` documents
+    were read."""
+    checker = Checker(Path(root), store)
+    documents = [e.path for e in list_documents(checker.root).entries if e.kind in ("doc", "package")]
+    found: list[LinkAcross] = []
+    for document in documents[:limit]:
+        shown, outcome = compile_document(checker.store, document, snapshot=recorded(checker.root, document))
+        inside = _under(document, moved)
+        new_document = None
+        if inside and folder is not None:
+            new_document = posixpath.join(folder, posixpath.relpath(document, folder_of(moved) or "."))
+        candidates: list[tuple[str, str]] = [
+            (used, used) for used in outcome.uses if not used.startswith(f"{document}/")  # members move with it
+        ]
+        from_mdq = len(candidates)
+        if outcome.markdown is not None:
+            page = _analyse(shown, outcome.markdown)
+            candidates += [(written, target.path.rstrip("/")) for written, target in page.links + page.images
+                           if target.path and not written.startswith("/")
+                           and target.kind in ("document", "image", "file")]
+        by_target: dict[str, tuple[str, bool]] = {}  # one entry per target: as written in Markdown if it is there
+        for i, (written, target) in enumerate(candidates):
+            if target and (target not in by_target or i >= from_mdq):
+                by_target[target] = (written, i < from_mdq)
+        for target, (written, mdq_read) in by_target.items():
+            if _under(target, moved) == inside:
+                continue
+            if new_document and _still_leads(written, target, document, new_document, mdq_read):
+                continue
+            found.append(LinkAcross(document, written, target))
+    return tuple(found), len(documents) <= limit

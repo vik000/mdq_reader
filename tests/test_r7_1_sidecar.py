@@ -154,7 +154,7 @@ def test_launch_errors_are_readable():
 def test_self_test_passes_in_the_development_install():
     report = self_test()
     assert report["ok"], report
-    assert set(report["checks"]) == {"mdq", "page", "render", "server", "https"}
+    assert set(report["checks"]) == {"mdq", "page", "render", "server", "https", "trash"}  # R20.7: trash
     assert report["frozen"] is False
 
 

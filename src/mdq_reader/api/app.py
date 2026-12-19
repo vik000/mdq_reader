@@ -74,6 +74,7 @@ from mdq_reader.host.files import (
     save_file,
     skeleton,
 )
+from mdq_reader.host.manage import Moved, duplicate, rename
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -429,6 +430,17 @@ class HistoryKeyRequest(BaseModel):
 
     def __repr__(self) -> str:  # never print a key
         return f"HistoryKeyRequest(path={self.path!r})"
+
+
+class ManageRequest(BaseModel):
+    """R20.5, R20.6: change the file or folder `path` from the Explorer: a new `name` (rename) or a `folder` to
+    move into ("" = the project's top)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+    name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    folder: Annotated[str, StringConstraints(max_length=1024)] | None = None
 
 
 class NewMemberRequest(BaseModel):
@@ -1518,6 +1530,31 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse(asdict(copied), status_code=201)
+
+    def _managed(moved: Moved, status: int = 200) -> JSONResponse:
+        return JSONResponse(asdict(moved), status_code=status)
+
+    def _manage_error(e: CopyError) -> JSONResponse:
+        return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
+
+    @app.post("/api/files/rename")
+    def rename_entry(req: ManageRequest) -> JSONResponse:
+        """R20.5: rename a file or folder in place; its versions, draft and recorded values follow it. A taken name
+        is refused (409); nothing is overwritten."""
+        if req.name is None:
+            return _manage_error(CopyError("MDQ_READER_BAD_NAME", "a name is needed"))
+        try:
+            return _managed(rename(root, req.path, req.name, guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/duplicate")
+    def duplicate_entry(req: ManageRequest) -> JSONResponse:
+        """R20.5: copy a file or folder beside itself as "name copy" (numbered if taken); no versions are copied."""
+        try:
+            return _managed(duplicate(root, req.path), status=201)
+        except CopyError as e:
+            return _manage_error(e)
 
     @app.post("/api/documents")
     def create_document(name: Annotated[str, StringConstraints(min_length=1, max_length=255)],

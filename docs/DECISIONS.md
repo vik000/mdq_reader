@@ -2823,3 +2823,14 @@ update the roadmap and proceed", 2026-12-16).
   it is written. Import files copies like a drop (a taken name gets a number: the user did not type it).
 - R20.4 leaves out "Add link" (a web bookmark), drawn on the canvas: what file it makes is still open with Victor.
   "Changed lately" (the old Files view's list) goes to the project dashboard (R23).
+- R20.5 Rename and Duplicate (right-click a file or folder in the tree; F2 renames). Rename is in place and never
+  replaces anything: a file is renamed by a hard link then removing the old name (`os.rename` would silently
+  replace); a folder is renamed after a check, under a lock. A change of case only works on case-insensitive disks.
+  The reader's data follows the path: versions, drafts and recorded source values are moved, and the JSON that
+  names the path inside them is rewritten (each store checks it). If data of an earlier file with the new name is
+  in the way, both are left as they are and the reply says so (`history_kept: false`). Approvals (R5.3) are kept
+  per absolute path, so a renamed document with sources asks again.
+- R20.5 Duplicate makes "name copy.ext" ("name copy 2.ext", ...), beside the original, with no versions (its first
+  save keeps its original like any new file). Symbolic links inside a duplicated folder are left out. Package
+  members are not renamed from the tree (a package is changed whole). A file with unsaved edits in the editor must be
+  saved or undone first.

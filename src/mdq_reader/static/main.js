@@ -20,6 +20,7 @@ import { initVersions, restoreShown, showCompare, showVersions, when } from "./v
 import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
+import { initTreeMenu } from "./treemenu.js";
 import { hasBlocks, initBlocks } from "./blocks.js";
 import { initProperties } from "./properties.js";
 import { initSide } from "./side.js";
@@ -1606,6 +1607,22 @@ initFiles({
   refresh: () => loadTree(),
   rootName: () => projectName,
   currentFolder: () => (currentPath && currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : ""),
+});
+
+// R20.5: the tree's menu (right-click, F2): rename and duplicate files and folders.
+const under = (path, top) => path === top || path.startsWith(`${top}/`);
+initTreeMenu({
+  canChange(path) {
+    const shownEdits = editing && editor.dirty() && currentPath && under(currentPath, path);
+    const kept = [...otherEdits.keys()].find((p) => under(p, path));
+    if (shownEdits || kept) return `Save or undo the changes to ${kept || currentPath} first.`;
+    return true;
+  },
+  async onRenamed(old, now) {
+    await loadTree();
+    if (currentPath && under(currentPath, old)) await openDocument(now + currentPath.slice(old.length));
+  },
+  onDuplicated: () => loadTree(),
 });
 
 // R9.5: drop files and folders on the Explorer to copy them into the project.

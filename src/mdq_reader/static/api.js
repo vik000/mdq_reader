@@ -335,6 +335,17 @@ export function newDocument(folder, name, kind = "page") {
   return call("POST", `/api/documents?${query(folder, name)}${kind === "package" ? "&kind=package" : ""}`);
 }
 
+/** R20.5: rename the file or folder `path` to `name` (same folder); its versions and draft follow it. A taken name
+ *  is ApiError 409. Resolves to {path, kind, history_kept}. */
+export function renameEntry(path, name) {
+  return call("POST", "/api/files/rename", { path, name });
+}
+
+/** R20.5: copy the file or folder `path` beside itself as "name copy". Resolves to {path, kind}. */
+export function duplicateEntry(path) {
+  return call("POST", "/api/files/duplicate", { path });
+}
+
 /** R20.4: New folder `name` in `folder`; a taken name is ApiError 409 (unlike a dropped folder). {path, renamed} */
 export function newFolder(folder, name) {
   return call("POST", `/api/folders?${query(folder, name)}&exact=true`);

@@ -23,7 +23,7 @@ mdq-reader = "mdq_reader.cli:main"
 [tool.uv.sources]
 # No mdq wheels are published yet: uv clones this commit and builds it with maturin (needs the Rust toolchain).
 # Bump `rev` on purpose; uv.lock records the exact commit.
-mdq = { git = "https://github.com/vik000/mdq", rev = "2006cca" }  # mdq PR 9 (E8.1k public variable_uses), open: re-pin its merge
+mdq = { git = "https://github.com/vik000/mdq", rev = "87581fc" }  # mdq master: merge of PR 9 (E8.1k variable_uses)
 # Working on both repos at once: replace the line above with
 # mdq = { path = "../mdq", editable = true }
 

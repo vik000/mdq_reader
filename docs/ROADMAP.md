@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-17. R18 Properties and sources being built on branch `r18`: a Properties tab edits the front matter through mdq's front-matter editor (mdq PR 8, E8.1j), lists sourced variables with Add, Edit, Remove and Test. Before that: R17 Maths, diagrams and references done (PRs 171, 178, 179).
+**Last update:** 2026-12-18. Package follow-up (R6.7-R6.9) being built on branch `r6-members`: Outline tab always clickable, package files in the Explorer, new files in a package. Before that: R19 Variables and calc done (PR 199).
 
 ## Milestones
 
@@ -107,6 +107,9 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.4 Encrypted packages: unlock prompt (passphrase or age identity), kept in memory only; wrong or missing key is a clean error | done | | 0 |
 | R6.5 Gate: round-trip fixture, hostile archives, keys; no network; browser tests | done | | 0 |
 | R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
+| R6.7 Outline tab always clickable: a page with no headings says how to add some; a short outline opens only when picked (Victor, 2026-12-17) | done | | 0 |
+| R6.8 Package files in the Explorer: a package expands to its files; a click opens a document member (editable, R13.7) or shows a text member | planned | | 1 |
+| R6.9 New file in a package: add a document or text member; the reader-side writer adds it, mdq checks the package before it is saved | planned | | 1 |
 | **Total** | | | **0** |
 
 ## R7 features

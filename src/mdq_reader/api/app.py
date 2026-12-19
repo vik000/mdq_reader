@@ -74,7 +74,7 @@ from mdq_reader.host.files import (
     save_file,
     skeleton,
 )
-from mdq_reader.host.manage import Moved, duplicate, move, rename
+from mdq_reader.host.manage import Moved, duplicate, move, rename, trash
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -1562,6 +1562,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         first and warns about links that would break."""
         try:
             return _managed(move(root, req.path, req.folder or "", guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/trash")
+    def trash_entry(req: ManageRequest) -> JSONResponse:
+        """R20.7: move a file or folder to the system Trash (never deleted for good); its versions stay in
+        `.mdq-reader`, so putting it back from the Trash keeps its history."""
+        try:
+            return _managed(trash(root, req.path, guard=versions.lock))
         except CopyError as e:
             return _manage_error(e)
 

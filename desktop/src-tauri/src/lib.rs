@@ -357,6 +357,10 @@ fn on_recent_menu(app: &AppHandle, id: &str) {
 /// - `/_desktop/open-folder[?in=new]`: the Open Folder dialog, then the same;
 /// - `/_desktop/new-project[?in=new]`: R11.3, make a new project folder (a save dialog names it), then the same;
 /// - `/_desktop/appearance`: Settings > Appearance changed: apply it to the app (R10.4).
+/// - `/_desktop/reveal?path=P`: R20.7, show the project's file or folder P (relative to the window's project) in
+///   Finder (Explorer, the file manager), selected;
+/// - `/_desktop/open-file?path=P`: R20.3, open the project's file P in its own app, only for kinds of file that
+///   cannot run anything (PDF, office documents, pictures, sound, video, plain text): never a program or script.
 ///
 /// Anything else is ignored. The worst a request can do is what the user can do from the File menu.
 fn desktop_request(app: &AppHandle, label: &str, url: &Url) {
@@ -367,6 +371,23 @@ fn desktop_request(app: &AppHandle, label: &str, url: &Url) {
         "/_desktop/new-project" => new_project(app, target),
         // R10.4: the page saved a new Appearance; the shell reads it from the file (never from the request).
         "/_desktop/appearance" => apply_appearance(app),
+        "/_desktop/reveal" | "/_desktop/open-file" => {
+            let Some(rel) = url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()) else { return };
+            let Some(file) = project_file(app, label, &rel) else {
+                eprintln!("mdq-reader-app: not a file of this window's project: {rel}");
+                return;
+            };
+            let done = if url.path() == "/_desktop/reveal" {
+                tauri_plugin_opener::reveal_item_in_dir(&file).map_err(|e| e.to_string())
+            } else if opens_safely(&file) {
+                tauri_plugin_opener::open_path(&file, None::<&str>).map_err(|e| e.to_string())
+            } else {
+                Err(format!("not opened (it could run something): {rel}"))
+            };
+            if let Err(e) = done {
+                eprintln!("mdq-reader-app: {e}");
+            }
+        }
         "/_desktop/open-project" => {
             let Some(path) = url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()) else { return };
             let known = app.state::<RecentState>().0.lock().unwrap().find(&path).cloned();
@@ -389,6 +410,41 @@ fn desktop_request(app: &AppHandle, label: &str, url: &Url) {
         }
         other => eprintln!("mdq-reader-app: unknown request {other}"),
     }
+}
+
+/// R20.3, R20.7: the real path of `rel` (a `/`-separated path relative to the project shown in window `label`), if
+/// it is an existing file or folder inside that project: no `..`, no hidden part, nothing absolute, and after
+/// following links it is still under the project's folder. `None` otherwise.
+///
+/// Rust note: `?` on an `Option` returns `None` from the function at once when the value is `None`, like an early
+/// `return None` in Python.
+fn project_file(app: &AppHandle, label: &str, rel: &str) -> Option<PathBuf> {
+    let shown = app.state::<Opened>().0.lock().unwrap().get(label).cloned()?;
+    let root = if shown.is_dir() { shown } else { shown.parent()?.to_path_buf() };
+    inside_project(&root, rel)
+}
+
+fn inside_project(root: &Path, rel: &str) -> Option<PathBuf> {
+    let parts: Vec<&str> = rel.split('/').collect();
+    if rel.is_empty() || rel.contains('\\') || rel.contains('\0')
+        || parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.starts_with('.')) {
+        return None;
+    }
+    let root = root.canonicalize().ok()?;
+    let file = parts.iter().fold(root.clone(), |here, part| here.join(part)).canonicalize().ok()?;
+    if file.starts_with(&root) && file != root { Some(file) } else { None }
+}
+
+/// R20.3: kinds of file that open in their own app without being able to run anything.
+const SAFE_TO_OPEN: &[&str] = &[
+    "pdf", "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "heic", "tif", "tiff", "bmp",
+    "mp3", "m4a", "wav", "aiff", "flac", "ogg", "mp4", "mov", "m4v", "webm",
+    "txt", "csv", "tsv", "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "pages", "numbers", "key", "epub",
+];
+
+fn opens_safely(file: &Path) -> bool {
+    file.is_file() && file.extension().and_then(|e| e.to_str())
+        .is_some_and(|e| SAFE_TO_OPEN.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// R11.3: show `path` in the window `label` (switching that window to another project), or in a new window.

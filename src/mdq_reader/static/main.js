@@ -1,6 +1,7 @@
 // The page: a project's files on the left, one document and its problems on the right.
 // All backend access goes through api.js.
-import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, tree } from "./api.js";
+import { ApiError, deleteDraft, getDraft, putDraft, renderDocument, saveFile, source, trashEntry, tree } from "./api.js";
+import { askDesktop, inDesktopApp } from "./desktop.js";
 import { showData } from "./data.js";
 import { usesSection } from "./uses.js";
 import { enhance } from "./rich.js";
@@ -20,7 +21,7 @@ import { initVersions, restoreShown, showCompare, showVersions, when } from "./v
 import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
-import { initTreeMenu } from "./treemenu.js";
+import { initTreeMenu, rowOf } from "./treemenu.js";
 import { initMove, openMoveMenu } from "./move.js";
 import { hasBlocks, initBlocks } from "./blocks.js";
 import { initProperties } from "./properties.js";
@@ -1627,10 +1628,49 @@ initTreeMenu({
   canChange,
   onRenamed: afterMove,
   onDuplicated: () => loadTree(),
-  extraItems: (row) => [["Move to…", () => {
-    const box = row.getBoundingClientRect();
-    openMoveMenu(row.dataset.path, box.left + 24, box.bottom);
-  }]],
+  extraItems: (row) => {
+    const path = row.dataset.path;
+    const items = [["Move to…", () => {
+      const box = row.getBoundingClientRect();
+      openMoveMenu(path, box.left + 24, box.bottom);
+    }], ["Move to Trash", () => moveToTrash(path), "⌘⌫"]];
+    if (desktopApp) items.push(["Reveal in Finder", () => askDesktop("reveal", { path })]);
+    return items;
+  },
+});
+
+// R20.7: Move to Trash (the menu, or Cmd+Backspace on a row of the tree). Nothing is deleted for good.
+let desktopApp = false;
+inDesktopApp().then((yes) => {
+  desktopApp = yes;
+});
+async function moveToTrash(path) {
+  const reason = canChange(path);
+  const note = document.getElementById("mdqr-new-note");
+  note.hidden = false;
+  if (reason !== true) {
+    note.textContent = reason;
+    return;
+  }
+  try {
+    await trashEntry(path);
+    note.textContent = `Moved ${path} to the Trash.`;
+    const wasShown = currentPath && under(currentPath, path);
+    await loadTree();
+    if (wasShown) {
+      const next = [...fileButtons.keys()][0];
+      if (next) await openDocument(next);
+    }
+  } catch (err) {
+    note.textContent = `Not moved to the Trash: ${err.message}`;
+  }
+}
+document.getElementById("mdqr-tree").addEventListener("keydown", (e) => {
+  if (e.key !== "Backspace" || !(e.metaKey || e.ctrlKey)) return;
+  const row = rowOf(e.target);
+  if (!row) return;
+  e.preventDefault();
+  moveToTrash(row.dataset.path);
 });
 // R20.6: drag rows onto folders, or "Move to…", with a warning when links would break.
 initMove({ canChange, onMoved: afterMove, rootName: () => projectName });

@@ -321,5 +321,5 @@ Design: the UX wireframe canvas (boards 1, 9, 10, 12). Takes in the old Project 
 | R20.4 One + menu (New page, New folder, New package, Import files) and drop anywhere; replaces the New view | done | | 0 |
 | R20.5 Rename and Duplicate in the tree (versions follow a renamed file) | done | | 0 |
 | R20.6 Move by dragging into folders, with a warning listing the documents whose links would break | done | | 0 |
-| R20.7 Delete to the system Trash; Reveal in Finder | todo | | 1 |
+| R20.7 Delete to the system Trash; Reveal in Finder | done | | 0 |
 | R20.8 Gate: nothing written or deleted outside the root, nothing overwritten, every write versioned | todo | | 1 |

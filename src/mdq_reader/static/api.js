@@ -351,6 +351,11 @@ export function moveEntry(path, folder) {
   return call("POST", "/api/files/move", { path, folder });
 }
 
+/** R20.7: move the file or folder `path` to the system Trash. Resolves to {path, kind}. */
+export function trashEntry(path) {
+  return call("POST", "/api/files/trash", { path });
+}
+
 /** R20.5: copy the file or folder `path` beside itself as "name copy". Resolves to {path, kind}. */
 export function duplicateEntry(path) {
   return call("POST", "/api/files/duplicate", { path });

@@ -1,4 +1,4 @@
-"""Manage the project's files from the Explorer: rename, duplicate, move (R20.5, R20.6).
+"""Manage the project's files from the Explorer: rename, duplicate, move, Trash (R20.5-R20.7).
 
 The same rules as every other write of the reader:
 - only files and folders under the root, reached without symbolic links, not hidden (`.git`, `.mdq-reader`, ...),
@@ -20,13 +20,14 @@ import os
 import shutil
 import tempfile
 import threading
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from mdq_reader.host.files import CopyError, check_name, target_folder, unique_names
 
-__all__ = ["READER_STORES", "Moved", "duplicate", "move", "rename", "source_entry"]
+__all__ = ["READER_STORES", "Moved", "duplicate", "move", "rename", "source_entry", "trash"]
 
 # Where the reader keeps data about a path: (folder, suffix of a file's entry). A folder's data is the folder
 # `<store>/<folder path>`; a file's is `<store>/<file path><suffix>` (versions: a folder per file).
@@ -258,3 +259,24 @@ def duplicate(root: Path, path: str) -> Moved:
             raise
         return Moved(_relative(root, dst), kind)
     raise CopyError("MDQ_READER_NAME_TAKEN", f"too many copies of {src.name} already", status=409)
+
+
+def trash(root: Path, path: str, guard: AbstractContextManager | None = None,
+          to_trash: Callable[[str], None] | None = None) -> Moved:
+    """R20.7: move the file or folder `path` to the system Trash (Finder's on macOS; the freedesktop Trash on Linux).
+    Never deletes for good: if the system has no Trash for it, CopyError and nothing changes. The reader's data
+    (versions, drafts) is kept, so a file put back from the Trash still has its history. `to_trash` is for tests."""
+    root = Path(root).resolve()
+    if to_trash is None:
+        from send2trash import send2trash as to_trash  # imported here: it loads the system's own Trash module
+    with _lock, guard or nullcontext():
+        src, kind = source_entry(root, path)
+        try:
+            to_trash(str(src))
+        except OSError as e:  # send2trash's TrashPermissionError is an OSError too
+            raise CopyError("MDQ_READER_NOT_TRASHED", f"could not move {src.name} to the Trash: {e}",
+                            status=500) from None
+        if src.exists() or src.is_symlink():
+            raise CopyError("MDQ_READER_NOT_TRASHED", f"{src.name} is still there after moving it to the Trash",
+                            status=500)
+        return Moved(_relative(root, src), kind)

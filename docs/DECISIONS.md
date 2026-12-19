@@ -2843,3 +2843,12 @@ update the roadmap and proceed", 2026-12-16).
   left out. If any would break, a panel in the Files pane lists them with Move anyway / Cancel (not a browser
   dialog). R20.6 only warns: updating the links is not done (it would rewrite other documents; a later choice for
   Victor, e.g. with R32 Backlinks).
+- R20.7 Move to Trash (tree menu, or Cmd+Backspace on a row; no confirmation, as in Finder, since it can be put
+  back). The server uses `send2trash` (new dependency; on macOS through `pyobjc-framework-Cocoa`'s NSFileManager,
+  bundled with `--collect-submodules send2trash` and checked by the sidecar's `--self-test` "trash"). It never
+  deletes for good: no Trash for the file means an error and nothing changes. The file's versions stay in
+  `.mdq-reader`, so a file put back from the Trash keeps its history.
+- R20.7 Reveal in Finder (desktop app only): the page asks `/_desktop/reveal?path=P`; the shell resolves P against
+  the asking window's project and refuses `..`, hidden parts, absolute paths and links leading out
+  (`inside_project`), then calls tauri-plugin-opener's `reveal_item_in_dir`. The same check guards R20.3's
+  `/_desktop/open-file`, which also opens only kinds of file that cannot run anything (`SAFE_TO_OPEN`).

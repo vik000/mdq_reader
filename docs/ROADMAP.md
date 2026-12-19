@@ -316,7 +316,7 @@ Design: the UX wireframe canvas (boards 1, 9, 10, 12). Takes in the old Project 
 | Feature | Status | Commit | Sessions left |
 |---|---|---|---|
 | R20.1 Activity bar with the board-10 icons: Projects (layers), Files (the Explorer, a folder), Settings (gear); the old Files view is "New" until R20.4 replaces it | done | | 0 |
-| R20.2 Project switcher: the project's name heads the Files pane; its menu lists recent projects, New project and Open folder; Cmd+click opens a new window | todo | | 1 |
+| R20.2 Project switcher: the project's name heads the Files pane; its menu lists recent projects, New project and Open folder; Cmd+click opens a new window | done | | 0 |
 | R20.3 One tree: every file in the project; images and data files open in the page; other files open in their own app | todo | | 1 |
 | R20.4 One + menu (New page, New folder, New package, Import files) and drop anywhere; replaces the New view | todo | | 1 |
 | R20.5 Rename and Duplicate in the tree (versions follow a renamed file) | todo | | 1 |

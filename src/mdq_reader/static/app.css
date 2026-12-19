@@ -259,6 +259,15 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 /* R9.2 Explorer */
 .pane-head { display: flex; align-items: center; gap: 0.4rem; }
 .pane-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* R20.2 project switcher: the project's name heads the Files pane and opens a menu of projects */
+.pane-head .switcher { font: inherit; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; padding: 0.1rem 0.35rem; margin-left: -0.35rem; border: 0; border-radius: 4px;
+  background: none; cursor: pointer; }
+.pane-head .switcher::after { content: " \25BE"; color: var(--muted); }
+.pane-head .switcher:hover, .pane-head .switcher[aria-expanded="true"] { background: var(--hover); }
+.mdqr-menu .menu-label { padding: 0.3rem 0.6rem 0.1rem; font-size: 0.75rem; color: var(--muted); }
+.mdqr-menu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0.25rem 0; }
+.mdqr-menu button[aria-current="true"] { font-weight: 600; }
 .pane-head .tool { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-bottom: 0.4rem;
                    border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
 .pane-head .tool:hover { background: var(--hover); color: var(--fg); }

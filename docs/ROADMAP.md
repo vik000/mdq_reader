@@ -2,7 +2,7 @@
 
 Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Estimates in sessions (one feature cycle).
 
-**Last update:** 2026-12-19. R20 Explorer and project files started on branch `r20` (UI revamp R20-R25, moved ahead of every other feature by Victor on 2026-12-19; later epics renumbered R26-R38, see the Roadmap 2 doc). Before that: package follow-up R6.7-R6.10 merged (PRs 201-204), R19 done (PRs 199, 200).
+**Last update:** 2026-12-19. R20 Explorer and project files built on branch `r20` (R20.1-R20.8 done; epic PR to main awaits Victor's Mac run) (UI revamp R20-R25, moved ahead of every other feature by Victor on 2026-12-19; later epics renumbered R26-R38, see the Roadmap 2 doc). Before that: package follow-up R6.7-R6.10 merged (PRs 201-204), R19 done (PRs 199, 200).
 
 ## Milestones
 
@@ -27,7 +27,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R17 Maths, diagrams and references | done (PRs 171, 178, 179) | public `mdq.bibliography()` (mdq PR 7, E8.1i) for the citation picker |
 | R18 Properties and sources | done (PR 185) | public front-matter editor `mdq.read_metadata` / `set_metadata` / `remove_metadata` / `rename_metadata` (mdq PR 8, E8.1j) |
 | R19 Variables and calc | done (PRs 199, 200) | public `mdq.variable_uses()` (mdq PR 9, E8.1k): mdq 87581fc |
-| R20 Explorer and project files (UI revamp) | in progress (branch `r20`) | none: the reader's own file writer |
+| R20 Explorer and project files (UI revamp) | review (branch `r20`, epic PR) | none: the reader's own file writer |
 
 ## R1 features
 
@@ -322,4 +322,4 @@ Design: the UX wireframe canvas (boards 1, 9, 10, 12). Takes in the old Project 
 | R20.5 Rename and Duplicate in the tree (versions follow a renamed file) | done | | 0 |
 | R20.6 Move by dragging into folders, with a warning listing the documents whose links would break | done | | 0 |
 | R20.7 Delete to the system Trash; Reveal in Finder | done | | 0 |
-| R20.8 Gate: nothing written or deleted outside the root, nothing overwritten, every write versioned | todo | | 1 |
+| R20.8 Gate: nothing written or deleted outside the root, nothing overwritten, every write versioned | done | | 0 |

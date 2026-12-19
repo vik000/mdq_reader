@@ -74,7 +74,7 @@ from mdq_reader.host.files import (
     save_file,
     skeleton,
 )
-from mdq_reader.host.manage import Moved, duplicate, move, rename, trash
+from mdq_reader.host.manage import Moved, duplicate, move, rename, source_entry, trash
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -1549,11 +1549,16 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return _manage_error(e)
 
     @app.post("/api/files/move-check")
-    def move_check(req: ManageRequest) -> dict[str, object]:
+    def move_check(req: ManageRequest) -> JSONResponse:
         """R20.6: before a move, the links that cross the edge of `path` (they would break): from documents outside
-        it into it, and from documents inside it to the rest. Reads only; compiles each document once."""
+        it into it, and from documents inside it to the rest. Reads only; compiles each document once. R20.8: a
+        path the Explorer may not change is refused here too, as the move itself would be."""
+        try:
+            source_entry(root, req.path)
+        except CopyError as e:
+            return _manage_error(e)
         found, complete = links_across(root, req.path, store, folder=req.folder)
-        return {"links": [asdict(x) for x in found], "complete": complete}
+        return JSONResponse({"links": [asdict(x) for x in found], "complete": complete})
 
     @app.post("/api/files/move")
     def move_entry(req: ManageRequest) -> JSONResponse:

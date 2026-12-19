@@ -2858,3 +2858,11 @@ update the roadmap and proceed", 2026-12-16).
   in lib.rs decides, the page's `OPENS_IN_APP` mirrors it and a test keeps them equal). SVG is NOT on the list:
   its default app is often a browser, which would run scripts inside it. Everything else (scripts, apps, HTML,
   macro documents) is only listed; Reveal in Finder shows it. In a plain browser no file opens outside the page.
+- R20.8 Gate (tests/test_r20_8_gate.py): every R20 write endpoint refuses `..`, absolute paths, hidden parts, `\`,
+  NUL and paths through symbolic links, and changes nothing inside or outside the root when it does; nothing
+  existing is overwritten (taken names: 409, new pages get a new name); a renamed then moved file keeps its
+  versions; Duplicate leaves out links. Fixed on the way: `/api/files/move-check` now refuses paths the Explorer
+  may not change (it only read before, but answered for any path); moved reader data is retargeted in its text,
+  so numbers are never re-read as floats (R4.6). `host/manage.py` joins the allowed writers (the reader's own
+  data follows a moved file). Known failures, as on main: test_r10_3 maths colour (container fonts) and the
+  flaky test_r18_6 front-matter race.

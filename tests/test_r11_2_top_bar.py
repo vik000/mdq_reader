@@ -61,7 +61,7 @@ def test_the_switcher_picks_the_views(serve, open_page):
 def test_calc_switch_reload_and_pane_icons(serve, open_page):
     w = open_page(serve(REPO / "samples" / "08-calc", "solar.mdq"))
     p = w.page
-    calc = p.get_by_role("button", name="Calc")
+    calc = p.get_by_role("button", name="Calc", exact=True)  # R20.2: the project switcher may say "calc"
     expect(calc).to_have_attribute("aria-pressed", "false")
     calc.click()
     expect(calc).to_have_attribute("aria-pressed", "true")

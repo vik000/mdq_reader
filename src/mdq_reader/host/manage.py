@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 
 from mdq_reader.host.files import CopyError, check_name, target_folder, unique_names
@@ -126,27 +128,32 @@ MAX_RETARGET_BYTES = 64 * 1024 * 1024  # a draft holds at most a few MiB; anythi
 
 def _retarget(place: Path, old: str, new: str) -> None:
     """Rewrite the JSON files at or under `place` that name `old` (or a path inside it) so they name `new`: every
-    store checks that its file names the path it is kept for, and would call the moved data damaged otherwise."""
+    store checks that its file names the path it is kept for, and would call the moved data damaged otherwise.
+    Only those string values change, in the text itself: numbers and layout stay exactly as written (R4.6)."""
     files = [place] if place.is_file() else [f for f in place.rglob("*.json") if f.is_file() and not f.is_symlink()]
     for f in files:
         try:
             if f.stat().st_size > MAX_RETARGET_BYTES:
                 continue
-            data = json.loads(f.read_text(encoding="utf-8"))
+            raw = f.read_text(encoding="utf-8")
+            data = json.loads(raw, parse_float=Decimal)  # R4.6: no floats anywhere
         except (OSError, UnicodeDecodeError, ValueError):
             continue  # not readable JSON: the store will report it as damaged, as before
         if not isinstance(data, dict):
             continue
-        changed = False
-        for key in NAMED_BY:
-            named = data.get(key)
-            if isinstance(named, str) and (named == old or named.startswith(f"{old}/")):
-                data[key] = new + named[len(old):]
-                changed = True
-        if not changed:
+        targets = {key for key in NAMED_BY
+                   if isinstance(data.get(key), str) and (data[key] == old or data[key].startswith(f"{old}/"))}
+        if not targets:
             continue
-        indent = 2 if f.name == "index.json" else None  # keep each store's own layout
-        text = json.dumps(data, indent=indent, ensure_ascii=False) + ("\n" if indent else "")
+
+        text = raw
+        for key in targets:  # the key and its value exactly as the store wrote them (either escaping)
+            named = data[key]
+            renamed = json.dumps(new + named[len(old):], ensure_ascii=False)
+            for ascii_only in (True, False):
+                value = re.escape(json.dumps(named, ensure_ascii=ascii_only))
+                written = re.compile(re.escape(json.dumps(key)) + r"(\s*:\s*)" + value)
+                text = written.sub(lambda m, r=renamed, k=key: json.dumps(k) + m.group(1) + r, text)
         mode = f.stat().st_mode & 0o777
         fd, temp = tempfile.mkstemp(prefix=".retarget-", dir=f.parent)
         try:

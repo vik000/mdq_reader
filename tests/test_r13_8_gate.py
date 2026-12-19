@@ -73,7 +73,8 @@ def test_file_content_is_written_only_by_the_version_store_and_new_documents():
     writers = {py.relative_to(SRC).as_posix() for py in SRC.rglob("*.py")
                if re.search(r"_write_atomic\(|os\.replace\(|\.write_bytes\(|\.write_text\(", py.read_text())}
     assert writers <= {"cli.py", "host/versions.py", "host/drafts.py", "host/files.py", "host/snapshots.py",
-                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py"}, writers
+                       "host/userdir.py", "host/policy.py", "host/audit.py", "host/appearance.py",
+                       "host/manage.py"}, writers  # R20.5: renamed files keep their versions
 
 
 def test_a_save_round_trip_keeps_every_byte(project):

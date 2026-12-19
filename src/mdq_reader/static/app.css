@@ -768,3 +768,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
   background: var(--bg); color: var(--fg); cursor: pointer; }
 .move-confirm button:first-child { border-color: var(--accent); }
 .move-menu { max-height: 60vh; overflow: auto; }
+/* R20.3 a picture of the project, shown on its own */
+.source-text img.file-image { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; }
+.tree .image-file, .tree .other-file.opens { font: inherit; color: inherit; background: none; border: 0; padding: 0;
+  cursor: pointer; text-align: left; }

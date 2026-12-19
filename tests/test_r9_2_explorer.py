@@ -125,13 +125,13 @@ def test_the_explorer_shows_everything_with_icons(serve, open_page, wiki):
     w = open_page(serve(wiki, "index.mdq"))
     p = w.page
     expect(p.locator("#mdqr-tree li[data-path='guides/deep/deeper/bottom.md'] .file")).to_have_text("bottom.md")
-    assert p.locator("#mdqr-tree li[data-path='assets/overview.svg'] .other-file, "
-                     "#mdqr-tree li[data-path='assets/overview.svg'] span").count() >= 1
+    assert p.locator("#mdqr-tree li[data-path='assets/overview.svg'] .image-file").count() == 1  # R20.3
     assert p.locator("#mdqr-tree .icon-dir").count() == p.locator("#mdqr-tree summary").count() >= 4
     assert p.locator("#mdqr-tree li[data-path='index.mdq'] .icon-mdq").count() == 1
     assert p.locator("#mdqr-tree li[data-path='guides/setup.md'] .icon-doc").count() == 1
     assert p.locator("#mdqr-tree li[data-path='assets/overview.svg'] .icon-image").count() == 1
-    assert p.locator("#mdqr-tree li[data-path='assets/overview.svg'] button").count() == 0  # listed, not opened
+    # R20.3: pictures open in the page now (they were only listed)
+    assert p.locator("#mdqr-tree li[data-path='assets/overview.svg'] button.image-file").count() == 1
     assert w.errors == [] and w.foreign == []
 
 

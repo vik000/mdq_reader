@@ -437,7 +437,7 @@ fn inside_project(root: &Path, rel: &str) -> Option<PathBuf> {
 
 /// R20.3: kinds of file that open in their own app without being able to run anything.
 const SAFE_TO_OPEN: &[&str] = &[
-    "pdf", "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "heic", "tif", "tiff", "bmp",
+    "pdf", "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "tif", "tiff", "bmp",
     "mp3", "m4a", "wav", "aiff", "flac", "ogg", "mp4", "mov", "m4v", "webm",
     "txt", "csv", "tsv", "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "pages", "numbers", "key", "epub",
 ];

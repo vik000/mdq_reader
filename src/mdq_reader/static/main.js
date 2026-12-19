@@ -13,7 +13,7 @@ import { initUnlock } from "./unlock.js";
 import "./audit.js"; // R5.5: adds the audit log to the Settings view
 import "./appearance.js"; // R10.2: Light, Dark or System
 import { toggleSidePane } from "./activity.js";
-import { foldedFolders, icon, saveFolded } from "./explorer.js";
+import { foldedFolders, icon, opensInApp, saveFolded } from "./explorer.js";
 import { addMembers, initMembers, resetMembers, showCurrent, updateMembers } from "./members.js";
 import "./projects.js"; // R9.3: fills the Projects view
 import { initDrop } from "./drop.js";
@@ -374,7 +374,8 @@ function markCurrentFile() {
 // --- files list ---------------------------------------------------------------------------------------------
 
 // R9.2 Explorer: every file and folder of the project, at any depth, each with an icon. Documents (and packages)
-// open in the reader, data files in the source view; images and other files are listed but not opened. Folders
+// open in the reader, data files in the source view, pictures in the page (R20.3); other files open in their
+// own app in the desktop app when harmless, else they are only listed. Folders
 // fold and unfold; the folded ones are remembered per project, and the current document's folders always open.
 let projectName = "";
 let folded = new Set();
@@ -382,25 +383,59 @@ const folderDetails = new Map(); // folder path -> its <details>
 
 function fileEntry(entry, name) {
   const opens = entry.kind === "doc" || entry.kind === "package";
-  const item = document.createElement(opens || entry.kind === "data" ? "button" : "span");
+  // R20.3: pictures show in the page; other files open in their own app (desktop app, harmless kinds only)
+  const inApp = entry.kind === "other" && desktopApp && opensInApp(name);
+  const clickable = opens || entry.kind === "data" || entry.kind === "image" || inApp;
+  const item = document.createElement(clickable ? "button" : "span");
   item.append(icon(entry.kind, name), document.createTextNode(name));
+  if (clickable) item.type = "button";
   if (opens) {
-    item.type = "button";
     item.className = "file";
     item.title = entry.kind === "package" ? `${entry.path} (package)` : entry.path;
     item.dataset.package = String(entry.kind === "package");
     item.addEventListener("click", () => openDocument(entry.path));
     fileButtons.set(entry.path, item);
   } else if (entry.kind === "data") {
-    item.type = "button";
     item.className = "data-file";
     item.title = `${entry.path} (shown as text)`;
     item.addEventListener("click", () => openSource(entry.path));
+  } else if (entry.kind === "image") {
+    item.className = "image-file";
+    item.title = `${entry.path} (shown in the page)`;
+    item.addEventListener("click", () => openImage(entry.path));
+  } else if (inApp) {
+    item.className = "other-file opens";
+    item.title = `${entry.path} (opens in its own app)`;
+    item.addEventListener("click", () => askDesktop("open-file", { path: entry.path }));
   } else {
     item.className = "other-file";
-    item.title = `${entry.path} (not shown by the reader)`;
+    item.title = `${entry.path} (not shown by the reader${desktopApp ? "; right-click: Reveal in Finder" : ""})`;
   }
   return item;
+}
+
+/** R20.3: show the picture `path` of the project in the source pane (read-only, like a data file). */
+function openImage(path) {
+  closeEdit();
+  closeSettings();
+  closeCompare();
+  ++sourceRequest;
+  shownSource = null;
+  ui.sourcePath.textContent = path;
+  ui.sourceNote.textContent = "Picture";
+  ui.sourceEdit.hidden = true;
+  const img = document.createElement("img");
+  img.className = "file-image";
+  img.alt = path.slice(path.lastIndexOf("/") + 1);
+  img.src = `/doc/${path.split("/").map(encodeURIComponent).join("/")}`;
+  img.addEventListener("error", () => {
+    ui.sourceNote.textContent = "Cannot show this picture.";
+  });
+  ui.sourceText.replaceChildren(img);
+  ui.doc.hidden = !split;
+  ui.source.hidden = false;
+  showView();
+  if (!split) window.scrollTo(0, 0);
 }
 
 function buildTree(entries) {
@@ -520,6 +555,7 @@ async function openSource(path, line = null, column = null) {
   closeCompare();
   const mine = ++sourceRequest;
   shownSource = [path, line, column];
+  ui.sourceEdit.hidden = false; // R20.3: hidden while a picture is shown
   ui.sourcePath.textContent = path;
   ui.sourceNote.textContent = "Loading…";
   ui.sourceText.replaceChildren();
@@ -1643,6 +1679,7 @@ initTreeMenu({
 let desktopApp = false;
 inDesktopApp().then((yes) => {
   desktopApp = yes;
+  if (yes) loadTree(); // R20.3: other files in the tree can now open in their own app
 });
 async function moveToTrash(path) {
   const reason = canChange(path);

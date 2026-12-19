@@ -2852,3 +2852,9 @@ update the roadmap and proceed", 2026-12-16).
   the asking window's project and refuses `..`, hidden parts, absolute paths and links leading out
   (`inside_project`), then calls tauri-plugin-opener's `reveal_item_in_dir`. The same check guards R20.3's
   `/_desktop/open-file`, which also opens only kinds of file that cannot run anything (`SAFE_TO_OPEN`).
+- R20.3 Pictures in the tree open in the page (the source pane, read-only, served by `/doc/<path>` like a picture
+  in a document; an `<img>` never runs a script, SVG included). Other files open in their own app only in the
+  desktop app and only for harmless kinds (PDF, pictures, media, text, office files without macros; `SAFE_TO_OPEN`
+  in lib.rs decides, the page's `OPENS_IN_APP` mirrors it and a test keeps them equal). SVG is NOT on the list:
+  its default app is often a browser, which would run scripts inside it. Everything else (scripts, apps, HTML,
+  macro documents) is only listed; Reveal in Finder shows it. In a plain browser no file opens outside the page.

@@ -1,7 +1,11 @@
 """R13.6 Files view, New document, New project: a Files icon (a page with a folded corner and a "+") in the
 activity bar opens a pane that makes a new document (a name and a folder; it opens in the editor, ready to type)
 and lists the documents changed lately. Cmd+Option+N (Ctrl+Alt+N) comes here from anywhere; the desktop app's
-File > New Document… does the same. New project… (Cmd+Shift+N, desktop app) is in the pane too."""
+File > New Document… does the same. New project… (Cmd+Shift+N, desktop app) is in the pane too.
+
+R20.4 (2026-12-19): the Files view became the Files pane's + menu. New page is named in place in the tree, in
+the folder last clicked (or the current document's); the browser tests below follow that. "Changed lately" moved
+to the project dashboard (R23)."""
 from __future__ import annotations
 
 import os
@@ -39,9 +43,10 @@ def icon(view: str) -> str:
     return re.search(r'<path d="([^"]+)"', button.group(0)).group(1)
 
 
-def test_files_is_a_page_with_a_folded_corner_and_a_plus():
-    assert icon("files") == FILES_ICON
-    assert len({icon("projects"), icon("explorer"), icon("files")}) == 3
+def test_the_files_view_became_the_plus_menu():
+    html = INDEX.read_text(encoding="utf-8")
+    assert 'data-view="files"' not in html and FILES_ICON not in html  # R20.4
+    assert 'id="mdqr-plus"' in html
 
 
 # --- the API ----------------------------------------------------------------------------------------------------
@@ -127,10 +132,9 @@ def test_the_shortcut_makes_a_document_and_opens_it_for_editing(serve, open_page
     w = open_page(serve(project, "index.md"))
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_have_text("Home")
+    p.locator("#mdqr-tree li.dir[data-path=notes] summary").click()  # R20.4: new items go into the clicked folder
     p.keyboard.press("ControlOrMeta+Alt+KeyN")
-    expect(p.locator("#mdqr-pane-files")).to_be_visible()
-    expect(p.locator("#mdqr-new-name")).to_be_focused()
-    p.locator("#mdqr-new-folder").select_option("notes")
+    expect(p.locator("#mdqr-tree li.new-entry input")).to_be_focused()
     p.keyboard.type("Trip notes")
     p.keyboard.press("Enter")
     expect(p.locator("#mdqr-edit-path")).to_have_text("notes/Trip notes.mdq")
@@ -151,11 +155,11 @@ def test_no_name_makes_untitled_then_untitled_2(serve, open_page, project):
     w = open_page(serve(project, "index.md"))
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_have_text("Home")
-    p.locator('#mdqr-activity button[data-view="files"]').click()
-    p.locator("#mdqr-new-create").click()
-    expect(p.locator("#mdqr-edit-path")).to_have_text("Untitled.mdq")
-    p.locator("#mdqr-new-create").click()
-    expect(p.locator("#mdqr-edit-path")).to_have_text("Untitled 2.mdq")
+    for expected in ("Untitled.mdq", "Untitled 2.mdq"):  # R20.4: + > New page, then Enter with no name
+        p.locator("#mdqr-plus").click()
+        p.get_by_role("menuitem", name="New page").click()
+        p.keyboard.press("Enter")
+        expect(p.locator("#mdqr-edit-path")).to_have_text(expected)
     w.errors.clear()  # the browser logs the 409 for the taken "Untitled" itself
     assert (project / "Untitled.mdq").exists() and (project / "Untitled 2.mdq").exists()
 
@@ -167,26 +171,12 @@ def test_a_taken_name_says_so(serve, open_page, project):
     p = w.page
     expect(p.locator("#mdqr-document h1")).to_have_text("Home")
     p.evaluate("window.dispatchEvent(new Event('mdqr-new-document'))")  # File > New Document… in the app
-    expect(p.locator("#mdqr-new-name")).to_be_focused()
+    expect(p.locator("#mdqr-tree li.new-entry input")).to_be_focused()  # R20.4: named in place
     p.keyboard.type("index.md")
     p.keyboard.press("Enter")
     expect(p.locator("#mdqr-new-note")).to_contain_text("already a file called index.md")
     assert (project / "index.md").read_text() == "# Home\n"
-    expect(p.locator("#mdqr-files-actions")).to_be_hidden()  # New project… is the desktop app's
     w.errors.clear()  # the 409 itself
-
-
-@pytest.mark.browser
-def test_documents_changed_lately_open_on_click(serve, open_page, project):
-    from playwright.sync_api import expect
-    (project / "notes/later.md").write_text("# Later\n")
-    w = open_page(serve(project, "index.md"))
-    p = w.page
-    expect(p.locator("#mdqr-document h1")).to_have_text("Home")
-    p.locator('#mdqr-activity button[data-view="files"]').click()
-    p.locator("#mdqr-recent-docs .project", has_text="later.md").click()
-    expect(p.locator("#mdqr-document h1")).to_have_text("Later")
-    assert w.errors == []
 
 
 # --- the desktop shell ------------------------------------------------------------------------------------------

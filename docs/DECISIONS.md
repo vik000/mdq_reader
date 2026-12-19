@@ -2806,3 +2806,20 @@ update the roadmap and proceed", 2026-12-16).
   Versions. From then on, member saves follow R14 (history inside the package).
 - Known limit: recorded source values (R5 snapshot) are kept per document path; after the change the page's path is
   `<name>.mdq/document.md`, so a sourced page may ask to refresh its values again.
+
+## R20 Explorer and project files (UI revamp, 2026-12-19)
+- Victor moved a UI revamp ahead of every other feature (2026-12-19): epics R20-R25, designed on the UX wireframe
+  canvas; the later epics were renumbered R26-R38 (Roadmap 2 doc). R20 takes in the old Project files epic.
+- R20.1: the activity bar uses the icons Victor agreed on board 10: Projects (two layers) first, Files (a folder:
+  the Explorer, renamed), Settings (gear) at the bottom. Search, Tags and Links get their icons with their epics
+  (R29, R32), not as empty panes now.
+- R20.2: the project's name heads the Files pane and opens a menu of projects (this one marked), New project… and
+  Open folder…. Same desktop requests as the Projects view (R11.3), so the shell needed no change. In a plain browser
+  the list shows but cannot switch.
+- R20.4: one + menu in the Files pane: New page, New folder, New package, Import files…. It replaces R13.6's Files
+  view. A new item is named in place in the tree (VS Code style) in the folder last clicked, or the current
+  document's folder. Typed names are never numbered: a taken name is refused (409), for folders too (R9.5 drops still
+  number). New package = manifest.yaml + document.md holding the same first text as a new page, opened by mdq before
+  it is written. Import files copies like a drop (a taken name gets a number: the user did not type it).
+- R20.4 leaves out "Add link" (a web bookmark), drawn on the canvas: what file it makes is still open with Victor.
+  "Changed lately" (the old Files view's list) goes to the project dashboard (R23).

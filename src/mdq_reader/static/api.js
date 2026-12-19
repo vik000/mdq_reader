@@ -330,8 +330,14 @@ export function health() {
  *  can_switch} (can_switch: the page runs in the desktop app, which can open another project). */
 /** R13.6: create document `name` (.mdq added when it has neither .mdq nor .md) in root-relative `folder` ("" = the
  *  project's top), with a title to start from. Never overwrites: a taken name is ApiError 409. Resolves to {path}. */
-export function newDocument(folder, name) {
-  return call("POST", `/api/documents?${query(folder, name)}`);
+export function newDocument(folder, name, kind = "page") {
+  // R20.4: kind "package" makes a new .mdq package (manifest.yaml + document.md) instead of a plain page
+  return call("POST", `/api/documents?${query(folder, name)}${kind === "package" ? "&kind=package" : ""}`);
+}
+
+/** R20.4: New folder `name` in `folder`; a taken name is ApiError 409 (unlike a dropped folder). {path, renamed} */
+export function newFolder(folder, name) {
+  return call("POST", `/api/folders?${query(folder, name)}&exact=true`);
 }
 
 /** R13.6: the project's documents changed most recently: {documents: [{path, changed}]}, newest first. */

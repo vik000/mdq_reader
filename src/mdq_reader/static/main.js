@@ -1584,11 +1584,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// R13.6: the Files view makes new documents; a new one opens in the editor, ready to type under its title.
+// R13.6, R20.4: the Files pane's + menu makes pages, folders and packages; a new page opens in the editor, ready to
+// type under its title; a new package opens like any document.
 initFiles({
-  async onCreated(path) {
+  async onCreated(path, kind) {
     await loadTree();
     await openDocument(path);
+    if (kind === "package") return;
     // R15.1: typed into as source, beside its live preview, until the blocks can be typed into (R15.3)
     if (!editing) {
       setSplit(true);
@@ -1601,7 +1603,8 @@ initFiles({
     editor.goTo(lines, 1);
     editor.focus();
   },
-  onOpen: (path) => openDocument(path),
+  refresh: () => loadTree(),
+  rootName: () => projectName,
   currentFolder: () => (currentPath && currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : ""),
 });
 

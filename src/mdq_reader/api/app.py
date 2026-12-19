@@ -67,6 +67,7 @@ from mdq_reader.host.drafts import MAX_DRAFT_CHARS, DraftStore
 from mdq_reader.host.files import (
     MAX_COPY_BYTES,
     CopyError,
+    document_name,
     make_folder,
     new_document,
     recent_documents,
@@ -1509,20 +1510,33 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         return JSONResponse(asdict(copied), status_code=201)
 
     @app.post("/api/folders")
-    def copy_folder(name: str, folder: str = "") -> JSONResponse:
-        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one)."""
+    def copy_folder(name: str, folder: str = "", exact: bool = False) -> JSONResponse:
+        """R9.5: create folder `name` in `folder` (a dropped folder; its files follow one by one). R20.4 `exact`:
+        New folder from the + menu, where a taken name is refused (409) instead of numbered."""
         try:
-            copied = make_folder(root, folder, name)
+            copied = make_folder(root, folder, name, exact=exact)
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse(asdict(copied), status_code=201)
 
     @app.post("/api/documents")
     def create_document(name: Annotated[str, StringConstraints(min_length=1, max_length=255)],
-                        folder: str = "") -> JSONResponse:
-        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken."""
+                        folder: str = "", kind: str = "page") -> JSONResponse:
+        """R13.6: a new document `name` in `folder`, with a title to start from; 409 if the name is taken.
+        R20.4 `kind=package`: a new .mdq package instead (manifest.yaml + document.md holding the same first text),
+        checked by mdq before it is written."""
+        if kind not in ("page", "package"):
+            return JSONResponse({"error": {"code": "MDQ_READER_BAD_KIND", "message": f"unknown kind: {kind}"}},
+                                status_code=400)
         try:
-            made = new_document(root, folder, name)
+            content = None
+            if kind == "package":
+                file_name = document_name(name, package=True)
+                content = package_from_page(skeleton(file_name))
+                checked = open_package(file_name, content)
+                if isinstance(checked, Diagnostic):  # never expected: the reader's own minimal package
+                    raise CopyError("MDQ_READER_BAD_PACKAGE", f"mdq would not open the new package: {checked.message}")
+            made = new_document(root, folder, name, content=content, package=kind == "package")
         except CopyError as e:
             return JSONResponse({"error": {"code": e.code, "message": str(e)}}, status_code=e.status)
         return JSONResponse({"path": made.path}, status_code=201)

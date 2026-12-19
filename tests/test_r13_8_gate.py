@@ -103,7 +103,7 @@ def test_an_editing_session(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_have_text("Home")
     # a new document, typed into with a live preview, saved
     p.keyboard.press("ControlOrMeta+Alt+KeyN")
-    expect(p.locator("#mdqr-new-name")).to_be_focused()
+    expect(p.locator("#mdqr-tree li.new-entry input")).to_be_focused()  # R20.4: named in place in the tree
     p.keyboard.type("Diary")
     p.keyboard.press("Enter")
     expect(editor(p)).to_be_focused()
@@ -117,7 +117,7 @@ def test_an_editing_session(serve, open_page, project):
     expect(p.locator("#mdqr-document h1")).to_have_text("Changed elsewhere")
     expect(editor(p)).to_contain_text("# Changed elsewhere")
     # a package member, saved into its package
-    p.locator('#mdqr-activity button[data-view="explorer"]').click()
+    expect(p.locator("#mdqr-tree")).to_be_visible()  # R20.4: new pages are made in the Files pane itself
     p.locator('#mdqr-tree li[data-path="report.mdq"] .file').click()
     expect(p.locator("#mdqr-edit-file")).to_have_value("report.mdq/document.md")
     editor(p).click()

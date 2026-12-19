@@ -756,3 +756,15 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
   border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--fg); }
 /* R20.5 a menu item's shortcut, on the right */
 .mdqr-menu button .keys { float: right; margin-left: 1.5rem; color: var(--muted); font-size: 0.8em; }
+/* R20.6 moving in the tree: the folder under the dragged row, and the "links would break" panel */
+.tree li.move-target > details > summary { background: var(--selected); outline: 1px dashed var(--accent); }
+.move-confirm { margin: 0 0 0.6rem; padding: 0.5rem 0.6rem; border: 1px solid var(--warn);
+  border-radius: 6px; background: var(--bg); font-size: 0.85rem; }
+.move-confirm p { margin: 0 0 0.3rem; }
+.move-confirm ul { margin: 0 0 0.3rem; padding-left: 1.1rem; max-height: 10rem; overflow: auto; }
+.move-confirm li { overflow-wrap: anywhere; }
+.move-confirm .buttons { display: flex; gap: 0.4rem; }
+.move-confirm button { font: inherit; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--fg); cursor: pointer; }
+.move-confirm button:first-child { border-color: var(--accent); }
+.move-menu { max-height: 60vh; overflow: auto; }

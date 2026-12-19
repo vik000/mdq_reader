@@ -21,6 +21,7 @@ import { initEditor } from "./editor.js";
 import { initWatch } from "./watch.js";
 import { initFiles, startNewDocument } from "./files.js";
 import { initTreeMenu } from "./treemenu.js";
+import { initMove, openMoveMenu } from "./move.js";
 import { hasBlocks, initBlocks } from "./blocks.js";
 import { initProperties } from "./properties.js";
 import { initSide } from "./side.js";
@@ -413,6 +414,7 @@ function buildTree(entries) {
     const name = entry.path.slice(slash + 1);
     const li = document.createElement("li");
     li.dataset.path = entry.path;
+    li.draggable = true; // R20.6: drag a row onto a folder to move it
     if (entry.kind === "dir") {
       li.className = "dir";
       const details = document.createElement("details");
@@ -1611,19 +1613,27 @@ initFiles({
 
 // R20.5: the tree's menu (right-click, F2): rename and duplicate files and folders.
 const under = (path, top) => path === top || path.startsWith(`${top}/`);
+function canChange(path) {
+  const shownEdits = editing && editor.dirty() && currentPath && under(currentPath, path);
+  const kept = [...otherEdits.keys()].find((p) => under(p, path));
+  if (shownEdits || kept) return `Save or undo the changes to ${kept || currentPath} first.`;
+  return true;
+}
+async function afterMove(old, now) {
+  await loadTree();
+  if (currentPath && under(currentPath, old)) await openDocument(now + currentPath.slice(old.length));
+}
 initTreeMenu({
-  canChange(path) {
-    const shownEdits = editing && editor.dirty() && currentPath && under(currentPath, path);
-    const kept = [...otherEdits.keys()].find((p) => under(p, path));
-    if (shownEdits || kept) return `Save or undo the changes to ${kept || currentPath} first.`;
-    return true;
-  },
-  async onRenamed(old, now) {
-    await loadTree();
-    if (currentPath && under(currentPath, old)) await openDocument(now + currentPath.slice(old.length));
-  },
+  canChange,
+  onRenamed: afterMove,
   onDuplicated: () => loadTree(),
+  extraItems: (row) => [["Move to…", () => {
+    const box = row.getBoundingClientRect();
+    openMoveMenu(row.dataset.path, box.left + 24, box.bottom);
+  }]],
 });
+// R20.6: drag rows onto folders, or "Move to…", with a warning when links would break.
+initMove({ canChange, onMoved: afterMove, rootName: () => projectName });
 
 // R9.5: drop files and folders on the Explorer to copy them into the project.
 initDrop({

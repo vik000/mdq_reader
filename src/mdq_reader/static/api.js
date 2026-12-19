@@ -341,6 +341,16 @@ export function renameEntry(path, name) {
   return call("POST", "/api/files/rename", { path, name });
 }
 
+/** R20.6: the links a move of `path` into `folder` would break: {links: [{document, written, target}], complete}. */
+export function moveCheck(path, folder) {
+  return call("POST", "/api/files/move-check", { path, folder });
+}
+
+/** R20.6: move the file or folder `path` into `folder` ("" = the top). A taken name is ApiError 409. {path, kind} */
+export function moveEntry(path, folder) {
+  return call("POST", "/api/files/move", { path, folder });
+}
+
 /** R20.5: copy the file or folder `path` beside itself as "name copy". Resolves to {path, kind}. */
 export function duplicateEntry(path) {
   return call("POST", "/api/files/duplicate", { path });

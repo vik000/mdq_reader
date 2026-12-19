@@ -2834,3 +2834,12 @@ update the roadmap and proceed", 2026-12-16).
   save keeps its original like any new file). Symbolic links inside a duplicated folder are left out. Package
   members are not renamed from the tree (a package is changed whole). A file with unsaved edits in the editor must be
   saved or undone first.
+- R20.6 Move: drag a row of the Files tree onto a folder (onto a file: beside it; onto the empty part of the pane:
+  the top), or "Move to…" in the tree's menu. The move itself follows R20.5's rules (never replaces; reader data
+  follows). Before it, `POST /api/files/move-check` compiles every document once (at most 500) and lists the links
+  that cross the edge of what moves: from documents outside into it, and from moved documents to the rest, unless
+  they still lead to the same file from the new place. It covers Markdown links and images (R2.5's link reading)
+  and everything mdq reads (imports, `[[links]]`, embeds, metadata files). Links written from the top (`/x.md`) are
+  left out. If any would break, a panel in the Files pane lists them with Move anyway / Cancel (not a browser
+  dialog). R20.6 only warns: updating the links is not done (it would rewrite other documents; a later choice for
+  Victor, e.g. with R32 Backlinks).

@@ -57,7 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from mdq_reader import __version__
 from mdq_reader.api.security import Guard
-from mdq_reader.check import Checker
+from mdq_reader.check import Checker, links_across
 from mdq_reader.host import package_history
 from mdq_reader.host.appearance import Appearance
 from mdq_reader.host.audit import AuditLog
@@ -74,7 +74,7 @@ from mdq_reader.host.files import (
     save_file,
     skeleton,
 )
-from mdq_reader.host.manage import Moved, duplicate, rename
+from mdq_reader.host.manage import Moved, duplicate, move, rename
 from mdq_reader.host.mdq_adapter import (
     RICH_PROFILE,
     KeyRejected,
@@ -1545,6 +1545,23 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
             return _manage_error(CopyError("MDQ_READER_BAD_NAME", "a name is needed"))
         try:
             return _managed(rename(root, req.path, req.name, guard=versions.lock))
+        except CopyError as e:
+            return _manage_error(e)
+
+    @app.post("/api/files/move-check")
+    def move_check(req: ManageRequest) -> dict[str, object]:
+        """R20.6: before a move, the links that cross the edge of `path` (they would break): from documents outside
+        it into it, and from documents inside it to the rest. Reads only; compiles each document once."""
+        found, complete = links_across(root, req.path, store, folder=req.folder)
+        return {"links": [asdict(x) for x in found], "complete": complete}
+
+    @app.post("/api/files/move")
+    def move_entry(req: ManageRequest) -> JSONResponse:
+        """R20.6: move a file or folder into `folder` ("" = the top), keeping its name; its versions and draft
+        follow. A taken name there is refused (409); nothing is overwritten. The page asks /api/files/move-check
+        first and warns about links that would break."""
+        try:
+            return _managed(move(root, req.path, req.folder or "", guard=versions.lock))
         except CopyError as e:
             return _manage_error(e)
 

@@ -84,6 +84,7 @@ from mdq_reader.host.mdq_adapter import (
     age_recipients,
     bibliography,
     check_policy_layer,
+    compile_file,
     declared_sources,
     document_policy,
     edit_metadata,
@@ -100,10 +101,12 @@ from mdq_reader.host.mdq_adapter import (
     variable_uses,
 )
 from mdq_reader.host.package_writer import (
+    ENTRYPOINT,
     READER_DIR,
     PackageWriteError,
     add_member,
     is_encrypted,
+    package_from_page,
     replace_member,
     rewrite,
     strip_reader_data,
@@ -116,6 +119,7 @@ from mdq_reader.host.packages import (
     PackageStore,
     compile_document,
     compile_version,
+    is_package_file,
     open_package,
     package_view,
     parse_identities,
@@ -1297,13 +1301,15 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         An encrypted package must be unlocked and stays encrypted to the same key. Answers {path, package} (the
         new member's root-relative path and the package's new Package view); 409 if the name is taken."""
         package = store.locate(req.path).package if _inside(root, req.path) else None
-        if package is None:
-            return _version_error(VersionError("MDQ_READER_NOT_FOUND", f"not a package: {req.path}", status=404))
         name = req.name.strip()
         lower = name.lower()
         if not lower.endswith(MEMBER_SUFFIXES):
             name += ".md"
         content = skeleton(name.rsplit("/", 1)[-1]) if name.lower().endswith((".md", ".mdq")) else b""
+        if package is None and _plain_page(req.path):
+            return _page_to_package(req.path, name, content)
+        if package is None:
+            return _version_error(VersionError("MDQ_READER_NOT_FOUND", f"not a package: {req.path}", status=404))
         try:
             data, archive, seal = _package_zip(package)
             new = seal(add_member(archive, name, content))
@@ -1329,6 +1335,59 @@ def create_app(root: Path, entry: str | None, guard: Guard, *, user: UserPolicy 
         view = package_view(store, f"{package}/{name}")
         return JSONResponse({"path": f"{package}/{name}", "package": None if view is None else asdict(view)},
                             status_code=201)
+
+    def _plain_page(path: str) -> bool:
+        """R6.10: `path` is a plain text `.mdq` page of the project (what New Document makes), not a package."""
+        clean = _clean_relative(path)
+        return (clean is not None and clean.lower().endswith(".mdq") and clean.split("/")[0] != ".mdq-reader"
+                and _inside(root, clean) and (root / clean).is_file() and store.locate(clean).package is None
+                and not is_package_file(root / clean))
+
+    def _page_to_package(path: str, name: str, content: bytes) -> JSONResponse:
+        """R6.10 (Victor, 2026-12-18: "you may simply add them and the app should create the minimum files"): adding
+        a file to a plain `.mdq` page makes it a package with the same name: `manifest.yaml`, the page as
+        `document.md` (its bytes unchanged) and the new file. mdq must open the package, read the new file back and
+        compile the page with no problem it did not have before (a page that reads files beside it, an image or a
+        bibliography, would lose them inside the package: refused, nothing written). Saved as a new version of the
+        file (R12): the page as it was stays in Versions."""
+        path = _clean_relative(path) or path
+        try:
+            page = versions.current(path)
+        except VersionError as e:
+            return _version_error(e)
+        if is_encrypted(page) or page.startswith(b"PK\x03\x04"):
+            return _version_error(VersionError("MDQ_READER_NOT_SAVED", f"{path} is not a plain page", status=400))
+        try:
+            new = add_member(package_from_page(page), name, content)
+        except PackageWriteError as e:
+            status = 409 if e.code == "MDQ_READER_NAME_TAKEN" else 400
+            return _version_error(VersionError(e.code, str(e), status=status))
+        checked = open_package(path, new)
+        if isinstance(checked, Diagnostic):
+            return _version_error(VersionError("MDQ_READER_BAD_PACKAGE",
+                                               f"mdq would not open {path} as a package: {checked.message}", status=400))
+        if checked.read(name) != content:
+            return _version_error(VersionError("MDQ_READER_BAD_PACKAGE", f"{name} did not read back as written",
+                                               status=400))
+
+        def problems(outcome) -> set[tuple[str, str]]:
+            return {(d.code, d.message) for d in outcome.diagnostics if d.severity == "error"}
+
+        before = problems(compile_file(root, path))
+        after = problems(compile_file(root, f"{path}/{ENTRYPOINT}", package=checked))
+        lost = sorted(after - before)
+        if lost:
+            return _version_error(VersionError(
+                "MDQ_READER_NOT_SAVED", f"{path} cannot become a package: inside it, the page would fail with "
+                f"\"{lost[0][1]}\" (it reads a file beside it, which the package would not hold). Nothing was written.",
+                status=400))
+        try:
+            versions.save(path, new, base=sha256(page), note=f"Made a package (added {name})")
+        except VersionError as e:
+            return _version_error(e)
+        view = package_view(store, f"{path}/{name}")
+        return JSONResponse({"path": f"{path}/{name}", "package": None if view is None else asdict(view),
+                             "converted": True}, status_code=201)
 
     @app.post("/api/packages/share")
     async def share_package(req: ShareRequest) -> JSONResponse:

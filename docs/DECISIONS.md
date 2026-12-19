@@ -2788,3 +2788,21 @@ update the roadmap and proceed", 2026-12-16).
   package's original. The new file has no history entry until its first save.
 - An encrypted package must be unlocked; it is encrypted again to the same key. A package with unsaved edits in
   the editor must be saved first (otherwise that save would meet a changed package, 409).
+
+## R6.10 A plain page becomes a package
+- Victor (2026-12-18): "If it's an mdq, it doesn't need to offer anything, you may simply add them and the app should
+  create the minimum files". A plain `.mdq` page (New Document's kind) has a Package section in the Data pane with a
+  short note and "New file…". Adding a file rewrites the page, under the same name, as a package.
+- Minimum files (spec/package.md): a root `manifest.yaml` declaring `format: mdq`, `version`, `entrypoint` and
+  `features`, plus the Markdown entrypoint. Nothing else is required. The page becomes `document.md` (bytes
+  unchanged, front matter included), as in the spec's example manifest.
+- Manifest written: `format: mdq`, `version: '0.1'`, `entrypoint: document.md`, `features: [core, package]` (as the
+  samples). mdq 0.1 does not check `features` against what the page uses. OPEN QUESTION: should the reader declare
+  `rich`/`calc` when the page uses them? Not decided; the spec says a manifest declares the features it requires.
+- Safety: mdq must open the package, read the new file back, and compile the page inside it with no error it did not
+  have as a plain page. A page that reads files beside it (a bibliography, an image, an import) would lose them and
+  is refused with a message; nothing is written. Unsaved edits to the page must be saved first.
+- Saved as a normal new version of the file (R12, note "Made a package (added NAME)"): the plain page stays in
+  Versions. From then on, member saves follow R14 (history inside the package).
+- Known limit: recorded source values (R5 snapshot) are kept per document path; after the change the page's path is
+  `<name>.mdq/document.md`, so a sourced page may ask to refresh its values again.

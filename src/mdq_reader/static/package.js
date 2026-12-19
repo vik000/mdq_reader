@@ -3,10 +3,11 @@
 import { el, section } from "./data.js";
 import { newFileItem, updateMembers } from "./members.js";
 
-let actions = { onOpenDocument: () => {}, onOpenSource: () => {} };
+let actions = { onOpenDocument: () => {}, onOpenSource: () => {}, onConverted: () => {} };
 const extras = []; // functions (pkg, parts) => void adding controls (R6.4: unlock and lock)
 
-/** `onOpenDocument(path)` opens a member document, `onOpenSource(path)` shows a text member. */
+/** `onOpenDocument(path)` opens a member document, `onOpenSource(path)` shows a text member, `onConverted(path)`:
+ *  a plain page became a package (R6.10; `path` is the new file in it). */
 export function initPackage(callbacks) {
   actions = { ...actions, ...callbacks };
 }
@@ -81,10 +82,25 @@ function memberList(pkg) {
   return ul;
 }
 
+/** R6.10 (Victor, 2026-12-18): a plain `.mdq` page has a Package section too, with only "New file…": adding a
+ *  file makes the page a package (the server adds the manifest and keeps the page as its first page). */
+function plainPageSection(path) {
+  const add = el("ul", "mdqr-add-member");
+  add.append(newFileItem(path, (answer) => { if (answer.converted) actions.onConverted(answer.path); }));
+  return section("Package",
+    el("p", "note", "A single page. Add a file and it becomes a package: this page, a manifest and your file, "
+      + "in the same file."), add);
+}
+
 /** The Package section for a render answer, or null when the document is not in a package. */
 export function packageSection(result) {
   const pkg = result.package;
-  if (!pkg) return null;
+  if (!pkg) {
+    const path = result.path || "";
+    // R6.10: also while the page waits for values or has a problem (Victor's Mac run: it had none then)
+    const plain = path.toLowerCase().endsWith(".mdq") && !result.version;
+    return plain ? plainPageSection(path) : null;
+  }
   const parts = [el("p", "mdqr-package-path", pkg.path)];
   if (pkg.state === "open") {
     parts.push(manifestTable(pkg));

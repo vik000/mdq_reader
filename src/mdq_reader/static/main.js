@@ -1223,12 +1223,18 @@ ui.settingsClose.addEventListener("click", closeSettings);
 onSettingsSaved(() => load({ keepScroll: true })); // the open document's permission may have changed
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
 // R6.3: members listed in the Package section open like files of the project
-initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
+initPackage({
+  onOpenDocument: (path) => openDocument(path),
+  onOpenSource: (path) => openSource(path),
+  onConverted: () => loadTree(), // R6.10: the page is a package now (its icon and fold arrow)
+});
 initMembers({ // R6.8, R6.9
   openDocument: (path) => openDocument(path),
   openSource: (path) => openSource(path),
-  unsavedIn: (pkg) => (editing && editor.dirty() && editor.file()?.path.startsWith(`${pkg}/`))
-    || [...otherEdits.keys()].some((p) => p.startsWith(`${pkg}/`)),
+  unsavedIn: (pkg) => { // the package, or a plain page about to become one (R6.10)
+    const inside = (p) => typeof p === "string" && (p === pkg || p.startsWith(`${pkg}/`));
+    return (editing && editor.dirty() && inside(editor.file()?.path)) || [...otherEdits.keys()].some(inside);
+  },
 });
 initUnlock({ onChanged: () => load({ keepScroll: true }) }); // R6.4
 ui.outline.addEventListener("click", (e) => {

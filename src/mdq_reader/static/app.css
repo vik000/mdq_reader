@@ -731,3 +731,18 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.55 syste
 .tree .members .file { padding-left: 0.3rem; }
 .tree .members .note { color: var(--muted); font-style: italic; padding: 0.1rem 0.3rem; }
 .tree .members .data-file[aria-current="page"] { background: var(--selected); color: var(--accent); font-weight: 600; }
+
+/* R6.9 New file in a package */
+.tree .new-file { display: block; width: 100%; text-align: left; font: inherit; font-size: 0.9em; background: none;
+                  border: 0; border-radius: 4px; padding: 0.1rem 0.3rem; color: var(--muted); cursor: pointer; }
+.tree .new-file:hover { background: var(--hover); color: var(--fg); }
+.tree .new-member-form input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9em; }
+.tree .new-member .note { margin: 0.1rem 0.3rem; font-size: 0.85em; color: var(--muted); font-style: italic; }
+.mdqr-add-member { list-style: none; margin: 0.2rem 0 0; padding: 0; }
+.mdqr-add-member .new-member { display: block; }
+.mdqr-add-member .new-file { border: 0; background: none; padding: 0.15rem 0; font: inherit; font-family: system-ui, sans-serif;
+                          font-size: 0.9em; color: var(--muted); cursor: pointer; }
+.mdqr-add-member .new-file:hover { color: var(--fg); text-decoration: underline; }
+.mdqr-add-member .new-member-form input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9em; }
+.mdqr-add-member .new-member .note { margin: 0.1rem 0; font-size: 0.85em; color: var(--muted); font-style: italic;
+                                  font-family: system-ui, sans-serif; }

@@ -1224,7 +1224,12 @@ onSettingsSaved(() => load({ keepScroll: true })); // the open document's permis
 initPermission({ onChanged: () => load({ keepScroll: true }), onOpenSettings: openSettings });
 // R6.3: members listed in the Package section open like files of the project
 initPackage({ onOpenDocument: (path) => openDocument(path), onOpenSource: (path) => openSource(path) });
-initMembers({ openDocument: (path) => openDocument(path), openSource: (path) => openSource(path) }); // R6.8
+initMembers({ // R6.8, R6.9
+  openDocument: (path) => openDocument(path),
+  openSource: (path) => openSource(path),
+  unsavedIn: (pkg) => (editing && editor.dirty() && editor.file()?.path.startsWith(`${pkg}/`))
+    || [...otherEdits.keys()].some((p) => p.startsWith(`${pkg}/`)),
+});
 initUnlock({ onChanged: () => load({ keepScroll: true }) }); // R6.4
 ui.outline.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest("a")) closeSource(); // a heading is in the document view

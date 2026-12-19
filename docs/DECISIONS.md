@@ -2773,3 +2773,18 @@ update the roadmap and proceed", 2026-12-16).
 - Members are listed by their full member name (`sections/team.md`), flat, not as nested folders: packages are
   meant to be one page with a few files (Victor, 2026-12-13).
 - A locked package says "Locked: open the package to unlock it"; a broken one points to its problems.
+
+## R6.9 New file in a package
+- "New file…" is under the files of the Package section in the Data pane (Victor, 2026-12-18: "create file
+  there") and the last row of an unfolded package in the Explorer. Both use the same control (`members.js`).
+- A name without a known ending gets `.md`; `/` makes folders. A document starts like New Document (`# name`, and
+  for `.mdq` a title in its front matter); a text file starts empty. Images and other binary files are not added
+  here (drag and drop into packages is not planned).
+- Reader-side writer (Victor's R13.7 choice, no mdq change): `package_writer.add_member` adds ONE member at the end,
+  never replaces one; taken names (any letter case, or a file/folder clash), `manifest.yaml`, `.mdq-reader/` and
+  unsafe names (absolute, `..`, backslash, colon, control characters, `*?"<>|`, spaces around a part, a part ending
+  with a dot) are refused. mdq must open the new package and read the file back, or nothing is written.
+- The package file is written like a member save (R14): no new version in the project folder, which keeps only the
+  package's original. The new file has no history entry until its first save.
+- An encrypted package must be unlocked; it is encrypted again to the same key. A package with unsaved edits in
+  the editor must be saved first (otherwise that save would meet a changed package, 409).

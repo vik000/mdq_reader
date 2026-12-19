@@ -109,7 +109,7 @@ Milestones are usable MVPs (full roadmap: the "mdq_reader — Roadmap" doc). Est
 | R6.6 Sample age identity: `samples/10-packages/keyed.mdq.age` + `sample-identity.txt` (after review) | done | | 0 |
 | R6.7 Outline tab always clickable: a page with no headings says how to add some; a short outline opens only when picked (Victor, 2026-12-17) | done | | 0 |
 | R6.8 Package files in the Explorer: a package expands to its files; a click opens a document member (editable, R13.7) or shows a text member | done | | 0 |
-| R6.9 New file in a package: add a document or text member; the reader-side writer adds it, mdq checks the package before it is saved | planned | | 1 |
+| R6.9 New file in a package: add a document or text member; the reader-side writer adds it, mdq checks the package before it is saved | done | | 0 |
 | **Total** | | | **0** |
 
 ## R7 features

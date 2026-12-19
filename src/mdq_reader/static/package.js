@@ -1,6 +1,7 @@
 // The Package section of the data panel (R6.3): for a document inside a `.mdq` package, its manifest and members.
 // Text only: names and values from the package are never parsed as HTML.
 import { el, section } from "./data.js";
+import { newFileItem, updateMembers } from "./members.js";
 
 let actions = { onOpenDocument: () => {}, onOpenSource: () => {} };
 const extras = []; // functions (pkg, parts) => void adding controls (R6.4: unlock and lock)
@@ -89,6 +90,12 @@ export function packageSection(result) {
     parts.push(manifestTable(pkg));
     parts.push(el("h3", "", `Files (${pkg.files.length})`));
     parts.push(memberList(pkg));
+    // R6.9 (Victor, 2026-12-18): create a file in the package from here; the Explorer's list follows
+    if (!pkg.encrypted || pkg.key) {
+      const add = el("ul", "mdqr-add-member");
+      add.append(newFileItem(pkg.path, (answer) => updateMembers(answer.package)));
+      parts.push(add);
+    }
   } else if (pkg.state === "broken") {
     parts.push(el("p", "note", "The package cannot be opened: see the problems. Nothing in it was read."));
   }
